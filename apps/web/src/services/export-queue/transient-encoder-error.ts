@@ -1,3 +1,4 @@
+import { isHardwareChoice } from "@openreel/core/export/encoder-choice";
 /**
  * A hardware/software video encoder can fail once for reasons that are not about the project: the OS reclaims
  * the encoder session while the machine is busy, a hardware session cannot be opened, the GPU process restarts.
@@ -40,7 +41,7 @@ export async function runWithEncoderRetry<T>(run: (attempt: number) => Promise<T
 
 /** A re-run only helps when it can change something: an explicit Hardware choice would repeat the same failing encoder. */
 export function canRetryInSoftware(encoderChoice: string | undefined): boolean {
-  return encoderChoice !== "hardware";
+  return !isHardwareChoice(encoderChoice);
 }
 
 export function hardwareEncoderFailureMessage(error: unknown): string {

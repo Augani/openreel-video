@@ -25,7 +25,7 @@ interface OpenReelExportStartArgs {
   audioSampleRate: number;
   audioChannels: number;
   encodeMode?: "fast" | "balanced" | "smallest";
-  encoderChoice?: "auto" | "hardware" | "software";
+  encoderChoice?: import("@openreel/core").EncoderChoice;
   quality?: number;
   proresProfile?: "proxy" | "lt" | "standard" | "hq" | "4444" | "4444xq";
   dnxhrProfile?: "lb" | "sq" | "hq" | "hqx" | "444";

@@ -12,7 +12,7 @@ import type { SmartAudioCopyPlan } from "../sidecar/smart-audio";
 import { CfrWriter } from "../sidecar/cfr";
 import { selectEncoder, getVerifiedEncoders, isHardwareEncoder } from "../sidecar/encoder-probe";
 import { join } from "node:path";
-import { resolveEncoderChoice, type EncoderChoice } from "../../../../../packages/core/src/export/encoder-choice";
+import { isEncoderChoice, isHardwareChoice, resolveEncoderChoice, type EncoderChoice } from "../../../../../packages/core/src/export/encoder-choice";
 import { appTempDir, newTempPathReady, releaseTemp, releaseTempSync } from "../temp-dir";
 import { acquirePowerHold, releasePowerHold, releaseAllPowerHolds } from "../power";
 import { isBroadcastExportCodec, isProres4444, type BroadcastScan, type DnxhrProfile, type ExportCodec, type EncodeMode } from "../sidecar/encode-args";
@@ -268,7 +268,7 @@ export function broadcastExportFields(args: ExportStartArgs): Pick<ExportArgs, "
  * null so the encode-mode ordering decides. Hardware never falls back: it throws with the reason.
  */
 function pickChosenEncoder(args: ExportStartArgs, platform: NodeJS.Platform, usable: string[]): string | null {
-  if (args.encoderChoice !== "hardware" && args.encoderChoice !== "software") return null;
+  if (!isEncoderChoice(args.encoderChoice) || args.encoderChoice === "auto") return null;
   if (!["h264", "h265", "hevc", "av1"].includes(args.codec)) return null;
   const resolved = resolveEncoderChoice({ codec: args.codec, choice: args.encoderChoice, platform, available: usable });
   if (!resolved.encoder) throw new Error(resolved.reason ?? "The chosen encoder is not available.");
@@ -305,12 +305,12 @@ export function resolveExportArgs(
     );
   }
   const twoPass = args.rateControl === "vbr2";
-  const chosen = args.encoderChoice === "hardware" || args.encoderChoice === "software" ? args.encoderChoice : null;
+  const chosen = isEncoderChoice(args.encoderChoice) && args.encoderChoice !== "auto" ? args.encoderChoice : null;
   const choiceApplies = chosen !== null && (codec === "h264" || codec === "hevc" || codec === "av1");
-  if (twoPass && choiceApplies && chosen === "hardware") {
+  if (twoPass && choiceApplies && isHardwareChoice(chosen)) {
     throw new Error("Hardware encoders have no two-pass mode. Choose Software or Auto for Two-pass VBR, or pick another rate control for Hardware.");
   }
-  if (color && choiceApplies && chosen === "hardware") {
+  if (color && choiceApplies && isHardwareChoice(chosen)) {
     throw new Error("Hardware encoding is not available with Rec.2020 / HDR output (it needs libx265 for the HDR metadata). Choose Software or Auto, or set the sequence colour space to Rec.709.");
   }
   if (twoPass) {
@@ -458,7 +458,7 @@ export async function startExport(wc: WebContents, args: ExportStartArgs): Promi
     replayBytes: 0,
     finishDelivered: false,
     retried: false,
-    strictHardware: args.encoderChoice === "hardware",
+    strictHardware: isHardwareChoice(args.encoderChoice),
     cancelled: false,
     cfr: null,
     port: port1,

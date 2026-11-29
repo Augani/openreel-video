@@ -4,12 +4,15 @@
  * dialog may offer and which ffmpeg encoder a choice resolves to. The browser path maps the same
  * three choices onto WebCodecs `hardwareAcceleration` hints.
  */
-export type EncoderChoice = "auto" | "hardware" | "software";
+export type VendorEncoder = "nvenc" | "amf" | "qsv";
+export type EncoderChoice = "auto" | "hardware" | "software" | VendorEncoder;
 export type HardwareFamily = "videotoolbox" | "nvenc" | "qsv" | "amf";
 export type EncoderCodec = "h264" | "h265" | "hevc" | "av1";
 
 export const ENCODER_CHOICES: readonly EncoderChoice[] = ["auto", "hardware", "software"];
-export const isEncoderChoice = (value: unknown): value is EncoderChoice => value === "auto" || value === "hardware" || value === "software";
+export const isVendorEncoder = (choice: unknown): choice is VendorEncoder => choice === "nvenc" || choice === "amf" || choice === "qsv";
+export const isHardwareChoice = (choice: unknown): boolean => choice === "hardware" || isVendorEncoder(choice);
+export const isEncoderChoice = (value: unknown): value is EncoderChoice => value === "auto" || value === "hardware" || value === "software" || isVendorEncoder(value);
 
 export const HARDWARE_FAMILY_LABEL: Record<HardwareFamily, string> = {
   videotoolbox: "Apple VideoToolbox",
@@ -67,6 +70,10 @@ export function resolveEncoderChoice(input: {
   const hardwareEncoder = (HARDWARE[codec][input.platform] ?? []).find((name) => input.available.includes(name));
   const hw = (name: string): ResolvedEncoder => ({ encoder: name, hardware: true, family: hardwareFamilyOf(name) });
   const sw: ResolvedEncoder = { encoder: software, hardware: false, family: null };
+  if (isVendorEncoder(input.choice)) {
+    const encoder = (HARDWARE[codec][input.platform] ?? []).find(name => hardwareFamilyOf(name) === input.choice && input.available.includes(name));
+    return encoder ? hw(encoder) : unavailable(`${HARDWARE_FAMILY_LABEL[input.choice]} is unavailable for this codec on this computer.`);
+  }
   if (input.choice === "software") {
     return hasSoftware ? sw : unavailable(`This ffmpeg build has no ${software} software encoder.`);
   }
@@ -93,15 +100,20 @@ export interface EncoderOption {
   readonly available: boolean;
 }
 
-const CHOICE_LABEL: Record<EncoderChoice, string> = { auto: "Auto", hardware: "Hardware", software: "Software" };
+const CHOICE_LABEL: Record<EncoderChoice, string> = { auto: "Auto", hardware: "Hardware", software: "Software", nvenc: "NVIDIA NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync" };
 
 /** What the picker shows for each choice on the desktop (ffmpeg sidecar). */
-export function describeEncoderOptions(input: { codec: string; platform: string; available: readonly string[] | null }): EncoderOption[] {
+export function describeEncoderOptions(input: { codec: string; platform: string; available: readonly string[] | null; selected?: EncoderChoice }): EncoderOption[] {
   if (input.available === null) {
     return ENCODER_CHOICES.map((choice) => ({ choice, label: CHOICE_LABEL[choice], detail: "Checking this machine…", available: choice === "auto" }));
   }
   const available = input.available;
-  return ENCODER_CHOICES.map((choice) => {
+  const vendors = (["nvenc", "amf", "qsv"] as const).filter(choice =>
+    resolveEncoderChoice({ codec: input.codec, platform: input.platform, available, choice }).encoder);
+  const choices: EncoderChoice[] = [...ENCODER_CHOICES];
+  if (vendors.length > 1) choices.push(...vendors);
+  if (isVendorEncoder(input.selected) && !choices.includes(input.selected)) choices.push(input.selected);
+  return choices.map((choice) => {
     const resolved = resolveEncoderChoice({ codec: input.codec, choice, platform: input.platform, available });
     if (!resolved.encoder) return { choice, label: CHOICE_LABEL[choice], detail: resolved.reason ?? "Unavailable", available: false };
     const family = resolved.family ? HARDWARE_FAMILY_LABEL[resolved.family] : null;
@@ -136,12 +148,12 @@ export function webCodecsEncoderOptions(choice: EncoderChoice | undefined): {
   hardwareAcceleration: "prefer-hardware" | "prefer-software";
   strictHardwareAcceleration: boolean;
 } {
-  return { hardwareAcceleration: webCodecsHardwareHint(choice), strictHardwareAcceleration: choice === "hardware" || choice === "software" };
+  return { hardwareAcceleration: webCodecsHardwareHint(choice), strictHardwareAcceleration: isHardwareChoice(choice) || choice === "software" };
 }
 
 /** Desktop: an explicit Hardware or Software choice is honoured by the ffmpeg sidecar, whose encoder names the picker shows. */
 export function encoderChoiceForcesNative(choice: EncoderChoice | undefined, codec: string): boolean {
-  return (choice === "hardware" || choice === "software") && (codec === "h264" || codec === "h265" || codec === "hevc" || codec === "av1");
+  return (isHardwareChoice(choice) || choice === "software") && (codec === "h264" || codec === "h265" || codec === "hevc" || codec === "av1");
 }
 
 /** Probe WebCodecs for hardware and software encoders of a codec at a size. Never throws. */

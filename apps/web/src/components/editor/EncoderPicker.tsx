@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   describeBrowserEncoderOptions,
+  HARDWARE_FAMILY_LABEL,
+  isVendorEncoder,
   describeEncoderOptions,
   probeWebCodecsEncoderSupport,
   type EncoderChoice,
@@ -63,8 +65,12 @@ export const EncoderPicker: React.FC<EncoderPickerProps> = ({ codec, width, heig
   }, [desktop, codec, width, height, frameRate]);
 
   const options: EncoderOption[] = desktop
-    ? describeEncoderOptions({ codec, platform, available: encoders })
+    ? describeEncoderOptions({ codec, platform, available: encoders, selected: value })
     : describeBrowserEncoderOptions(web);
+
+  if (!desktop && isVendorEncoder(value)) {
+    options.push({ choice: value, label: HARDWARE_FAMILY_LABEL[value], available: false, detail: "Choose a specific hardware encoder in the desktop app" });
+  }
 
   // The choice is never changed behind the user's back. Once a probe has answered, a choice the
   // machine cannot run is shown as such and Export is blocked until the user picks another.

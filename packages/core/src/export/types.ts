@@ -69,7 +69,7 @@ export interface VideoExportSettings {
   maxBitrate?: number;
   encodeMode?: "fast" | "balanced" | "smallest";
   /** Encoder picker: Auto (hardware when it works), Hardware (never falls back) or Software. Absent = Auto. */
-  encoderChoice?: "auto" | "hardware" | "software";
+  encoderChoice?: import("./encoder-choice").EncoderChoice;
   quality: number;
   keyframeInterval: number;
   audioSettings: AudioExportSettings;

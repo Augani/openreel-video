@@ -13,6 +13,15 @@ const mac = ["libx264", "libx265", "h264_videotoolbox", "hevc_videotoolbox"];
 const win = ["libx264", "libx265", "h264_nvenc", "h264_qsv", "hevc_nvenc", "av1_nvenc"];
 
 describe("resolveEncoderChoice", () => {
+  it("uses the requested GPU family when several hardware encoders can run", () => {
+    const input = { codec: "h264", platform: "win32", available: ["h264_qsv", "h264_nvenc", "h264_amf"] };
+    expect(resolveEncoderChoice({ ...input, choice: "amf" }).encoder).toBe("h264_amf");
+    expect(resolveEncoderChoice({ ...input, choice: "qsv" }).encoder).toBe("h264_qsv");
+    expect(describeEncoderOptions(input).map(option => option.choice)).toContain("nvenc");
+    expect(resolveEncoderChoice({ ...input, available: ["h264_qsv"], choice: "nvenc" }).encoder).toBeNull();
+    expect(encoderChoiceForcesNative("nvenc", "h264")).toBe(true);
+  });
+
   it("maps Auto to the platform hardware encoder and Software to the CPU encoder", () => {
     expect(resolveEncoderChoice({ codec: "h264", choice: "auto", platform: "darwin", available: mac })).toMatchObject({ encoder: "h264_videotoolbox", hardware: true, family: "videotoolbox" });
     expect(resolveEncoderChoice({ codec: "h264", choice: "software", platform: "darwin", available: mac })).toMatchObject({ encoder: "libx264", hardware: false });

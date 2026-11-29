@@ -36,7 +36,7 @@ import { getWavEncoder } from "../wasm/wav";
 import type { EncoderBackend } from "./encoder-backend";
 import { getEncoderBackendFactory, setEncoderBackendFactory } from "./encoder-backend";
 import { WebCodecsBackend } from "./webcodecs-backend";
-import { webCodecsEncoderOptions } from "./encoder-choice";
+import { isHardwareChoice, isVendorEncoder, webCodecsEncoderOptions } from "./encoder-choice";
 import { encodeGif, gifPlaybackFps, validateGifFrameBudget, validateGifOptions, type GifFrame } from "./gif-encoder";
 import { MAX_SEQUENCE_BYTES, packImageSequence, sequenceFrameRange, validateSequenceRange, type SequenceImageFormat } from "./image-sequence";
 import { declineSmartRender, formatSmartRenderSummary, planSmartRender, type SmartRenderPlan, type SmartRenderSourceInfo } from "./smart-render";
@@ -266,11 +266,14 @@ export class ExportEngine {
       ? encoderBackendFactory(this.mediabunny)
       : new WebCodecsBackend(this.mediabunny!, {
           ...webCodecsEncoderOptions(fullSettings.encoderChoice),
-          ...(exportOptions.encoderPreference === "prefer-software" && fullSettings.encoderChoice !== "hardware"
+          ...(exportOptions.encoderPreference === "prefer-software" && !isHardwareChoice(fullSettings.encoderChoice)
             ? { hardwareAcceleration: "prefer-software" as const }
             : {}),
         });
 
+    if (backend.normalizesProResToH264 && isVendorEncoder(fullSettings.encoderChoice)) {
+      throw new Error("Selecting a specific hardware encoder requires the desktop app.");
+    }
     if (backend.normalizesProResToH264 && (fullSettings.format === "mkv" || isDolbyFormat(fullSettings.audioSettings.format))) {
       return { success: false, error: this.createError("UNSUPPORTED_CODEC", fullSettings.format === "mkv" ? "MKV export needs the desktop app. Choose MP4, MOV or WebM." : DOLBY_VIDEO_DESKTOP_ONLY_REASON, "preparing") };
     }

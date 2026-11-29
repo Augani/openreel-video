@@ -1,5 +1,6 @@
 import {
   createIsolatedExportEngine,
+  isHardwareChoice,
   describeExportSource,
   desktopExportRequiresNativeEncoder,
   planInvalidation,
@@ -91,7 +92,7 @@ const webCodecsFactoryFor = (settings: VideoExportSettings, clamp: boolean, enco
       ? new WebCodecsBackend(mediabunny as ConstructorParameters<typeof WebCodecsBackend>[0], {
           ...webCodecsEncoderOptions(settings.encoderChoice),
           // The automatic re-run after a hardware session failed to open asks for software, unless the user chose Hardware.
-          ...(encoder === "prefer-software" && settings.encoderChoice !== "hardware" ? { hardwareAcceleration: "prefer-software" as const } : {}),
+          ...(encoder === "prefer-software" && !isHardwareChoice(settings.encoderChoice) ? { hardwareAcceleration: "prefer-software" as const } : {}),
           videoCodecs: [videoCodec],
           clampResolution: clamp,
         })
