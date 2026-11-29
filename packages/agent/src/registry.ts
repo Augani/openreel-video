@@ -341,7 +341,7 @@ import type {
   MotionRenderQueueAddInput,
 } from "./host";
 import type { JSONSchema, ToolDef, ToolDomain, ToolResult } from "./types";
-import { readToolGroups } from "./tool-groups";
+import { loadLazyToolGroups } from "./lazy-tool-groups";
 import {
   serializeEditorState,
   listMedia,
@@ -32291,8 +32291,8 @@ const HEAD_TOOLS: RegisteredTool[] = [
   },
 
   // Local render jobs delegated to the app host and gated as expensive.
-  // export_video and every domain group after export_audio are defined in their respective modules
-  // (see tool-groups.ts) and are spliced in below, in their original order.
+  // export_video and every domain group after export_audio live in per-domain chunks
+  // (see lazy-tool-groups.ts) and are spliced in below, in their original order.
 ];
 
 const EXPORT_AUDIO_TOOL: RegisteredTool = jobTool(
@@ -32305,12 +32305,17 @@ const EXPORT_AUDIO_TOOL: RegisteredTool = jobTool(
   );
 
 // ---- Registry --------------------------------------------------------------
-// Read each domain only once, on the first catalog request. The editor and MCP share this order.
+// Tool order (the order the model and MCP clients see) is: the tools above, export_video,
+// export_audio, then each lazily loaded domain group. The groups load as one parallel batch the
+// first time this module is evaluated (top-level await) and are read on the first accessor call, so every
+// importer sees the complete registry and the synchronous accessors below stay valid.
+const readLazyGroups = await loadLazyToolGroups();
 let registryMap: Map<string, RegisteredTool> | undefined;
+/** Built on first use, not at module evaluation: a group folded into this chunk is not initialised until the top-level await above is done. */
 function registry(): Map<string, RegisteredTool> {
   if (!registryMap) {
-    const { exportVideo, groups } = readToolGroups();
-    const tools: RegisteredTool[] = [...HEAD_TOOLS, exportVideo, EXPORT_AUDIO_TOOL, ...groups];
+    const lazy = readLazyGroups();
+    const tools: RegisteredTool[] = [...HEAD_TOOLS, lazy.exportVideo, EXPORT_AUDIO_TOOL, ...lazy.groups];
     registryMap = new Map<string, RegisteredTool>(tools.map((t) => [t.name, t]));
   }
   return registryMap;

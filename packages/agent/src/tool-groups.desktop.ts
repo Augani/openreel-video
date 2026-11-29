@@ -1,4 +1,4 @@
-import type { RegisteredTool } from "./registry";
+import type { LazyToolGroups } from "./lazy-tool-groups";
 import { EXPORT_VIDEO_TOOL, EXPORT_QUEUE_TOOLS } from "./export-queue-tools";
 import { PRO_EDIT_TOOLS } from "./pro-edit-tools";
 import { INTERCHANGE_TOOLS } from "./interchange-tools";
@@ -28,9 +28,13 @@ import { VR_TOOLS } from "./vr-tools";
 import { AUDIO_SPECTRAL_TOOLS } from "./audio-spectral-tools";
 import { AUDIO_DEREVERB_TOOLS } from "./audio-dereverb-tools";
 
-// Read the groups after module evaluation so bundlers can safely share their dependencies.
-// Keep catalog order in sync with docs/AGENT-CAPABILITIES.md.
-export function readToolGroups(): { exportVideo: RegisteredTool; groups: RegisteredTool[] } {
+// Native bundles merge small chunks, so a group can share code with the registry.
+// Use static imports and postpone reading the groups until the registry's first request.
+export function loadLazyToolGroups(): () => LazyToolGroups {
+  return readToolGroups;
+}
+
+function readToolGroups(): LazyToolGroups {
   return {
     exportVideo: EXPORT_VIDEO_TOOL,
     groups: [

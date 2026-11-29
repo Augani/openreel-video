@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { toAnthropicTools, toMcpTools, toolDefs } from "./registry";
+import { loadLazyToolGroups } from "./lazy-tool-groups";
+import { loadLazyToolGroups as loadDesktopToolGroups } from "./tool-groups.desktop";
 import snapshot from "./tool-list.snapshot.json";
 
 /**
@@ -13,6 +15,14 @@ import snapshot from "./tool-list.snapshot.json";
 const hash = (v: unknown): string => crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
 describe("tool list snapshot", () => {
+  it("uses identical tools, handlers and ordering in desktop and web catalogs", async () => {
+    const web = (await loadLazyToolGroups())();
+    const desktop = loadDesktopToolGroups()();
+    expect(desktop.exportVideo).toBe(web.exportVideo);
+    expect(desktop.groups).toHaveLength(web.groups.length);
+    desktop.groups.forEach((tool, index) => expect(tool).toBe(web.groups[index]));
+  });
+
   it("lists every tool, in order, with unchanged definitions", () => {
     const defs = toolDefs();
     const actual = defs.map((d) => `${d.name}:${hash(d).slice(0, 16)}`);

@@ -49,6 +49,7 @@ export default defineConfig({
     conditions: ["onnxruntime-web-use-extern-wasm"],
     dedupe: ["react", "react-dom"],
     alias: {
+      ...(isDesktop ? { "./lazy-tool-groups": path.resolve(__dirname, "../../packages/agent/src/tool-groups.desktop.ts") } : {}),
       // Profiling aid (perf-harness): React's profiling renderer populates fiber.actualDuration.
       ...(process.env.OPENREEL_REACT_PROFILING === "1"
         ? { "react-dom/client": path.resolve(__dirname, "./node_modules/react-dom/profiling") }
@@ -79,13 +80,7 @@ export default defineConfig({
         // core barrel's small shared modules (executor, smart-bins, sequence-par, ...) were each split into a
         // chunk of their own by the lazy dialogs. Fold chunks under this size into their neighbours.
         ...(isDesktop ? { experimentalMinChunkSize: 70_000 } : {}),
-        // On the web, keep each tool domain in its own lazy dependency and leave shared editor modules in their existing chunks.
-        ...(!isDesktop ? { onlyExplicitManualChunks: true } : {}),
         manualChunks: (id) => {
-          if (!isDesktop) {
-            const agentTool = id.match(/\/packages\/agent\/src\/([^/]+-tools)\.ts$/);
-            if (agentTool) return agentTool[1];
-          }
           // Exact package match: a prefix test also caught react-markdown / react-syntax-highlighter, and Rollup then pulled
           // their whole dependency trees (unified, micromark, highlight.js, ~100 KB gzip) into the chunk every page preloads.
           if (/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return "react";
