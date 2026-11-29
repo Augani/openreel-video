@@ -192,12 +192,6 @@ jobs:
           OPENREEL_DESKTOP: '1'
           NODE_OPTIONS: --max-old-space-size=6144
       - run: pnpm --filter @openreel/desktop build:main
-      - name: Import a clip and open the Inspector and AI assistant
-        run: node apps/desktop/scripts/smoke-editor.mjs
-      - name: Verify early MCP catalog and tool calls
-        run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
-        env:
-          OPENREEL_ELECTRON_TEST: '1'
       - name: Package Windows installer
         shell: bash
         working-directory: apps/desktop
@@ -207,6 +201,15 @@ jobs:
         run: |
           if [ -z "${CSC_LINK:-}" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
           pnpm exec electron-builder --win nsis --x64 --publish never
+      - name: Import a clip and open the Inspector and AI assistant
+        env:
+          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
+        run: node apps/desktop/scripts/smoke-editor.mjs
+      - name: Verify early MCP catalog and tool calls
+        run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
+        env:
+          OPENREEL_ELECTRON_TEST: '1'
+          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
