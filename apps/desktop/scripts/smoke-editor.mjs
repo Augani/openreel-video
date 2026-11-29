@@ -46,7 +46,7 @@ try {
   await expect.poll(() => inEditor("document.readyState"), { timeout: 60_000 }).toBe("complete");
   await inEditor('localStorage.setItem("openreel-onboarding-complete","true");localStorage.setItem("openreel-mograph-tour-complete","true");localStorage.setItem("openreel.language","en");true');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents.reload());
-  await clickControl("button","Horizontal",true);
+  await clickControl("button","Create Horizontal project");
   const input = '[data-tour="assets"] input[type="file"]';
   await expect.poll(() => inEditor("!!document.querySelector(" + JSON.stringify(input) + ")"), { timeout: 25_000 }).toBe(true);
   await app.evaluate(async ({ BrowserWindow }, { input, sample }) => {
