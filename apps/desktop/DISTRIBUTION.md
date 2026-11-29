@@ -81,65 +81,27 @@ In the release CI these come from the `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` se
 
 ---
 
-## 5. Hosting + auto-update (R2 → dl.openreel.video)
+## 5. Downloads and updates
 
-Built apps are **not** on GitHub Releases. They live in a Cloudflare **R2**
-bucket served at **`https://dl.openreel.video`**, which hosts:
+While we restore the OpenReel domain, use the [Cloudflare website](https://open-reel.niiyeboah1996.workers.dev/) and the [latest public desktop release](https://github.com/Augani/openreel-video/releases/latest). The release includes Apple Silicon and Intel DMGs, a Windows x64 installer, and Linux x64 AppImage and Debian packages. Update from an older build that still checks the former domain by installing a current release manually once.
 
-- the installers — `OpenReel-<version>-arm64.dmg`, `-x64.dmg`, `-x64.exe`, `-x86_64.AppImage`, `-amd64.deb` (electron-builder's arch token differs per target: x64 → `x86_64` for AppImage, `amd64` for deb),
-- the electron-updater feed (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`, `*.zip`, `*.blockmap`),
-- `manifest.json` — the human-download index the landing page reads.
+Desktop 1.2.2 and later use the generic electron-updater feed at `https://github.com/Augani/openreel-video/releases/latest/download`. Publish the platform manifests, macOS update ZIPs and blockmaps alongside the installers. The app checks for a newer version on launch, then offers **Download** and **Restart & Install**. The unsaved-changes guard runs before the restart. macOS updates require a signed build. Linux in-app updates use the AppImage.
 
-`electron-builder.yml` sets `publish: { provider: generic, url: https://dl.openreel.video }`, so each build embeds that update feed and emits `latest*.yml` + blockmaps (the generic provider does not upload — the CI does, §6).
+## 6. Publishing a release
 
-**Self-update flow** (`src/main/updater.ts`, `initAutoUpdater`): on launch it checks the R2 feed in the background (`autoDownload = false`). When a newer version exists the renderer shows an **update banner** (`apps/web/src/desktop/UpdateBanner.tsx`); the user clicks **Download** (`window.openreel.updater.download()` → in-app progress) and then **Restart & Install** (`updater.install()`), which quits through the normal flow so `autoInstallOnAppQuit` applies the update **after** the unsaved-changes guard. Nothing downloads or installs without consent.
+1. Bump the version in `apps/desktop/package.json`, commit it, and push the matching `vX.Y.Z` tag to the public repository.
+2. The [release workflow](../../.github/workflows/release.yml) builds the platform installers and stages the available assets in a draft GitHub release. With R2 credentials configured, it also maintains the optional mirror.
+3. When macOS signing credentials are held locally, build and notarize both Mac architectures, then add their DMGs, update ZIPs, blockmaps and combined `latest-mac.yml` to the draft. Check Gatekeeper acceptance and verify each update manifest against the files in the draft.
+4. Publish the completed release as the latest desktop release. The [website download endpoint](https://open-reel.niiyeboah1996.workers.dev/api/downloads) reads the public release and supplies the download buttons. Keep standalone Android and dependency releases outside the latest desktop feed.
 
-Caveats: macOS install requires the build to be **signed** (Squirrel.Mac) — the CI does not upload an unsigned mac update feed; Linux auto-update is **AppImage** only (not `.deb`). The DMG/installers are always uploaded for manual download regardless of signing.
+The workflow reads the following optional credentials from GitHub Actions secrets.
 
-### R2 setup (one-time, in the Cloudflare dashboard)
-
-1. **Create a bucket** (e.g. `openreel-desktop`).
-2. **Attach the custom domain** `dl.openreel.video` to the bucket (R2 → bucket → Settings → Public access → Custom Domains). This makes objects public at `https://dl.openreel.video/<key>`.
-3. **Create an R2 API token** (Account → R2 → Manage API Tokens) with Object Read & Write on that bucket; note the Access Key ID + Secret + your Account ID.
-4. **CORS** so the landing (a different origin) can `fetch` `manifest.json` — already configured on the bucket via `wrangler r2 bucket cors set` for `https://openreel.video`, `www.`, `app.`, and `localhost:5173/3000` (dev). The desktop updater runs from the main process and is not CORS-bound. Add any new landing origin (e.g. a `*.pages.dev` preview) to that policy.
-
----
-
-## 6. Release CI (build → R2)
-
-`.github/workflows/release.yml` runs a `quality` gate (typecheck + tests) then
-builds all three platforms on a matrix (macos → dmg/zip arm64+x64, windows →
-nsis x64, ubuntu → AppImage/deb x64) on a `v*` tag (or `workflow_dispatch` with
-`publish: true`). Each runner fetches ffmpeg, builds renderer+main, packages
-with `electron-builder --publish never`, then **uploads to R2** via `aws s3`
-(R2's S3 API). A final `manifest` job builds + uploads `manifest.json`.
-
-Signing degrades gracefully: signed when the cert secret is present, unsigned
-otherwise (the unsigned mac update feed is withheld). Set these encrypted Actions
-**secrets**:
-
-| Secret | Used for |
+| Credentials | Purpose |
 |---|---|
-| `R2_ACCOUNT_ID` | R2 S3 endpoint (`https://<id>.r2.cloudflarestorage.com`) |
-| `R2_BUCKET` | the bucket name (e.g. `openreel-desktop`) |
-| `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | R2 API token credentials |
-| `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` | Developer ID `.p12` (base64) + password |
-| `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` | notarization (`864H636QW4`) |
-| `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` | Authenticode `.pfx` (base64) + password |
-
-**Cutting a release:** bump `apps/desktop/package.json` version, commit, push a
-matching `vX.Y.Z` tag to the (private) origin. CI builds, uploads to R2, and
-writes `manifest.json` — clients then see the update and the landing page shows
-the new downloads. No manual publish step. (`desktop-readiness.yml` is an
-unrelated stale Rust workflow; remove separately.)
-
-### Landing page
-
-`../openreel-landing` renders a desktop download section
-(`components/DesktopDownload.tsx`) that fetches `https://dl.openreel.video/manifest.json`
-at runtime and shows per-OS buttons (OS-detected primary CTA + all-platforms
-list). No rebuild of the landing is needed for a new desktop version — it reads
-the live manifest.
+| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` | Apple Developer ID signing identity |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Apple notarization |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows Authenticode signing |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Optional R2 mirror and manifest |
 
 ---
 
@@ -150,7 +112,6 @@ the live manifest.
 
 ## What we (the product owner) must provide
 1. ~~ffmpeg binaries / GPL attribution / auto-update~~ — **done** (§2, §5).
-2. **R2 + subdomain** (one-time): create the bucket, bind `dl.openreel.video` to it, mint an R2 API token (§5), and set `R2_ACCOUNT_ID` / `R2_BUCKET` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` as CI secrets.
-3. **macOS signing**: `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` + `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` (§3, §6) — required for mac auto-update to install.
-4. **Windows signing**: `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`, or accept unsigned Windows (§4).
-5. Fill in the real support / source-offer contact in `LICENSES/FFMPEG.md`.
+2. **macOS signing**: `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` + `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` (§3, §6) — required for mac auto-update to install.
+3. **Windows signing**: `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`, or accept unsigned Windows (§4).
+4. Fill in the real support / source-offer contact in `LICENSES/FFMPEG.md`.
