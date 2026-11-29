@@ -79,7 +79,13 @@ export default defineConfig({
         // core barrel's small shared modules (executor, smart-bins, sequence-par, ...) were each split into a
         // chunk of their own by the lazy dialogs. Fold chunks under this size into their neighbours.
         ...(isDesktop ? { experimentalMinChunkSize: 70_000 } : {}),
+        // On the web, keep each tool domain in its own lazy dependency and leave shared editor modules in their existing chunks.
+        ...(!isDesktop ? { onlyExplicitManualChunks: true } : {}),
         manualChunks: (id) => {
+          if (!isDesktop) {
+            const agentTool = id.match(/\/packages\/agent\/src\/([^/]+-tools)\.ts$/);
+            if (agentTool) return agentTool[1];
+          }
           // Exact package match: a prefix test also caught react-markdown / react-syntax-highlighter, and Rollup then pulled
           // their whole dependency trees (unified, micromark, highlight.js, ~100 KB gzip) into the chunk every page preloads.
           if (/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return "react";
@@ -109,12 +115,6 @@ export default defineConfig({
           // ...and their small dependencies that the shared engines also use stay out of that chunk, or a manual chunk
           // would drag them in and the engines would import the renderers (and three) back for them.
           if (isDesktop && /\/packages\/core\/src\/(?:graphics\/shape-path|motion\/motion-object-sampling|motion\/motion-render-quality)\.ts$/.test(id)) return "three-renderer-deps";
-          // Desktop: experimentalMinChunkSize folded the small lazy text-style tool group into the agent registry's chunk, where the
-          // group's namespace const is declared after the registry's top-level await, so tools/list threw a TDZ error (#145).
-          if (isDesktop && id.endsWith("/packages/agent/src/text-style-tools.ts")) return "agent-text-style-tools";
-          // ...and export-options (shared by the registry and the lazy export-queue group) stays out of the registry chunk, or that
-          // group statically imports the registry chunk while the registry awaits the group: an async cycle that never settles.
-          if (isDesktop && id.endsWith("/packages/agent/src/export-options.ts")) return "agent-export-options";
           if (isDesktop && DESKTOP_SHARED_UI.test(id)) return "ui-components";
           // The class-name helpers shared by every ui component stay with react: otherwise Rollup moves them into ui-components,
           // which then imports the entry chunk back (a cycle) or the entry imports the ui chunk for them.
