@@ -44,6 +44,13 @@ async function clickControl(selector, name, prefix = false) {
 }
 try {
   await expect.poll(() => inEditor("document.readyState"), { timeout: 60_000 }).toBe("complete");
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/"));
+    win.show();
+    win.focus();
+    // Hosted Windows runs can leave the desktop occluded even after focus.
+    win.webContents.setBackgroundThrottling(false);
+  });
   await inEditor('localStorage.setItem("openreel-onboarding-complete","true");localStorage.setItem("openreel-mograph-tour-complete","true");localStorage.setItem("openreel.language","en");true');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents.reload());
   await clickControl("button","Create Horizontal project");
@@ -71,9 +78,10 @@ try {
   }
   await clickControl('[role="menuitem"]',"View");
   await clickControl('[role="menuitem"]',"AI assist",true);
-  await expect.poll(() => inEditor('document.body.innerText.includes("Edit by chatting")'), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => inEditor('document.body.innerText.includes("Edit by chatting")'), { message: "Show the chat editor", timeout: 90_000 }).toBe(true);
   console.log("Desktop AI assistant and video clip Inspector loaded.");
 } catch (error) {
+  console.error("Recent renderer requests", await inEditor('performance.getEntriesByType("resource").slice(-14).map(r=>[r.name.split("/").pop(),Math.round(r.duration),r.responseStatus])').catch(String));
   console.error("Renderer", await inEditor("document.body.innerText.slice(0,3500)").catch(String));
   throw error;
 } finally {
