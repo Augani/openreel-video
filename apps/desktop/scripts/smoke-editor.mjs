@@ -13,7 +13,8 @@ let app;
 try {
   app = await _electron.launch({
     executablePath: requireDesktop("electron"),
-    args: [desktop, "--user-data-dir=" + profile],
+    cwd: path.resolve(desktop),
+    args: [".", "--user-data-dir=" + profile],
     env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1" },
     timeout: 90_000,
   });
