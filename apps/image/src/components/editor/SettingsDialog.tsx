@@ -85,22 +85,22 @@ export function SettingsDialog({ isOpen, onClose }: Props) {
 
                 <div className="space-y-4">
                   <ToggleOption
-                    label="Show Grid"
-                    description="Display grid overlay on canvas"
+                    label={t("Show Grid")}
+                    description={t("Display grid overlay on canvas")}
                     checked={showGrid}
                     onChange={toggleGrid}
                   />
 
                   <ToggleOption
-                    label="Show Guides"
-                    description="Display alignment guides"
+                    label={t("Show Guides")}
+                    description={t("Display alignment guides")}
                     checked={showGuides}
                     onChange={toggleGuides}
                   />
 
                   <ToggleOption
-                    label="Show Rulers"
-                    description="Display rulers on edges"
+                    label={t("Show Rulers")}
+                    description={t("Display rulers on edges")}
                     checked={showRulers}
                     onChange={toggleRulers}
                   />
@@ -128,22 +128,22 @@ export function SettingsDialog({ isOpen, onClose }: Props) {
 
                 <div className="space-y-4">
                   <ToggleOption
-                    label="Snap to Grid"
-                    description="Snap objects to grid intersections"
+                    label={t("Snap to Grid")}
+                    description={t("Snap objects to grid intersections")}
                     checked={snapToGrid}
                     onChange={toggleSnapToGrid}
                   />
 
                   <ToggleOption
-                    label="Snap to Guides"
-                    description="Snap objects to guide lines"
+                    label={t("Snap to Guides")}
+                    description={t("Snap objects to guide lines")}
                     checked={snapToGuides}
                     onChange={toggleSnapToGuides}
                   />
 
                   <ToggleOption
-                    label="Snap to Objects"
-                    description="Snap objects to other objects"
+                    label={t("Snap to Objects")}
+                    description={t("Snap objects to other objects")}
                     checked={snapToObjects}
                     onChange={toggleSnapToObjects}
                   />

@@ -226,7 +226,7 @@ export function MaskSection({ layer }: Props) {
             </div>
 
             <Slider
-              label="Density"
+              label={t("Density")}
               value={mask.density}
               min={0}
               max={100}
@@ -234,7 +234,7 @@ export function MaskSection({ layer }: Props) {
             />
 
             <Slider
-              label="Feather"
+              label={t("Feather")}
               value={mask.feather}
               min={0}
               max={250}

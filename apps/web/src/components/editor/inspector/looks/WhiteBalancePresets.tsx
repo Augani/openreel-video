@@ -56,7 +56,7 @@ export const WhiteBalancePresets: React.FC<Props> = ({ presets, currentGrading, 
             def={previewDefFor(preset, currentGrading, clipEffects)}
             before={before}
             label={preset.label}
-            ariaLabel={`Apply ${preset.label} white balance`}
+            ariaLabel={t("Apply {label} white balance", { label: preset.label })}
             applied={isActive(preset)}
             onApply={() => onApply(preset)}
           />

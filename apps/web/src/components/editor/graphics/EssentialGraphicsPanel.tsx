@@ -167,7 +167,7 @@ const BrowseTab: React.FC = () => {
     if (!file) return;
     const result = await importGraphicTemplateFile(file);
     setMogrt(result.mogrtReport ? { report: result.mogrtReport, ...(result.ok ? {} : { failure: result.message }) } : null);
-    if (result.ok) toast.success(translateNow("Template imported"), `"${result.template.name}" is under My templates.${result.mogrtReport && (result.mogrtReport.dropped || result.mogrtReport.approximated) ? " See the import report for what changed." : ""}`);
+    if (result.ok) toast.success(translateNow("Template imported"), (result.mogrtReport && (result.mogrtReport.dropped || result.mogrtReport.approximated) ? translateNow("\"{name}\" is under My templates. See the import report for what changed.", { name: String(result.template.name) }) : translateNow("\"{name}\" is under My templates.", { name: String(result.template.name) })));
     else toast.error(translateNow("Template not imported"), result.message);
   };
 
@@ -194,7 +194,7 @@ const BrowseTab: React.FC = () => {
             <div key={template.id} className={`group relative flex flex-col gap-1 min-w-0${template.category === "lower-third" ? " col-span-2" : ""}`} data-graphic-template={template.id}>
               <button
                 type="button"
-                aria-label={`Insert ${template.name}`}
+                aria-label={t("Insert {name}", { name: template.name })}
                 disabled={!hasProject}
                 onClick={() => { void insertGraphic(template); }}
                 className="rounded-[4px] border border-border/60 bg-bg-2 p-1 text-left transition hover:border-accent focus-visible:border-accent disabled:opacity-50"
@@ -211,7 +211,7 @@ const BrowseTab: React.FC = () => {
                     size="icon"
                     variant="secondary"
                     className="h-5 w-5"
-                    aria-label={`Export ${template.name}`}
+                    aria-label={t("Export {name}", { name: template.name })}
                     onClick={() => downloadGraphicTemplate(template)}
                   >
                     <Upload size={11} aria-hidden />
@@ -220,7 +220,7 @@ const BrowseTab: React.FC = () => {
                     size="icon"
                     variant="secondary"
                     className="h-5 w-5"
-                    aria-label={`Delete ${template.name}`}
+                    aria-label={t("Delete {name}", { name: template.name })}
                     onClick={() => removeUserTemplate(template.id)}
                   >
                     <Trash2 size={11} aria-hidden />
@@ -241,7 +241,7 @@ const BrowseTab: React.FC = () => {
           title={t("Select text, shape or SVG clips on the timeline, then group them into one graphic with controls")}
           onClick={() => { void groupSelectionIntoGraphic(); }}
         >
-          <Group size={13} aria-hidden /> {t("Group")} {groupable > 0 ? `${groupable} selected clip${groupable === 1 ? "" : "s"}` : t("selected clips")} {t("into a graphic")}
+          <Group size={13} aria-hidden /> {t("Group")} {groupable > 0 ? (groupable === 1 ? t("{groupable} selected clip", { groupable: String(groupable) }) : t("{groupable} selected clips", { groupable: String(groupable) })) : t("selected clips")} {t("into a graphic")}
         </Button>
         <input
           ref={fileInput}
@@ -317,7 +317,7 @@ export const GraphicTemplateEditor: React.FC<{
   const addImageLayer = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 2_000_000) {
-      toast.warning(translateNow("Image too large"), "Template images are limited to 2 MB.");
+      toast.warning(translateNow("Image too large"), translateNow("Template images are limited to 2 MB."));
       return;
     }
     const src = await new Promise<string>((resolve, reject) => {
@@ -333,7 +333,7 @@ export const GraphicTemplateEditor: React.FC<{
       image.src = src;
     });
     if (!src || dimensions.w === 0) {
-      toast.warning(translateNow("Image not added"), "That file could not be read as a PNG, JPEG, WebP or GIF image.");
+      toast.warning(translateNow("Image not added"), translateNow("That file could not be read as a PNG, JPEG, WebP or GIF image."));
       return;
     }
     const aspect = dimensions.w / dimensions.h;
@@ -395,7 +395,7 @@ export const GraphicTemplateEditor: React.FC<{
                   size="icon"
                   variant="ghost"
                   className="h-5 w-5 shrink-0"
-                  aria-label={`Move ${item.name} up`}
+                  aria-label={t("Move {name} up", { name: item.name })}
                   disabled={index === template.layers.length - 1}
                   onClick={() => edit("Reorder layer", (t) => reorderLayer(t, item.id, index + 1))}
                 >
@@ -405,7 +405,7 @@ export const GraphicTemplateEditor: React.FC<{
                   size="icon"
                   variant="ghost"
                   className="h-5 w-5 shrink-0"
-                  aria-label={`Move ${item.name} down`}
+                  aria-label={t("Move {name} down", { name: item.name })}
                   disabled={index === 0}
                   onClick={() => edit("Reorder layer", (t) => reorderLayer(t, item.id, index - 1))}
                 >
@@ -516,7 +516,7 @@ export const GraphicTemplateEditor: React.FC<{
                       else edit("Pin layer", (t) => pinToFrameEdge(t, layer.id, axis, next as "start" | "center" | "end"));
                     }}
                   >
-                    <SelectTrigger aria-label={`Pin ${axis}`} className="h-6 w-[6.5rem] text-[11px]">
+                    <SelectTrigger aria-label={t("Pin {axis}", { axis })} className="h-6 w-[6.5rem] text-[11px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -531,7 +531,7 @@ export const GraphicTemplateEditor: React.FC<{
                         value={pinTarget(axis)}
                         onValueChange={(to) => edit("Pin layer", (t) => setLayerPin(t, layer.id, axis, { ...pin, to }))}
                       >
-                        <SelectTrigger aria-label={`Pin ${axis} to`} className="h-6 w-[6.5rem] text-[11px]">
+                        <SelectTrigger aria-label={t("Pin {axis} to", { axis })} className="h-6 w-[6.5rem] text-[11px]">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -542,7 +542,7 @@ export const GraphicTemplateEditor: React.FC<{
                         </SelectContent>
                       </Select>
                       <NumberField
-                        label="Offset"
+                        label={t("Offset")}
                         value={pin.offset}
                         onCommit={(offset) => edit("Pin layer", (t) => setLayerPin(t, layer.id, axis, { ...pin, offset }))}
                       />
@@ -569,7 +569,7 @@ export const GraphicTemplateEditor: React.FC<{
                   size="sm"
                   variant="outline"
                   className="h-6 gap-1 px-1.5 text-[11px]"
-                  aria-label={`Expose ${label}`}
+                  aria-label={t("Expose {label}", { label })}
                   onClick={() => {
                     edit("Expose control", (t) =>
                       exposeProperty(t, layer.id, property, { label: exposeLabel || `${layer.name} ${label.toLowerCase()}`, group: layer.name }),
@@ -593,7 +593,7 @@ export const GraphicTemplateEditor: React.FC<{
         {template.parameters.map((parameter) => (
           <div key={parameter.id} className="flex items-center gap-1" data-param-row={parameter.id}>
             <Input
-              aria-label={`Name of control ${parameter.label}`}
+              aria-label={t("Name of control {label}", { label: parameter.label })}
               defaultValue={parameter.label}
               key={`${parameter.id}:${parameter.label}`}
               onBlur={(event) => {
@@ -603,7 +603,7 @@ export const GraphicTemplateEditor: React.FC<{
               className="h-6 min-w-0 flex-1 text-[11px]"
             />
             <Input
-              aria-label={`Group of control ${parameter.label}`}
+              aria-label={t("Group of control {label}", { label: parameter.label })}
               placeholder={t("Group")}
               defaultValue={parameter.group ?? ""}
               key={`${parameter.id}:g:${parameter.group ?? ""}`}
@@ -617,7 +617,7 @@ export const GraphicTemplateEditor: React.FC<{
               size="icon"
               variant="ghost"
               className="h-5 w-5 shrink-0"
-              aria-label={`Remove control ${parameter.label}`}
+              aria-label={t("Remove control {label}", { label: parameter.label })}
               onClick={() => edit("Remove control", (t) => removeParameter(t, parameter.id))}
             >
               <Trash2 size={11} aria-hidden />

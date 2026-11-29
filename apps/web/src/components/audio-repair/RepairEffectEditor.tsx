@@ -101,7 +101,7 @@ export const RepairEffectEditor = memo(function RepairEffectEditor({
             }
           }}
         >
-          <SelectTrigger className="h-6 min-w-0 flex-1 text-[11px]" aria-label={`${definition.label} presets`} data-testid={`repair-presets-${effectId}`}>
+          <SelectTrigger className="h-6 min-w-0 flex-1 text-[11px]" aria-label={t("{label} presets", { label: definition.label })} data-testid={`repair-presets-${effectId}`}>
             <SelectValue placeholder={t("Presets")} />
           </SelectTrigger>
           <SelectContent>

@@ -1,3 +1,4 @@
+import { translateNow } from "@openreel/i18n/translate";
 import React, { useMemo } from "react";
 import {
   DEFAULT_TONE,
@@ -116,7 +117,7 @@ export const GradeSliders: React.FC<{
           <div key={spec.key} className="flex items-end gap-1.5">
             <PropertySlider
               label={spec.label}
-              ariaLabel={group === "tone" ? spec.label : `Vignette ${spec.label}`}
+              ariaLabel={group === "tone" ? spec.label : translateNow("Vignette {label}", { label: String(spec.label) })}
               value={value}
               onChange={(next) => parameters.write(group, spec.key, next)}
               defaultValue={defaults[spec.key]}

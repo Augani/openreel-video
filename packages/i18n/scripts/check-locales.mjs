@@ -22,5 +22,11 @@ for (const locale of requested ? [requested] : locales) {
   }
   const missing = required.filter(key => !Object.hasOwn(dictionary, key));
   if (flag === "--missing") console.log(JSON.stringify(missing, null, 2));
-  else console.log(locale + "  " + (required.length - missing.length) + "/" + required.length + " entries");
+  else {
+    console.log(locale + "  " + (required.length - missing.length) + "/" + required.length + " entries");
+    if (missing.length) {
+      console.error(locale + " is missing " + missing.length + " entries. Run with --missing " + locale + " to list them.");
+      process.exitCode = 1;
+    }
+  }
 }

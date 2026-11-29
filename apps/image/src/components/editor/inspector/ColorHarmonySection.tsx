@@ -71,7 +71,7 @@ export function ColorHarmonySection({ baseColor, onColorSelect }: Props) {
                 onClick={() => handleColorSelect(color)}
                 className="w-full aspect-square rounded-lg border border-border hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer"
                 style={{ backgroundColor: color }}
-                title={`Click to apply ${color}`}
+                title={t("Click to apply {color}", { color })}
               />
               <button
                 onClick={() => handleCopyColor(color)}

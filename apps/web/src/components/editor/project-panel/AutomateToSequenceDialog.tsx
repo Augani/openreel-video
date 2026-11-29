@@ -36,10 +36,10 @@ export const AutomateToSequenceDialog: React.FC<{ onClose: () => void }> = ({ on
     if (blocked) return;
     const outcome = automateToSequence(effective);
     if (outcome.success) {
-      toast.success(translateNow("Automate to Sequence"), outcome.message ?? "Done");
+      toast.success(translateNow("Automate to Sequence"), outcome.message ?? translateNow("Done"));
       onClose();
     } else {
-      toast.warning(translateNow("Automate to Sequence"), outcome.message ?? "Nothing was placed.");
+      toast.warning(translateNow("Automate to Sequence"), outcome.message ?? translateNow("Nothing was placed."));
     }
   };
 
@@ -91,7 +91,11 @@ export const AutomateToSequenceDialog: React.FC<{ onClose: () => void }> = ({ on
           </label>
         </fieldset>
         <p className="min-h-4 text-[11px] text-fg-3" data-testid="assembly-summary" role="status">
-          {blocked ?? (preview && preview.ok ? `${preview.placed.length} clip${preview.placed.length === 1 ? "" : "s"}, ${(preview.end - preview.start).toFixed(1)}s${preview.skipped.length ? `, ${preview.skipped.length} skipped` : ""}` : "")}
+          {blocked ?? (preview?.ok && <>
+            {preview.placed.length === 1 ? t("1 clip") : t("{count} clips", { count: preview.placed.length })}
+            {", "}{(preview.end - preview.start).toFixed(1)}s
+            {preview.skipped.length > 0 && t(", {count} skipped", { count: preview.skipped.length })}
+          </>)}
         </p>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>{t("Cancel")}</Button>

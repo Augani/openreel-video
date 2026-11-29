@@ -33,13 +33,13 @@ const OcioClipInputPicker: React.FC<{ clipId: string }> = ({ clipId }) => {
         className="h-7 w-full min-w-0 rounded-[6px] border border-border bg-bg-1 px-2 text-[11px] text-fg"
         data-testid="ocio-clip-input-select"
       >
-        <option value="">{`Project default${ocio ? ` (${ocio.defaultInputSpace})` : ""}`}</option>
+        <option value="">{(ocio ? t("Project default ({defaultInputSpace})", { defaultInputSpace: String(ocio.defaultInputSpace) }) : t("Project default"))}</option>
         {spaces.map((s) => (
           <option key={s.name} value={s.name}>
             {s.name}
           </option>
         ))}
-        {override && !spaces.some((s) => s.name === override) && <option value={override}>{`${override} (not available)`}</option>}
+        {override && !spaces.some((s) => s.name === override) && <option value={override}>{t("{override} (not available)", { override })}</option>}
       </select>
       <div className="text-[9px] leading-snug text-fg-3">
         {t("The pixels of this clip are read as this colour space of the loaded OCIO config and converted to the working space. Set the project default, the display, view and looks in Preview options > Color management > OCIO configuration.")}

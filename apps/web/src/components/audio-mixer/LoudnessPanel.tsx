@@ -95,6 +95,7 @@ function ComplianceList({ result, testId }: { result: ComplianceResult; testId: 
 }
 
 function LevelBar({ label, lufs }: { label: string; lufs: number }) {
+  const t = useT();
   const percent = barPercent(lufs);
   const hot = Number.isFinite(lufs) && lufs > -14;
   return (
@@ -102,7 +103,7 @@ function LevelBar({ label, lufs }: { label: string; lufs: number }) {
       <span className="w-3 text-[10px] font-semibold text-fg-muted">{label}</span>
       <Progress
         role="meter"
-        aria-label={`${label === "M" ? "Momentary" : "Short-term"} loudness`}
+        aria-label={label === "M" ? t("Momentary loudness") : t("Short-term loudness")}
         aria-valuemin={-41}
         aria-valuemax={-5}
         aria-valuenow={Number.isFinite(lufs) ? lufs : -41}
@@ -174,7 +175,7 @@ export const LoudnessPanel = memo(function LoudnessPanel({ visible }: { visible:
       await analyzeTimelineLoudness();
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      toast.error(translateNow("Loudness analysis failed"), err instanceof Error ? err.message : "Try again.");
+      toast.error(translateNow("Loudness analysis failed"), err instanceof Error ? err.message : translateNow("Try again."));
     }
   }, []);
 
@@ -201,11 +202,11 @@ export const LoudnessPanel = memo(function LoudnessPanel({ visible }: { visible:
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Readout label="Momentary" value={formatLufs(live.momentary)} unit="LUFS" testId="loudness-live-momentary" />
-        <Readout label="Short-term" value={formatLufs(live.shortTerm)} unit="LUFS" testId="loudness-live-shortterm" />
-        <Readout label="Integrated" value={formatLufs(live.integrated)} unit="LUFS" testId="loudness-live-integrated" />
+        <Readout label={t("Momentary")} value={formatLufs(live.momentary)} unit="LUFS" testId="loudness-live-momentary" />
+        <Readout label={t("Short-term")} value={formatLufs(live.shortTerm)} unit="LUFS" testId="loudness-live-shortterm" />
+        <Readout label={t("Integrated")} value={formatLufs(live.integrated)} unit="LUFS" testId="loudness-live-integrated" />
         <Readout
-          label="True peak"
+          label={t("True peak")}
           value={formatLufs(live.truePeak)}
           unit="dBTP"
           testId="loudness-live-truepeak"
@@ -264,29 +265,27 @@ export const LoudnessPanel = memo(function LoudnessPanel({ visible }: { visible:
       {fresh ? (
         <div className="mt-2" data-testid="loudness-analysis">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <Readout label="Integrated" value={formatLufs(fresh.integrated)} unit="LUFS" testId="loudness-integrated" />
+            <Readout label={t("Integrated")} value={formatLufs(fresh.integrated)} unit="LUFS" testId="loudness-integrated" />
             <Readout
-              label="Dialogue"
+              label={t("Dialogue")}
               value={formatLufs(fresh.dialogueIntegrated ?? -Infinity)}
               unit="LUFS"
               testId="loudness-dialogue"
             />
-            <Readout label="Loudness range" value={formatLufs(fresh.loudnessRange)} unit="LU" testId="loudness-lra" />
+            <Readout label={t("Loudness range")} value={formatLufs(fresh.loudnessRange)} unit="LU" testId="loudness-lra" />
             <Readout
-              label="True peak"
+              label={t("True peak")}
               value={formatLufs(fresh.truePeak)}
               unit="dBTP"
               testId="loudness-truepeak"
               warn={fresh.truePeak > -1}
             />
-            <Readout label="Analyzed" value={fresh.rangeDuration.toFixed(1)} unit="s" testId="loudness-duration" />
+            <Readout label={t("Analyzed")} value={fresh.rangeDuration.toFixed(1)} unit="s" testId="loudness-duration" />
           </div>
           <p className="mt-1.5 text-[11px] text-fg-muted" data-testid="loudness-delta">
             {delta === null
               ? t("No audible program material was found in the timeline.")
-              : `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(1)} LU ${dialogueGated ? "(dialogue) " : ""}vs ${preset.targetLufs} LUFS target${
-                  fresh.truePeak > preset.truePeakCeilingDb ? ` · peaks exceed ${preset.truePeakCeilingDb} dBTP` : ""
-                }`}
+              : t("{value}{value2} LU {value3}vs {targetLufs} LUFS target{value4}", { value: String(delta >= 0 ? "+" : "−"), value2: String(Math.abs(delta).toFixed(1)), value3: String(dialogueGated ? "(dialogue) " : ""), targetLufs: String(preset.targetLufs), value4: String(fresh.truePeak > preset.truePeakCeilingDb ? ` · peaks exceed ${preset.truePeakCeilingDb} dBTP` : "") })}
             {stale ? t(" · timeline edited since this analysis, re-analyze to update") : ""}
           </p>
           {compliance && <ComplianceList result={compliance} testId="loudness-compliance" />}

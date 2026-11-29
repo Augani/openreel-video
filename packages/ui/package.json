@@ -35,6 +35,7 @@
     "react-dom": ">=18.0.0 <20.0.0"
   },
   "dependencies": {
+    "@openreel/i18n": "workspace:*",
     "@radix-ui/react-checkbox": "^1.3.3",
     "@radix-ui/react-collapsible": "^1.1.12",
     "@radix-ui/react-context-menu": "^2.2.16",

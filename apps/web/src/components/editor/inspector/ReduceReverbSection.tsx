@@ -106,7 +106,7 @@ const ReduceReverbSection: React.FC<ReduceReverbSectionProps> = ({ clipId }) => 
             </div>
           )}
           <PropertySlider
-            label="Amount"
+            label={t("Amount")}
             value={draftAmount}
             min={0}
             max={100}
@@ -120,7 +120,7 @@ const ReduceReverbSection: React.FC<ReduceReverbSectionProps> = ({ clipId }) => 
             }}
           />
           <PropertySlider
-            label="Sensitivity"
+            label={t("Sensitivity")}
             value={draftSensitivity}
             min={0}
             max={100}
@@ -136,7 +136,7 @@ const ReduceReverbSection: React.FC<ReduceReverbSectionProps> = ({ clipId }) => 
           {status.state === "ready" && status.rt60 !== undefined && (
             <p className="text-[10px] text-fg-3" data-testid="reduce-reverb-estimate">
               {(status.confidence ?? 0) > 0
-                ? `Estimated room decay (RT60): ${status.rt60.toFixed(2)} s.`
+                ? t("Estimated room decay (RT60): {value} s.", { value: String(status.rt60.toFixed(2)) })
                 : t("Not enough speech pauses to measure the room; a typical room decay was assumed.")}
             </p>
           )}

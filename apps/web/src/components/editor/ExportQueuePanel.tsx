@@ -107,6 +107,7 @@ export function smartRenderDetail(report: ExportJob["smartRender"]): string {
 }
 
 function JobRow({ job, queuedIndex, queuedCount }: { job: ExportJob; queuedIndex: number; queuedCount: number }) {
+  const t = useT();
   const store = useExportQueueStore.getState();
   const pct = Math.round(job.progress * 100);
   const detail =
@@ -147,7 +148,7 @@ function JobRow({ job, queuedIndex, queuedCount }: { job: ExportJob; queuedIndex
         <div
           className="h-1 w-full overflow-hidden rounded-full bg-bg-3"
           role="progressbar"
-          aria-label={`${job.outputName} progress`}
+          aria-label={t("{outputName} progress", { outputName: job.outputName })}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
@@ -156,7 +157,7 @@ function JobRow({ job, queuedIndex, queuedCount }: { job: ExportJob; queuedIndex
         </div>
       )}
       {job.stemOutputs && job.stemOutputs.length > 0 && (
-        <ul className="flex flex-col gap-0.5 rounded bg-bg-2 px-2 py-1" aria-label={`Stems in ${job.outputName}`} data-testid="export-queue-stems">
+        <ul className="flex flex-col gap-0.5 rounded bg-bg-2 px-2 py-1" aria-label={t("Stems in {outputName}", { outputName: job.outputName })} data-testid="export-queue-stems">
           {job.stemOutputs.map((stem) => (
             <li key={stem.filename} className="flex min-w-0 items-center gap-2 text-[11px] text-fg-muted" data-testid="export-queue-stem">
               <span className="min-w-0 flex-1 truncate text-fg-2" title={stem.filename}>
@@ -177,36 +178,36 @@ function JobRow({ job, queuedIndex, queuedCount }: { job: ExportJob; queuedIndex
         </span>
         {job.status === "queued" && (
           <>
-            <IconButton label={`Move ${job.outputName} up`} disabled={queuedIndex === 0} onClick={() => store.move(job.id, queuedIndex - 1)}>
+            <IconButton label={t("Move {outputName} up", { outputName: job.outputName })} disabled={queuedIndex === 0} onClick={() => store.move(job.id, queuedIndex - 1)}>
               <ArrowUp size={13} />
             </IconButton>
-            <IconButton label={`Move ${job.outputName} down`} disabled={queuedIndex >= queuedCount - 1} onClick={() => store.move(job.id, queuedIndex + 1)}>
+            <IconButton label={t("Move {outputName} down", { outputName: job.outputName })} disabled={queuedIndex >= queuedCount - 1} onClick={() => store.move(job.id, queuedIndex + 1)}>
               <ArrowDown size={13} />
             </IconButton>
           </>
         )}
         {(job.status === "queued" || job.status === "running") && (
-          <IconButton label={`Cancel ${job.outputName}`} onClick={() => store.cancel(job.id)}>
+          <IconButton label={t("Cancel {outputName}", { outputName: job.outputName })} onClick={() => store.cancel(job.id)}>
             <X size={13} />
           </IconButton>
         )}
         {(job.status === "failed" || job.status === "cancelled" || job.status === "interrupted") && (
-          <IconButton label={`Retry ${job.outputName}`} onClick={() => store.retry(job.id)}>
+          <IconButton label={t("Retry {outputName}", { outputName: job.outputName })} onClick={() => store.retry(job.id)}>
             <RotateCcw size={13} />
           </IconButton>
         )}
         {job.status === "completed" &&
           (isDesktop() && job.output?.path ? (
-            <IconButton label={`Reveal ${job.outputName} in folder`} onClick={() => void store.reveal(job.id)}>
+            <IconButton label={t("Reveal {outputName} in folder", { outputName: job.outputName })} onClick={() => void store.reveal(job.id)}>
               <FolderOpen size={13} />
             </IconButton>
           ) : (
-            <IconButton label={`Download ${job.outputName}`} onClick={() => void store.download(job.id)}>
+            <IconButton label={t("Download {outputName}", { outputName: job.outputName })} onClick={() => void store.download(job.id)}>
               <Download size={13} />
             </IconButton>
           ))}
         {job.status !== "running" && (
-          <IconButton label={`Remove ${job.outputName}`} onClick={() => store.remove(job.id)}>
+          <IconButton label={t("Remove {outputName}", { outputName: job.outputName })} onClick={() => store.remove(job.id)}>
             <Trash2 size={13} />
           </IconButton>
         )}
@@ -330,7 +331,7 @@ const ExportQueuePanelBody: React.FC = () => {
           <p className="truncate text-[11px] leading-tight text-fg-muted" data-testid="export-queue-summary">
             {summary.total === 0
               ? t("Empty")
-              : `${summary.running} running · ${summary.queued} queued · ${summary.completed} done${summary.failed ? ` · ${summary.failed} failed` : ""}`}
+              : (summary.failed ? t("{running} running · {queued} queued · {completed} done · {failed} failed", { running: String(summary.running), queued: String(summary.queued), completed: String(summary.completed), failed: String(summary.failed) }) : t("{running} running · {queued} queued · {completed} done", { running: String(summary.running), queued: String(summary.queued), completed: String(summary.completed) }))}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -358,10 +359,10 @@ const ExportQueuePanelBody: React.FC = () => {
             </Button>
           )}
           <AddStemsButton />
-          <IconButton label="Clear finished jobs" disabled={!hasFinished} onClick={() => store.clearFinished()}>
+          <IconButton label={t("Clear finished jobs")} disabled={!hasFinished} onClick={() => store.clearFinished()}>
             <Trash2 size={13} />
           </IconButton>
-          <IconButton label="Close export queue" onClick={() => store.setPanelOpen(false)}>
+          <IconButton label={t("Close export queue")} onClick={() => store.setPanelOpen(false)}>
             <X size={13} />
           </IconButton>
         </div>

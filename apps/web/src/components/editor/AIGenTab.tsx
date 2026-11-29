@@ -111,7 +111,7 @@ export const AIGenTab: React.FC = () => {
 
   const navigateAway = useCallback((next: FeatureId) => {
     if (activeFeature === "tts" && next !== "tts" && ttsHasUnsaved) {
-      toast.warning(translateNow("Unsaved audio discarded"), "Save to media or download next time to keep it.");
+      toast.warning(translateNow("Unsaved audio discarded"), translateNow("Save to media or download next time to keep it."));
     }
     setActiveFeature(next);
   }, [activeFeature, ttsHasUnsaved]);
@@ -180,7 +180,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Mic}
             title={t("Text to Speech")}
-            description="Generate natural voiceovers from text"
+            description={t("Generate natural voiceovers from text")}
             iconColor="text-blue-400"
             iconBg="bg-blue-500/20"
             activeBorder="border-blue-500/50"
@@ -192,7 +192,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Subtitles}
             title={t("Auto Captions")}
-            description="Automatically generate subtitles from audio"
+            description={t("Automatically generate subtitles from audio")}
             iconColor="text-primary"
             iconBg="bg-primary/20"
             activeBorder="border-primary/50"
@@ -207,7 +207,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Layers}
             title={t("Project Templates")}
-            description="Start with pre-built project structures"
+            description={t("Start with pre-built project structures")}
             iconColor="text-green-400"
             iconBg="bg-green-500/20"
             activeBorder="border-green-500/50"
@@ -219,7 +219,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Palette}
             title={t("Filter Presets")}
-            description="Apply cinematic color grades instantly"
+            description={t("Apply cinematic color grades instantly")}
             iconColor="text-orange-400"
             iconBg="bg-orange-500/20"
             activeBorder="border-orange-500/50"
@@ -234,7 +234,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Music}
             title={t("Music & Sound Effects")}
-            description="Browse royalty-free audio for your projects"
+            description={t("Browse royalty-free audio for your projects")}
             iconColor="text-teal-400"
             iconBg="bg-teal-500/20"
             activeBorder="border-teal-500/50"
@@ -249,7 +249,7 @@ export const AIGenTab: React.FC = () => {
           <FeatureCard
             icon={Video}
             title={t("Multi-Camera Editing")}
-            description="Sync and switch between multiple angles"
+            description={t("Sync and switch between multiple angles")}
             iconColor="text-cyan-400"
             iconBg="bg-cyan-500/20"
             activeBorder="border-cyan-500/50"

@@ -129,7 +129,7 @@ function SoundCard({
       <ContextMenuTrigger asChild>
         <div
           role="group"
-          aria-label={`${sound.name} audio`}
+          aria-label={t("{name} audio", { name: sound.name })}
           onKeyDown={(event) => {
             if (
               !event.defaultPrevented &&
@@ -172,7 +172,7 @@ function SoundCard({
             </div>
             <p>
               {isUsed ? t("In timeline") : category}
-              {sound.bpm ? ` · ${sound.bpm} BPM` : ""}
+              {sound.bpm ? t(" · {bpm} BPM", { bpm: String(sound.bpm) }) : ""}
             </p>
             {peaks.length ? (
               <div className="workspace-sound-waveform" aria-hidden="true">
@@ -202,7 +202,7 @@ function SoundCard({
             size="icon-sm"
             className="workspace-sound-add"
             disabled={isAdding}
-            aria-label={`Add ${sound.name} to timeline`}
+            aria-label={t("Add {name} to timeline", { name: sound.name })}
             onClick={onAdd}
           >
             <AudioLibraryIcon
@@ -334,7 +334,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
         setLibraryStatus("error");
         toast.error(
           translateNow("Sound library unavailable"),
-          "Reload the editor to try again.",
+          translateNow("Reload the editor to try again."),
         );
       }
     });
@@ -491,7 +491,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
           previewSession.current = null;
           setPreview(null);
         }
-        toast.error(translateNow("Could not play sound"), "Try previewing it again.");
+        toast.error(translateNow("Could not play sound"), translateNow("Try previewing it again."));
       }
     },
     [getSoundLibraryEngine, preview],
@@ -541,7 +541,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
           if (!blob) {
             toast.error(
               translateNow("Sound unavailable"),
-              "Choose another sound or reopen the audio browser.",
+              translateNow("Choose another sound or reopen the audio browser."),
             );
             return;
           }
@@ -569,7 +569,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
         if (isCurrent())
           toast.error(
             translateNow("Could not add sound"),
-            error instanceof Error ? error.message : "Try again.",
+            error instanceof Error ? error.message : translateNow("Try again."),
           );
       } finally {
         if (pendingAdds.current.get(sound.id) === request) {
@@ -708,7 +708,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                       variant="ghost"
                       aria-pressed
                       onClick={() => toggleMood(mood)}
-                      aria-label={`Remove ${MOOD_TAGS.find((item) => item.id === mood)?.name} mood filter`}
+                      aria-label={t("Remove {name} mood filter", { name: MOOD_TAGS.find((item) => item.id === mood)?.name ?? mood ?? "" })}
                     >
                       {MOOD_TAGS.find((item) => item.id === mood)?.name}
                     </Button>
@@ -782,7 +782,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
           <div
             className="workspace-sound-progress"
             role="progressbar"
-            aria-label={`Generating ${activeTab === "music" ? "demo loops" : "sound effects"}`}
+            aria-label={activeTab === "music" ? t("Generating demo loops") : t("Generating sound effects")}
             aria-valuemin={0}
             aria-valuemax={loadProgress[activeTab].total}
             aria-valuenow={loadProgress[activeTab].done}

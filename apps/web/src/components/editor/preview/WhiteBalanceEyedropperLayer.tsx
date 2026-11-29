@@ -203,7 +203,7 @@ export const WhiteBalanceEyedropperLayer: React.FC = () => {
           result.solution.clamped ? " (limited to the slider range)" : ""
         }`;
         if (result.farFromNeutral) {
-          toast.warning(translateNow("White balance set from a coloured area"), `${message}. That area was far from neutral; undo and pick a grey or white surface for a truer result.`);
+          toast.warning(translateNow("White balance set from a coloured area"), translateNow("{message}. That area was far from neutral; undo and pick a grey or white surface for a truer result.", { message: String(message) }));
         } else {
           toast.success(translateNow("White balance set"), message);
         }

@@ -312,7 +312,7 @@ export function ExportDialog({ open, onClose }: ExportDialogProps) {
       open={open}
       onClose={onClose}
       title={t("Export Image")}
-      description="Choose format and quality settings"
+      description={t("Choose format and quality settings")}
       maxWidth="md"
     >
       <div className="space-y-6">

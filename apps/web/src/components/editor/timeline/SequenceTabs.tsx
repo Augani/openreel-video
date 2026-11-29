@@ -67,6 +67,7 @@ function useSequenceTabs() {
 }
 
 const SequenceNameEditor: React.FC<{ sequence: Sequence; onDone: () => void }> = ({ sequence, onDone }) => {
+  const t = useT();
   const [value, setValue] = useState(sequence.name);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -84,7 +85,7 @@ const SequenceNameEditor: React.FC<{ sequence: Sequence; onDone: () => void }> =
     <input
       ref={ref}
       data-testid="sequence-name-input"
-      aria-label={`Rename sequence ${sequence.name}`}
+      aria-label={t("Rename sequence {name}", { name: sequence.name })}
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onClick={(event) => event.stopPropagation()}
@@ -240,7 +241,7 @@ export const SequenceTabs: React.FC = React.memo(function SequenceTabs() {
                 {tabs.length > 1 && (
                   <button
                     type="button"
-                    aria-label={`Close sequence ${sequence.name}`}
+                    aria-label={t("Close sequence {name}", { name: sequence.name })}
                     data-testid="sequence-tab-close"
                     onClick={(event) => {
                       event.stopPropagation();

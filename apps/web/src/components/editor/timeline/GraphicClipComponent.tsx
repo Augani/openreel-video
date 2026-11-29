@@ -142,7 +142,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Select graphic ${instance.name}`}
+      aria-label={t("Select graphic {name}", { name: instance.name })}
       data-linked-composition={linkedId}
       onDoubleClick={linkedId ? () => { void openLinkedCompositionWindow(linkedId); } : undefined}
       aria-pressed={isSelected}

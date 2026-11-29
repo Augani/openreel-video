@@ -389,7 +389,7 @@ async function finalizeJob(job: OpenReelProxyJob): Promise<void> {
       ...(result.previewPath ? { previewPath: result.previewPath } : {}),
     };
     if (!(await organize({ label: "Create proxy", itemPatches: { [item.id]: { proxy: ref } } }))) {
-      toast.warning(translateNow("Proxy not linked"), `${item.name}: the project rejected the change.`);
+      toast.warning(translateNow("Proxy not linked"), translateNow("{name}: the project rejected the change.", { name: String(item.name) }));
       return;
     }
   }
@@ -430,7 +430,7 @@ async function finalizeCopyJob(job: OpenReelProxyJob): Promise<void> {
   drop();
   if (Object.keys(useDesktopIngestStore.getState().copyJobs).length === 0) {
     const report = useDesktopIngestStore.getState().lastCopy;
-    if (report?.copied.length) toast.success(translateNow("Media copied to the project"), `${report.copied.length} file${report.copied.length === 1 ? "" : "s"} verified by ${describeChecksum(report.copied[0].algorithm)}. The originals were not touched.`);
+    if (report?.copied.length) toast.success(translateNow("Media copied to the project"), (report.copied.length === 1 ? translateNow("{length} file verified by {value2}. The originals were not touched.", { length: String(report.copied.length), value2: String(describeChecksum(report.copied[0].algorithm)) }) : translateNow("{length} files verified by {value2}. The originals were not touched.", { length: String(report.copied.length), value2: String(describeChecksum(report.copied[0].algorithm)) })));
   }
 }
 
@@ -562,7 +562,7 @@ export async function copyMediaToProject(mediaIds: readonly string[]): Promise<D
     }
   }
   patchState({ lastCopy: report });
-  if (report.copied.length) toast.success(translateNow("Media copied to the project"), `${report.copied.length} file${report.copied.length === 1 ? "" : "s"} verified by ${describeChecksum(report.copied[0].algorithm)}. The originals were not touched.`);
+  if (report.copied.length) toast.success(translateNow("Media copied to the project"), (report.copied.length === 1 ? translateNow("{length} file verified by {value2}. The originals were not touched.", { length: String(report.copied.length), value2: String(describeChecksum(report.copied[0].algorithm)) }) : translateNow("{length} files verified by {value2}. The originals were not touched.", { length: String(report.copied.length), value2: String(describeChecksum(report.copied[0].algorithm)) })));
   else if (report.skipped.length) toast.warning(translateNow("Nothing copied"), report.skipped[0].reason);
   return report;
 }
@@ -653,7 +653,7 @@ export async function relinkFromFolder(kind: "full" | "proxy", presetFolder?: st
       : item.type === "video" && !item.isPlaceholder && !item.subclip && (!item.proxy || useDesktopIngestStore.getState().files[item.id]?.exists === false),
   );
   if (!targets.length) {
-    toast.info(kind === "full" ? "No offline media" : "No missing proxies", kind === "full" ? "Every media file is online." : "Every proxy was found.");
+    toast.info(kind === "full" ? translateNow("No offline media") : translateNow("No missing proxies"), kind === "full" ? translateNow("Every media file is online.") : translateNow("Every proxy was found."));
     return null;
   }
   const folder = presetFolder ?? (await api.pickFolder({ title: kind === "full" ? "Search this folder for the offline media" : "Search this folder for the proxies" }));
@@ -732,7 +732,7 @@ export async function relinkFromFolder(kind: "full" | "proxy", presetFolder?: st
   }
   patchState({ lastRelink: report });
   const summary = [`${report.linked.length} ${kind === "proxy" ? "attached" : "relinked"}`, report.mismatched.length ? `${report.mismatched.length} mismatched` : "", report.ambiguous.length ? `${report.ambiguous.length} ambiguous` : "", report.notFound.length ? `${report.notFound.length} not found` : "", report.failed.length ? `${report.failed.length} failed` : ""].filter(Boolean).join(" · ");
-  if (report.linked.length) toast.success(kind === "full" ? "Media relinked" : "Proxies relinked", summary);
+  if (report.linked.length) toast.success(kind === "full" ? translateNow("Media relinked") : translateNow("Proxies relinked"), summary);
   else toast.warning(translateNow("Nothing relinked"), `${summary}${scan.truncated ? " · search stopped at its limit" : ""}`);
   return report;
 }

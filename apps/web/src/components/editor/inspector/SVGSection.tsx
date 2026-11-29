@@ -47,9 +47,9 @@ export const SVGSection: React.FC<{ clipId: string }> = ({ clipId }) => {
       {colorStyle.colorMode !== "none" && <>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-fg-2">{t("Color")}</span>
-          <div className="max-w-[170px]"><ColorSelector label="Select color" value={colorStyle.tintColor ?? "#ffffff"} onChange={tintColor => updateColor({ tintColor })} /></div>
+          <div className="max-w-[170px]"><ColorSelector label={t("Select color")} value={colorStyle.tintColor ?? "#ffffff"} onChange={tintColor => updateColor({ tintColor })} /></div>
         </div>
-        <PropertySlider label="Opacity" value={colorStyle.tintOpacity ?? 1} onChange={tintOpacity => updateColor({ tintOpacity })}
+        <PropertySlider label={t("Opacity")} value={colorStyle.tintOpacity ?? 1} onChange={tintOpacity => updateColor({ tintOpacity })}
           min={0} max={1} step={.1} formatValue={value => `${Math.round(value * 100)}%`} isDisabled={disabled} />
       </>}
     </div>
@@ -64,7 +64,7 @@ export const SVGSection: React.FC<{ clipId: string }> = ({ clipId }) => {
             <SelectContent>{SVG_ANIMATION_PRESETS.map(preset => <SelectItem key={preset.id} value={preset.id}>{preset.name}</SelectItem>)}</SelectContent>
           </Select>
         </Label>
-        {animation && animation.type !== "none" && <PropertySlider label="Duration" ariaLabel={`SVG ${side} duration`}
+        {animation && animation.type !== "none" && <PropertySlider label={t("Duration")} ariaLabel={t("SVG {side} duration", { side })}
           value={animation.duration} onChange={duration => updateAnimation(side, { duration })}
           min={.1} max={3} step={.1} formatValue={value => `${value.toFixed(1)}s`} isDisabled={disabled} />}
       </div>;

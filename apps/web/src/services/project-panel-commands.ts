@@ -93,7 +93,7 @@ export async function createBin(
 export async function newBinFromSelection(): Promise<void> {
   const ids = selectedMediaIds();
   if (!ids.length) {
-    toast.info(translateNow("New bin from selection"), "Select media first.");
+    toast.info(translateNow("New bin from selection"), translateNow("Select media first."));
     return;
   }
   useProjectPanelStore.getState().setPendingBin({ parentId: useProjectPanelStore.getState().currentBinId, mediaIds: ids });
@@ -105,7 +105,7 @@ export async function commitPendingBin(name: string): Promise<void> {
   useProjectPanelStore.getState().setPendingBin(null);
   if (!pending) return;
   const { outcome } = await createBin({ name, parentId: pending.parentId, mediaIds: pending.mediaIds });
-  if (!outcome.success) toast.warning(pending.mediaIds.length ? "New bin from selection" : "New bin", outcome.message);
+  if (!outcome.success) toast.warning(pending.mediaIds.length ? translateNow("New bin from selection") : translateNow("New bin"), outcome.message);
 }
 
 export function createBinHere(): void {

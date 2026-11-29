@@ -30,7 +30,7 @@ export const SurroundPanSection: React.FC<{ clipId: string }> = ({ clipId }) => 
   return (
     <div className="flex flex-col gap-2 p-1" data-testid="clip-surround-section">
       <SurroundPanner
-        label={`${clip.id} surround pan`}
+        label={t("{id} surround pan", { id: clip.id })}
         testId={`surround-clip-${clip.id}`}
         pan={resolveSurroundPan(clip, track)}
         source={own ? "Clip" : "Track"}

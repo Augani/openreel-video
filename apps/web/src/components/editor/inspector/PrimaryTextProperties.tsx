@@ -21,7 +21,6 @@ import { FONT_CATEGORIES, useCustomFonts } from "./font-options";
 import { useTextFontEdit } from "./useTextFontEdit";
 import { useTextSelectionStore } from "../../../stores/text-selection-store";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 
 const builtInFonts = Object.values(FONT_CATEGORIES).flat();
 
@@ -73,8 +72,8 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
               edit.commit({ fontFamily });
             } catch {
               if (edit.isCurrent()) toast.error(
-                translateNow("Font unavailable"),
-                "Choose another font or import it in advanced text settings.",
+                t("Font unavailable"),
+                t("Choose another font or import it in advanced text settings."),
               );
             } finally {
               edit.cancel();
@@ -96,7 +95,7 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
           </SelectContent>
         </Select>
         <ValueField
-          label="Font size"
+          label={t("Font size")}
           value={style.fontSize}
           min={1}
           max={1000}
@@ -111,7 +110,7 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Align ${v}`}
+                aria-label={t("Align {v}", { v })}
                 aria-pressed={style.textAlign === v}
                 onClick={() => update({ textAlign: v })}
                 key={v}
@@ -124,7 +123,7 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
         <label>
           {t("Color")}
           <ColorPicker
-            label="Text color"
+            label={t("Text color")}
             value={style.color}
             showAlpha
             showValue={false}
@@ -146,7 +145,7 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
           }
         />
         <ValueField
-          label="Letter spacing value"
+          label={t("Letter spacing value")}
           displayPrecision={0}
           value={letterSpacingPercent}
           min={-50}
@@ -169,7 +168,7 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
           onValueChange={([lineHeight]) => update({ lineHeight })}
         />
         <ValueField
-          label="Line height value"
+          label={t("Line height value")}
           value={style.lineHeight}
           min={0.5}
           max={3}

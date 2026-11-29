@@ -278,7 +278,7 @@ export function TextSection({ layer }: Props) {
         <button
           onClick={transformToUppercase}
           className="p-2 rounded-md transition-colors bg-secondary text-secondary-foreground hover:bg-accent"
-          title="UPPERCASE"
+          title={t("UPPERCASE")}
         >
           <CaseUpper size={14} />
         </button>

@@ -238,7 +238,7 @@ export const HighlightExtractorPanel: React.FC<HighlightExtractorPanelProps> = (
               );
             }} type="button" aria-label={(`Apply ${selected.size} Highlight${selected.size !== 1 ? "s" : ""}`).trim() || undefined} disabled={(selected.size === 0)} className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none h-8 w-full flex items-center justify-center gap-2 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-[11px] font-medium transition-colors disabled:opacity-50">
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Check size={14} aria-hidden />}</span>
-            <span className="truncate">{`Apply ${selected.size} Highlight${selected.size !== 1 ? "s" : ""}`}</span>
+            <span className="truncate">{selected.size !== 1 ? t("Apply {size} Highlights", { size: selected.size }) : t("Apply {size} Highlight", { size: selected.size })}</span>
           </Button>
         </div>
       )}

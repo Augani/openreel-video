@@ -191,9 +191,9 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       setNormalizeStatus(null);
       toast.error(
         error instanceof NormalizeLockedTrackError
-          ? "Track is locked"
-          : "Loudness could not be measured",
-        error instanceof Error ? error.message : "Try again.",
+          ? translateNow("Track is locked")
+          : translateNow("Loudness could not be measured"),
+        error instanceof Error ? error.message : translateNow("Try again."),
       );
     } finally {
       setEnhancing(null);
@@ -234,7 +234,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       .catch((error) => {
         toast.error(
           translateNow("Audio adjustment failed"),
-          error instanceof Error ? error.message : "Try again.",
+          error instanceof Error ? error.message : translateNow("Try again."),
         );
       })
       .finally(() => setEnhancing(null));
@@ -276,7 +276,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
         }
       })
       .catch(() => {
-        toast.error(translateNow("Audio adjustment failed"), "Try the adjustment again.");
+        toast.error(translateNow("Audio adjustment failed"), translateNow("Try the adjustment again."));
       });
   };
   const localTime = Math.max(
@@ -368,7 +368,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
               onValueChange={([v]) => row.onChange(v)}
             />
             <ValueField
-              label={`${row.label} value`}
+              label={t("{label} value", { label: row.label })}
               value={row.value}
               min={row.min}
               max={row.max}
@@ -384,7 +384,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
                 variant="ghost"
                 size="icon-xs"
                 className={`workspace-keyframe ${pointAtPlayhead ? "is-set" : ""}`}
-                aria-label={`${pointAtPlayhead ? "Remove" : "Add"} volume keyframe`}
+                aria-label={pointAtPlayhead ? t("Remove volume keyframe") : t("Add volume keyframe")}
                 aria-pressed={!!pointAtPlayhead}
                 disabled={
                   playhead < clip.startTime ||
@@ -410,7 +410,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
                 variant="ghost"
                 className="workspace-keyframe"
                 disabled
-                aria-label={`${row.label} keyframes unavailable`}
+                aria-label={t("{label} keyframes unavailable", { label: row.label })}
                 title={t("Only volume automation is currently supported.")}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
@@ -481,8 +481,8 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
                 await setQuickAudioDucking(clipId, enabled);
               } catch (error) {
                 toast.error(
-                  translateNow("Ducking could not be applied"),
-                  error instanceof Error ? error.message : "Try again.",
+                  t("Ducking could not be applied"),
+                  error instanceof Error ? error.message : t("Try again."),
                 );
               } finally {
                 setEnhancing(null);
@@ -531,7 +531,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
               onValueChange={([v]) => setCustomLufs(v)}
             />
             <ValueField
-              label="Custom loudness target value"
+              label={t("Custom loudness target value")}
               value={customLufs}
               min={-40}
               max={-5}

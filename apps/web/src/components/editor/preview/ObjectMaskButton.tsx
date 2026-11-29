@@ -16,7 +16,7 @@ export function toggleObjectMask(): void {
   }
   const clipId = maskPenTargetClipId();
   if (!clipId) {
-    toast.warning(translateNow("Select a clip first"), "Select one video or image clip, then click an object on the Program monitor to mask it.");
+    toast.warning(translateNow("Select a clip first"), translateNow("Select one video or image clip, then click an object on the Program monitor to mask it."));
     return;
   }
   useMaskPenStore.getState().disarm();

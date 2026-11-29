@@ -56,6 +56,7 @@ function SliderValueInput({ value, onChange, min, max, step, format, parse, onRe
   label: string;
   onClose: () => void;
 }) {
+  const t = useT();
   const input = useNumericDraft({
     value, onChange, min, max, step, format, live: false,
     parse: parse ?? (raw => parseSliderValue(raw, min, max)),
@@ -63,7 +64,7 @@ function SliderValueInput({ value, onChange, min, max, step, format, parse, onRe
   });
   return <Input {...input}
     autoFocus
-    aria-label={`${label} value`}
+    aria-label={t("{label} value", { label })}
     onDoubleClick={onReset}
     onFocus={event => { input.onFocus?.(event); event.currentTarget.select(); }}
     onBlur={event => { try { input.onBlur?.(event); } finally { onClose(); } }}
@@ -111,7 +112,7 @@ export const PropertySlider: React.FC<PropertySliderProps> = ({
               onReset={typeof defaultValue === "number" ? () => { commit(defaultValue); setEditingScope(null); } : undefined}
               onClose={() => setEditingScope(null)}
             /> : <Button variant="ghost" size="sm" type="button"
-              aria-label={`Edit ${accessibleLabel} value`} disabled={isDisabled} title={t("Click to edit")}
+              aria-label={t("Edit {accessibleLabel} value", { accessibleLabel })} disabled={isDisabled} title={t("Click to edit")}
               onClick={() => setEditingScope(scope)}
               onDoubleClick={typeof defaultValue === "number" ? () => { commit(defaultValue); setEditingScope(null); } : undefined}
               className="h-5 min-w-[4ch] cursor-text justify-end rounded border border-transparent px-1 py-0 text-right font-mono text-[11px] font-normal leading-5 tabular-nums text-text-muted transition-colors hover:border-border hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"

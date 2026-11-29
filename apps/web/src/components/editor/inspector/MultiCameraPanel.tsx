@@ -227,7 +227,7 @@ const AngleCard: React.FC<{
           <Button
             type="button"
             variant="ghost"
-            aria-label={`Rename ${angle.name}`}
+            aria-label={t("Rename {name}", { name: angle.name })}
             onClick={beginRename}
             onDoubleClick={beginRename}
             className="h-7 min-w-0 flex-1 justify-start px-1 text-[12px] font-medium"
@@ -240,8 +240,8 @@ const AngleCard: React.FC<{
           variant="ghost"
           size="icon"
           onClick={onSelect}
-          aria-label={`Cut to ${angle.name} at playhead`}
-          title={`Cut to ${angle.name} at playhead`}
+          aria-label={t("Cut to {name} at playhead", { name: angle.name })}
+          title={t("Cut to {name} at playhead", { name: angle.name })}
           aria-current={isActive ? "true" : undefined}
           className={cn(
             "h-7 w-7 shrink-0 text-fg-2",
@@ -255,14 +255,14 @@ const AngleCard: React.FC<{
           variant="ghost"
           size="icon"
           onClick={onRemove}
-          aria-label={`Remove ${angle.name}`}
+          aria-label={t("Remove {name}", { name: angle.name })}
           className="h-7 w-7 shrink-0 text-fg-3 hover:text-status-error"
         >
           <Trash2 size={14} aria-hidden />
         </Button>
       </div>
       <CameraNumber
-        label={`Offset for ${angle.name}`}
+        label={t("Offset for {name}", { name: angle.name })}
         value={angle.offset}
         onChange={onOffsetChange}
       />
@@ -457,7 +457,7 @@ const GroupSection: React.FC<{
                     <div
                       key={cut.id}
                       role="group"
-                      aria-label={`Cut at ${cut.time.toFixed(2)} seconds`}
+                      aria-label={t("Cut at {value} seconds", { value: cut.time.toFixed(2) })}
                       className="space-y-1.5 text-[11px]"
                     >
                       <div className="flex flex-wrap items-center gap-x-2">
@@ -853,7 +853,7 @@ const MultiCameraSession: React.FC = () => {
         translateNow("Camera group failed"),
         error instanceof Error
           ? error.message
-          : "Could not create the camera group.",
+          : translateNow("Could not create the camera group."),
       );
     } finally {
       busyRef.current = false;
@@ -1258,7 +1258,7 @@ const MultiCameraSession: React.FC = () => {
         );
         toast.success(
           translateNow("Automatic multicam edit created"),
-          `${Math.max(0, shotPlan.shots.length - 1)} cuts · one undo step`,
+          translateNow("{value} cuts · one undo step", { value: String(Math.max(0, shotPlan.shots.length - 1)) }),
         );
       } catch (error) {
         if (!owner.sameSession()) return;
@@ -1379,7 +1379,7 @@ const MultiCameraSession: React.FC = () => {
         if (owner.sameSession())
           toast.success(
             translateNow("Multicam manifest imported"),
-            `${parsed.participants.length} participants · ${parsed.cameras.length} cameras`,
+            translateNow("{length} participants · {length2} cameras", { length: String(parsed.participants.length), length2: String(parsed.cameras.length) }),
           );
       } catch (error) {
         if (owner.sameSession())
@@ -1454,7 +1454,7 @@ const MultiCameraSession: React.FC = () => {
         if (owner.sameSession())
           toast.success(
             translateNow("Social clip candidates added"),
-            `${candidates.length} timeline markers`,
+            translateNow("{length} timeline markers", { length: String(candidates.length) }),
           );
       } catch (error) {
         if (owner.sameSession())
@@ -1532,7 +1532,7 @@ const MultiCameraSession: React.FC = () => {
       if (time < 0 || time >= group.duration) {
         toast.error(
           translateNow("Move the playhead inside the camera group"),
-          `Group range: ${group.syncPoint.toFixed(2)}s – ${(group.syncPoint + group.duration).toFixed(2)}s`,
+          translateNow("Group range: {value}s – {value2}s", { value: String(group.syncPoint.toFixed(2)), value2: String((group.syncPoint + group.duration).toFixed(2)) }),
         );
         return;
       }
@@ -1763,7 +1763,7 @@ const MultiCameraSession: React.FC = () => {
               className="w-full gap-2 bg-accent text-[12px] text-accent-fg hover:bg-accent/90"
             >
               <Plus size={14} aria-hidden />
-              {`Create Group (${selectedClips.length} selected)`}
+              {t("Create Group ({length} selected)", { length: selectedClips.length })}
             </Button>
           </>
         )}
@@ -1797,7 +1797,7 @@ const MultiCameraSession: React.FC = () => {
               {t("Automatic edit policy")}
             </span>
             <CameraSelect
-              label="Preset"
+              label={t("Preset")}
               value={policyPreset}
               onChange={(value) => {
                 setPolicyPreset(value);
@@ -1819,7 +1819,7 @@ const MultiCameraSession: React.FC = () => {
               ]}
             />
             <CameraSelect
-              label="Overlapping speakers"
+              label={t("Overlapping speakers")}
               value={overlapStrategy}
               onChange={(value) => {
                 setPolicyPreset("custom");
@@ -1835,7 +1835,7 @@ const MultiCameraSession: React.FC = () => {
               ]}
             />
             <CameraSelect
-              label="Sustained overlap"
+              label={t("Sustained overlap")}
               value={overlapEscalation}
               onChange={(value) => {
                 setPolicyPreset("custom");
@@ -1851,7 +1851,7 @@ const MultiCameraSession: React.FC = () => {
             />
             <div className="grid grid-cols-2 gap-2">
               <CameraNumber
-                label="Minimum shot"
+                label={t("Minimum shot")}
                 value={minShotSeconds}
                 min={0}
                 max={30}
@@ -1859,7 +1859,7 @@ const MultiCameraSession: React.FC = () => {
                 onChange={(value) => setMinShotSeconds(value ?? 0)}
               />
               <CameraNumber
-                label="Maximum shot"
+                label={t("Maximum shot")}
                 value={maxShotSeconds}
                 min={0}
                 max={120}

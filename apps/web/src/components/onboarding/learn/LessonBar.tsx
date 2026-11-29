@@ -131,7 +131,7 @@ export function LessonBar(): JSX.Element | null {
       {targetRect && !celebrating && <Ring rect={targetRect} emphasised={showMe} reduced={reduced} />}
       <section
         role="region"
-        aria-label={`Lesson ${progress.position} of ${progress.total}: ${lesson.title}`}
+        aria-label={t("Lesson {position} of {total}: {title}", { position: progress.position, total: progress.total, title: lesson.title })}
         data-testid="lesson-bar"
         data-lesson={lesson.id}
         data-celebrating={celebrating ? "true" : "false"}

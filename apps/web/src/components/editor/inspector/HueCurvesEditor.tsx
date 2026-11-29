@@ -227,7 +227,7 @@ export const HueCurvesEditor: React.FC<HueCurvesEditorProps> = ({
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           className="absolute inset-0 h-full w-full touch-none"
           role="group"
-          aria-label={`${info.label} curve`}
+          aria-label={t("{label} curve", { label: info.label })}
           data-testid={`hue-curve-svg-${kind}`}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
@@ -256,7 +256,7 @@ export const HueCurvesEditor: React.FC<HueCurvesEditorProps> = ({
               onFocus={() => setSelected(index)}
               tabIndex={enabled ? 0 : -1}
               role="slider"
-              aria-label={`${info.label} point ${index + 1}`}
+              aria-label={t("{label} point {value}", { label: info.label, value: index + 1 })}
               aria-valuemin={0}
               aria-valuemax={1}
               aria-valuenow={Number(p.y.toFixed(3))}
@@ -294,7 +294,7 @@ export const HueCurvesEditor: React.FC<HueCurvesEditorProps> = ({
             variant="ghost"
             onClick={resetCurrent}
             disabled={!enabled}
-            aria-label={`Reset ${info.label} curve`}
+            aria-label={t("Reset {label} curve", { label: info.label })}
             className="h-6 rounded-[7px] px-2 text-[10px] text-fg-3 hover:text-fg"
           >
             {t("Reset curve")}

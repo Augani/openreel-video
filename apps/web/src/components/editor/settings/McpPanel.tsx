@@ -94,7 +94,7 @@ const AllowedRootsEditor: React.FC = () => {
             </code>
             <button
               type="button"
-              aria-label={`Remove ${root}`}
+              aria-label={t("Remove {root}", { root })}
               title={t("Remove")}
               onClick={() => void save(roots.filter((r) => r !== root))}
               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-2 outline-none transition-colors hover:bg-bg-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
@@ -115,7 +115,7 @@ const AllowedRootsEditor: React.FC = () => {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           aria-label={t("Folder path to allow")}
-          placeholder="/Users/me/Footage"
+          placeholder={t("/Users/me/Footage")}
           spellCheck={false}
           className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-fg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
@@ -165,9 +165,9 @@ export const McpPanel: React.FC = () => {
     if (!bridge) return;
     try {
       setStatus(await bridge.rotateToken());
-      toast.success(translateNow("Token rotated"), "Update your MCP clients with the new token.");
+      toast.success(translateNow("Token rotated"), translateNow("Update your MCP clients with the new token."));
     } catch (err) {
-      toast.error(translateNow("Rotate failed"), err instanceof Error ? err.message : "Unknown error");
+      toast.error(translateNow("Rotate failed"), err instanceof Error ? err.message : translateNow("Unknown error"));
     }
   }, [setStatus]);
 
@@ -181,14 +181,14 @@ export const McpPanel: React.FC = () => {
         setToolCount(result.toolCount ?? 0);
         toast.success(
           translateNow("Connection OK"),
-          `Server responded with ${result.toolCount ?? 0} tools.`,
+          translateNow("Server responded with {value} tools.", { value: String(result.toolCount ?? 0) }),
         );
       } else {
         setToolCount(null);
-        toast.error(translateNow("Connection failed"), result.message ?? "No response");
+        toast.error(translateNow("Connection failed"), result.message ?? translateNow("No response"));
       }
     } catch (err) {
-      toast.error(translateNow("Connection failed"), err instanceof Error ? err.message : "Unknown error");
+      toast.error(translateNow("Connection failed"), err instanceof Error ? err.message : translateNow("Unknown error"));
     } finally {
       setTesting(false);
     }
@@ -272,7 +272,7 @@ export const McpPanel: React.FC = () => {
               ? status?.running
                 ? t("Checking catalog…")
                 : "—"
-              : `${toolCount} available`}
+              : t("{toolCount} available", { toolCount: String(toolCount) })}
           </span>
         </div>
 

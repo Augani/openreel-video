@@ -102,7 +102,7 @@ export const ApiKeysPanel: React.FC = () => {
         await setupMasterPassword(password);
         setPasswordDialogMode(null);
         await refreshState();
-        toast.success(translateNow("Master password set"), "Your API keys will be encrypted with AES-256-GCM.");
+        toast.success(translateNow("Master password set"), translateNow("Your API keys will be encrypted with AES-256-GCM."));
         return true;
       }
 
@@ -111,7 +111,7 @@ export const ApiKeysPanel: React.FC = () => {
         if (success) {
           setPasswordDialogMode(null);
           await refreshState();
-          toast.success(translateNow("Session unlocked"), "You can now manage API keys.");
+          toast.success(translateNow("Session unlocked"), translateNow("You can now manage API keys."));
         }
         return success;
       }
@@ -121,7 +121,7 @@ export const ApiKeysPanel: React.FC = () => {
         if (success) {
           setPasswordDialogMode(null);
           await refreshState();
-          toast.success(translateNow("Password changed"), "All keys have been re-encrypted.");
+          toast.success(translateNow("Password changed"), translateNow("All keys have been re-encrypted."));
         }
         return success;
       }
@@ -146,7 +146,7 @@ export const ApiKeysPanel: React.FC = () => {
         await refreshState();
         toast.success(translateNow("{service} key saved", { service: service.label }), translateNow("API key encrypted and stored."));
       } catch (err) {
-        toast.error(translateNow("Failed to save"), err instanceof Error ? err.message : "Unknown error");
+        toast.error(translateNow("Failed to save"), err instanceof Error ? err.message : translateNow("Unknown error"));
       }
     },
     [newKeyValue, addConfiguredService, refreshState],
@@ -166,7 +166,7 @@ export const ApiKeysPanel: React.FC = () => {
         await refreshState();
         toast.success(translateNow("{service} key removed", { service: service?.label ?? serviceId }));
       } catch (err) {
-        toast.error(translateNow("Failed to delete"), err instanceof Error ? err.message : "Unknown error");
+        toast.error(translateNow("Failed to delete"), err instanceof Error ? err.message : translateNow("Unknown error"));
       }
     },
     [removeConfiguredService, refreshState],
@@ -187,7 +187,7 @@ export const ApiKeysPanel: React.FC = () => {
         setShowKey((prev) => ({ ...prev, [serviceId]: true }));
       }
     } catch (err) {
-      toast.error(translateNow("Failed to decrypt"), err instanceof Error ? err.message : "Unknown error");
+      toast.error(translateNow("Failed to decrypt"), err instanceof Error ? err.message : translateNow("Unknown error"));
     }
   }, [revealedKeys]);
 
@@ -300,7 +300,7 @@ export const ApiKeysPanel: React.FC = () => {
                   </span>
                   {service?.docsUrl && (
                     <Button asChild variant="link" size="icon-sm" className="h-6 w-6 text-fg-muted hover:text-primary">
-                      <a aria-label={`${service.label} documentation`} href={service.docsUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} aria-hidden /></a>
+                      <a aria-label={t("{label} documentation", { label: service.label })} href={service.docsUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={12} aria-hidden /></a>
                     </Button>
                   )}
                 </div>
@@ -328,7 +328,7 @@ export const ApiKeysPanel: React.FC = () => {
 
               <span className="text-fg-2 font-normal block mt-2 text-[10px]">
                 {stored.createdAt > 0
-                  ? `Added ${new Date(stored.createdAt).toLocaleDateString()} · Updated ${new Date(stored.updatedAt).toLocaleDateString()}`
+                  ? t("Added {value} · Updated {value2}", { value: String(new Date(stored.createdAt).toLocaleDateString()), value2: String(new Date(stored.updatedAt).toLocaleDateString()) })
                   : t("Stored securely in the system keychain")}
               </span>
             </Card>
@@ -344,8 +344,8 @@ export const ApiKeysPanel: React.FC = () => {
             <span className="text-[12px] leading-4 text-fg-2 font-bold">
               {t("Add")}{" "}
               {SERVICE_REGISTRY.find((s) => s.id === addingService)?.keyOptional
-                ? `Optional ${SERVICE_REGISTRY.find((s) => s.id === addingService)?.label} Key`
-                : `${SERVICE_REGISTRY.find((s) => s.id === addingService)?.label} Key`}
+                ? t("Optional {label} Key", { label: String(SERVICE_REGISTRY.find((s) => s.id === addingService)?.label) })
+                : t("{label} Key", { label: String(SERVICE_REGISTRY.find((s) => s.id === addingService)?.label) })}
             </span>
           </div>
           <Input
@@ -381,7 +381,7 @@ export const ApiKeysPanel: React.FC = () => {
           </h3>
           <div className="grid gap-2">
             {availableServices.map((service) => (
-              <Button variant="ghost" key={service.id} onClick={() => setAddingService(service.id)} type="button" aria-label={`Add ${service.keyOptional ? "optional " : ""}${service.label} API key`} className="group/card block h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-1 hover:bg-bg-2 p-3 border border-border">
+              <Button variant="ghost" key={service.id} onClick={() => setAddingService(service.id)} type="button" aria-label={service.keyOptional ? t("Add optional {label} API key", { label: service.label }) : t("Add {label} API key", { label: service.label })} className="group/card block h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-1 hover:bg-bg-2 p-3 border border-border">
                 <div className="flex items-center gap-3 text-left">
                   <div className="p-2 rounded-lg bg-background-tertiary">
                     <Plus size={14} className="text-primary" aria-hidden />

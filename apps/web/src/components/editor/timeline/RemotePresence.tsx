@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import { useCollabStore } from "../../../services/collab/collab-store";
 
 /** Collaborators' playheads on the timeline: a coloured line with a name flag. Positions mirror the local Playhead maths. */
@@ -24,6 +25,7 @@ export function RemotePlayheads({ pixelsPerSecond, scrollX, headerOffset }: { pi
 
 /** A coloured ring on a clip that a collaborator has selected. Render inside the (relatively positioned) clip. */
 export function RemoteClipSelection({ clipId }: { clipId: string }) {
+  const t = useT();
   const holders = useCollabStore((s) => {
     const snapshot = s.snapshot;
     if (!snapshot || snapshot.status === "idle") return null;
@@ -33,7 +35,7 @@ export function RemoteClipSelection({ clipId }: { clipId: string }) {
   if (!holders) return null;
   const first = holders[0];
   return (
-    <div data-testid="remote-selection" data-peer={first.user.name} title={`${holders.map((p) => p.user.name).join(", ")} selected this`} className="pointer-events-none absolute inset-0 z-30 rounded-lg" style={{ boxShadow: `inset 0 0 0 2px ${first.user.color}` }}>
+    <div data-testid="remote-selection" data-peer={first.user.name} title={t("{value} selected this", { value: holders.map((p) => p.user.name).join(", ") })} className="pointer-events-none absolute inset-0 z-30 rounded-lg" style={{ boxShadow: `inset 0 0 0 2px ${first.user.color}` }}>
       <span className="absolute -top-px right-0 rounded-bl px-1 text-[9px] leading-3 text-white" style={{ background: first.user.color }}>{first.user.name}</span>
     </div>
   );

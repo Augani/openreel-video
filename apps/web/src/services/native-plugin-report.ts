@@ -1,3 +1,4 @@
+import { translateNow } from "@openreel/i18n/translate";
 import { findMissingRackPlugins, getNativePluginEffects, pluginRackTargets, readNativePluginParams, type Clip } from "@openreel/core";
 import { useProjectStore } from "../stores/project-store";
 import { toast } from "../stores/notification-store";
@@ -66,8 +67,11 @@ async function reportForOpenProject(): Promise<void> {
   if (missing.length === 0) return;
   const names = [...new Set(missing.map((m) => m.name))];
   toast.warning(
-    names.length === 1 ? `Plugin missing: ${names[0]}` : `${names.length} plugins missing`,
-    `${names.join(", ")} cannot run (${missing[0].reason}). The ${missing.every((m) => m.rackTarget) ? "track, bus or master" : "clip"} plays without ${names.length === 1 ? "it" : "them"}; the plugin and its settings stay in the project, so the sound comes back when it is available.`,
+    names.length === 1 ? translateNow("Plugin missing: {value}", { value: String(names[0]) }) : translateNow("{length} plugins missing", { length: String(names.length) }),
+    translateNow(
+      "Unavailable plugins: {names} ({reason}). Playback continues without them. Their settings stay in the project and take effect again when the plugins are available.",
+      { names: names.join(", "), reason: missing[0].reason },
+    ),
   );
 }
 

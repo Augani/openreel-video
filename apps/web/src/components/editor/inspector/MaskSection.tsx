@@ -57,7 +57,7 @@ function MaskItem({ mask, index, selected, expanded, select, toggle, edit, remov
   const t = useT();
   const Icon = mask.type === "shape" ? Square : mask.type === "track-matte" ? Layers : Pen;
   const title = mask.type === "shape" ? "Shape Mask" : mask.type === "track-matte" ? "Track Matte" : "Drawn Mask";
-  return <Collapsible open={expanded} onOpenChange={toggle} asChild><Card role="group" aria-label={`Mask ${index + 1}: ${title}`} onFocusCapture={select} onClickCapture={select}
+  return <Collapsible open={expanded} onOpenChange={toggle} asChild><Card role="group" aria-label={t("Mask {value}: {title}", { value: index + 1, title })} onFocusCapture={select} onClickCapture={select}
     className={cn("min-w-0 overflow-hidden rounded-md border bg-bg-2 p-0 shadow-none", selected ? "border-primary/60" : "border-border")}>
     <div className="flex items-center gap-0.5 p-1">
       <CollapsibleTrigger asChild><Button type="button" variant="ghost" aria-label={expanded ? t("Collapse mask") : t("Expand mask")} className="h-8 min-w-0 flex-1 justify-start gap-1.5 px-1.5 text-[11px]"><ChevronRight size={12} className={cn("shrink-0 transition-transform", expanded && "rotate-90")} aria-hidden /><Icon size={12} className="shrink-0 text-primary" aria-hidden /><span className="truncate">{title}</span></Button></CollapsibleTrigger>
@@ -73,8 +73,8 @@ function MaskItem({ mask, index, selected, expanded, select, toggle, edit, remov
         })} className="h-7 gap-1 px-1.5 text-[10px]"><Plus size={12} aria-hidden />{t("Add point")}</Button></div>
         <div className="max-h-44 space-y-1.5 overflow-auto pr-0.5">{mask.path.points.map((point, pointIndex) => <div key={`${mask.id}:${pointIndex}`} className="grid grid-cols-[16px_minmax(0,1fr)_minmax(0,1fr)_24px] items-center gap-1">
           <span className="text-[10px] text-fg-3">{pointIndex + 1}</span>
-          {(["x", "y"] as const).map(axis => <PathCoordinate key={axis} label={`Point ${pointIndex + 1} ${axis.toUpperCase()} percent`} value={point[axis]} onChange={value => edit(current => ({ ...current, path: { ...current.path, points: current.path.points.map((candidate, i) => i === pointIndex ? { ...candidate, [axis]: value } : candidate) } }))} />)}
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove path point ${pointIndex + 1}`} disabled={mask.path.points.length <= 3} onClick={() => edit(current => current.path.points.length <= 3 ? current : ({ ...current, path: { ...current.path, points: current.path.points.filter((_, i) => i !== pointIndex) } }))} className="h-6 w-6"><Minus size={12} aria-hidden /></Button>
+          {(["x", "y"] as const).map(axis => <PathCoordinate key={axis} label={t("Point {value} {value2} percent", { value: pointIndex + 1, value2: axis.toUpperCase() })} value={point[axis]} onChange={value => edit(current => ({ ...current, path: { ...current.path, points: current.path.points.map((candidate, i) => i === pointIndex ? { ...candidate, [axis]: value } : candidate) } }))} />)}
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Remove path point {value}", { value: pointIndex + 1 })} disabled={mask.path.points.length <= 3} onClick={() => edit(current => current.path.points.length <= 3 ? current : ({ ...current, path: { ...current.path, points: current.path.points.filter((_, i) => i !== pointIndex) } }))} className="h-6 w-6"><Minus size={12} aria-hidden /></Button>
         </div>)}</div><p className="text-[10px] leading-4 text-fg-2">{t("X and Y are composition percentages. Adjust points for precise custom cutouts.")}</p>
       </div>}
       {mask.type === "track-matte" ? <MatteFields mask={mask} edit={edit} /> : <MaskPathTools mask={mask} />}
@@ -83,11 +83,11 @@ function MaskItem({ mask, index, selected, expanded, select, toggle, edit, remov
       <MaskTargetToggle mask={mask} edit={edit} />
       {index > 0 && <div className="space-y-1.5"><Label className="block text-[11px] text-fg-2">{t("Combine with previous masks")}</Label><ToggleGroup type="single" aria-label={t("Mask combine mode")} value={mask.combine ?? "intersect"} onValueChange={value => {
         if ((MASK_COMBINE_MODES as readonly string[]).includes(value)) edit(current => ({ ...current, combine: value as MaskCombineMode }));
-      }} className="grid grid-cols-4 gap-1">{MASK_COMBINE_MODES.map(mode => <ToggleGroupItem key={mode} value={mode} aria-label={`Combine mode ${mode}`} className="h-7 min-w-0 border border-border px-1 text-[10px] capitalize">{mode}</ToggleGroupItem>)}</ToggleGroup></div>}
-      <PropertySlider label="Feathering" min={0} max={100} step={1} value={mask.feathering} onChange={value => edit(current => ({ ...current, feathering: value }))} formatValue={value => `${Math.round(value)}px`} />
-      <PropertySlider label="Expansion" min={-100} max={100} step={1} value={mask.expansion} onChange={value => edit(current => ({ ...current, expansion: value }))} formatValue={value => `${Math.round(value)}px`} />
-      <PropertySlider label="Opacity" min={0} max={100} step={1} value={mask.opacity * 100} onChange={value => edit(current => ({ ...current, opacity: value / 100 }))} formatValue={value => `${Math.round(value)}%`} />
-      <div className="flex items-center gap-2 border-t border-border pt-2"><Button type="button" variant="outline" size="sm" aria-pressed={mask.inverted} onClick={() => edit(current => ({ ...current, inverted: !current.inverted }))} className="h-7 flex-1 gap-1.5 text-[11px]">{mask.inverted ? <EyeOff size={12} aria-hidden /> : <Eye size={12} aria-hidden />}{mask.inverted ? t("Inverted") : t("Invert")}</Button><span className="text-[10px] text-fg-3">{mask.keyframes.length ? `${mask.keyframes.length} keyframes` : t("No keyframes")}</span></div>
+      }} className="grid grid-cols-4 gap-1">{MASK_COMBINE_MODES.map(mode => <ToggleGroupItem key={mode} value={mode} aria-label={t("Combine mode {mode}", { mode })} className="h-7 min-w-0 border border-border px-1 text-[10px] capitalize">{mode}</ToggleGroupItem>)}</ToggleGroup></div>}
+      <PropertySlider label={t("Feathering")} min={0} max={100} step={1} value={mask.feathering} onChange={value => edit(current => ({ ...current, feathering: value }))} formatValue={value => `${Math.round(value)}px`} />
+      <PropertySlider label={t("Expansion")} min={-100} max={100} step={1} value={mask.expansion} onChange={value => edit(current => ({ ...current, expansion: value }))} formatValue={value => `${Math.round(value)}px`} />
+      <PropertySlider label={t("Opacity")} min={0} max={100} step={1} value={mask.opacity * 100} onChange={value => edit(current => ({ ...current, opacity: value / 100 }))} formatValue={value => `${Math.round(value)}%`} />
+      <div className="flex items-center gap-2 border-t border-border pt-2"><Button type="button" variant="outline" size="sm" aria-pressed={mask.inverted} onClick={() => edit(current => ({ ...current, inverted: !current.inverted }))} className="h-7 flex-1 gap-1.5 text-[11px]">{mask.inverted ? <EyeOff size={12} aria-hidden /> : <Eye size={12} aria-hidden />}{mask.inverted ? t("Inverted") : t("Invert")}</Button><span className="text-[10px] text-fg-3">{mask.keyframes.length ? t("{length} keyframes", { length: String(mask.keyframes.length) }) : t("No keyframes")}</span></div>
     </CollapsibleContent></div>
   </Card></Collapsible>;
 }
@@ -102,7 +102,7 @@ export function MaskSection({ clipId }: { clipId: string }) {
   const [selected, setSelected] = useState<string | null>(null), [expanded, setExpanded] = useState<Set<string>>(new Set());
   useEffect(() => { setSelected(null); setExpanded(new Set()); }, [projectId, clipId, history]);
   const scope = useMemo(() => ({ projectId, clipId, history }), [projectId, clipId, history]);
-  const commit = useCallback((update: Parameters<typeof editClipMasks>[1]) => editClipMasks(scope, update).catch(error => { toast.error(translateNow("Mask edit failed"), error instanceof Error ? error.message : "Try the change again."); return false; }), [scope]);
+  const commit = useCallback((update: Parameters<typeof editClipMasks>[1]) => editClipMasks(scope, update).catch(error => { toast.error(translateNow("Mask edit failed"), error instanceof Error ? error.message : translateNow("Try the change again.")); return false; }), [scope]);
   const reveal = (id: string) => { setSelected(id); setExpanded(current => new Set([...current, id])); };
   const add = async (kind: EditorMaskKind) => {
     const source = maskSources(useProjectStore.getState().project, clipId)[0]?.id ?? "", mask = createEditorMask(clipId, kind, source);

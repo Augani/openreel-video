@@ -100,7 +100,7 @@ export async function editTimelineSelection(
   } catch (error) {
     toast.error(
       translateNow("Timeline edit failed"),
-      error instanceof Error ? error.message : "Please try again.",
+      error instanceof Error ? error.message : translateNow("Please try again."),
     );
     return false;
   } finally {

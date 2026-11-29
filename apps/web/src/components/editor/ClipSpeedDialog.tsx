@@ -96,7 +96,7 @@ export function ClipSpeedDialog() {
     if (pitchTouched) edit.maintainPitch = pitch;
     const outcome = applyClipSpeedEdit(edit, ripple);
     if (!outcome.success) {
-      toast.warning(translateNow("Speed/Duration blocked"), outcome.message ?? "The edit could not be applied.");
+      toast.warning(translateNow("Speed/Duration blocked"), outcome.message ?? translateNow("The edit could not be applied."));
       return;
     }
     setOpen(false);
@@ -109,7 +109,7 @@ export function ClipSpeedDialog() {
           <DialogTitle>{t("Clip speed / duration")}</DialogTitle>
           <DialogDescription>
             {clips.length > 1
-              ? `Applies to ${clips.length} selected clips, including linked audio, as one undo step.`
+              ? t("Applies to {length} selected clips, including linked audio, as one undo step.", { length: String(clips.length) })
               : t("Change how fast the clip plays. Linked audio follows.")}
           </DialogDescription>
         </DialogHeader>

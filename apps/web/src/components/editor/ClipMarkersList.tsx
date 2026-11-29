@@ -108,7 +108,7 @@ export function ClipMarkersList() {
               variant="ghost"
               size="icon-sm"
               className="h-6 w-6"
-              aria-label={`Delete ${row.scope === "master" ? "master clip" : "clip"} marker ${row.marker.label || "Untitled"}`}
+              aria-label={row.scope === "master" ? t("Delete master clip marker {value}", { value: row.marker.label || "Untitled" }) : t("Delete clip marker {value}", { value: row.marker.label || "Untitled" })}
               onClick={(event) => {
                 event.stopPropagation();
                 void removeClipMarker(targetOf(row), row.marker.id);

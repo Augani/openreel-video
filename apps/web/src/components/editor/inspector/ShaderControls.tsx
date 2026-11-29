@@ -99,7 +99,9 @@ const ShaderColorField: React.FC<{
   label: string;
   value: string;
   onChange: (value: string) => void;
-}> = ({ label, value, onChange }) => (
+}> = ({ label, value, onChange }) => {
+  const t = useT();
+  return (
   <div className="flex items-center justify-between gap-2">
     <span className="text-[12px] leading-5 text-fg-2 font-normal">
       {label}
@@ -108,11 +110,12 @@ const ShaderColorField: React.FC<{
       <ColorSelector
         value={value}
         onChange={onChange}
-        label={`Select ${label.toLowerCase()}`}
+        label={t("Select {value}", { value: label.toLowerCase() })}
       />
     </div>
   </div>
 );
+};
 
 interface ShaderNumberFieldProps {
   param: MotionShaderParamDef;

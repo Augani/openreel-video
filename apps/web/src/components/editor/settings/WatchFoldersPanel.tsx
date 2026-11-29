@@ -86,10 +86,10 @@ function FolderCard({ config, status, items, bridge }: { config: OpenReelWatchFo
         <span className="shrink-0 rounded bg-bg-3 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-muted" data-testid="watch-folder-state">
           {STATE_LABEL[status.state]}
         </span>
-        <button type="button" className={iconButton} aria-label={config.paused ? `Resume ${config.path}` : `Pause ${config.path}`} title={config.paused ? t("Resume") : t("Pause")} onClick={() => patch({ paused: !config.paused })}>
+        <button type="button" className={iconButton} aria-label={config.paused ? t("Resume {path}", { path: String(config.path) }) : t("Pause {path}", { path: String(config.path) })} title={config.paused ? t("Resume") : t("Pause")} onClick={() => patch({ paused: !config.paused })}>
           {config.paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
         </button>
-        <button type="button" className={iconButton} aria-label={`Remove ${config.path}`} title={t("Stop watching")} onClick={() => void run(() => bridge.remove(config.id))}>
+        <button type="button" className={iconButton} aria-label={t("Remove {path}", { path: config.path })} title={t("Stop watching")} onClick={() => void run(() => bridge.remove(config.id))}>
           <Trash2 size={14} aria-hidden />
         </button>
       </div>

@@ -105,7 +105,7 @@ export const ComparisonSection: React.FC = () => {
             >
               <button
                 type="button"
-                aria-label={`Use ${still.label} as the reference`}
+                aria-label={t("Use {label} as the reference", { label: still.label })}
                 aria-pressed={comparison.stillId === still.id && comparison.reference === "still"}
                 className="block w-full"
                 onClick={() => setComparison({ stillId: still.id, reference: "still" })}
@@ -120,7 +120,7 @@ export const ComparisonSection: React.FC = () => {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Delete ${still.label}`}
+                aria-label={t("Delete {label}", { label: still.label })}
                 className="absolute right-0 top-0 h-5 w-5 bg-black/55 text-white opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                 onClick={() => removeStill(still.id)}
               >

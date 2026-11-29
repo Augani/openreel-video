@@ -119,7 +119,7 @@ export const VrView: React.FC<VrViewProps> = ({ layout, getSource, store, idPref
       onPointerCancel={onPointerUp}
       onWheel={onWheel}
     >
-      <canvas ref={canvasRef} aria-label={`VR view of the ${label} frame`} className="h-full w-full object-contain" />
+      <canvas ref={canvasRef} aria-label={t("VR view of the {label} frame", { label })} className="h-full w-full object-contain" />
       <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/85">
         {t("VR view: pan")} {view.pan.toFixed(0)}{t("° tilt")} {view.tilt.toFixed(0)}{t("° fov")} {view.fov.toFixed(0)}°
       </div>
@@ -148,8 +148,9 @@ export const VrView: React.FC<VrViewProps> = ({ layout, getSource, store, idPref
 
 /** Mounted in the Program monitor; renders only while the VR view is on and the sequence is a VR sequence. */
 export const VrMonitorOverlay: React.FC = () => {
+  const t = useT();
   const enabled = useVrViewStore((state) => state.enabled);
   const vr = useProjectStore((state) => state.project.settings.vr);
   if (!enabled || !isVrProperties(vr)) return null;
-  return <VrView layout={vr.layout} getSource={getPreviewCanvas} store={useVrViewStore} idPrefix="vr" label="program" />;
+  return <VrView layout={vr.layout} getSource={getPreviewCanvas} store={useVrViewStore} idPrefix="vr" label={t("program")} />;
 };

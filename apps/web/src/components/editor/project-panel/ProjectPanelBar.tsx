@@ -261,7 +261,7 @@ export const ProjectPanelBar: React.FC<{ data: ProjectPanelData; selectionCount:
       <SmartBinsMenu data={data} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("Search in column")} title={`Search in: ${searchLabel}`}>
+          <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("Search in column")} title={t("Search in: {searchLabel}", { searchLabel })}>
             <Search size={14} aria-hidden />
           </Button>
         </DropdownMenuTrigger>
@@ -393,11 +393,17 @@ export const ProjectPanelDialogs: React.FC = () => {
           <DialogHeader>
             <DialogTitle>{t("Delete bin \"")}{bin?.name}"?</DialogTitle>
             <DialogDescription>
-              {impact && impact.mediaIds.length + impact.binIds.length > 1
-                ? `This also deletes ${impact.binIds.length - 1} nested bin${impact.binIds.length - 1 === 1 ? "" : "s"} and ${impact.mediaIds.length} media item${impact.mediaIds.length === 1 ? "" : "s"}${impact.clipCount ? `, including ${impact.clipCount} clip${impact.clipCount === 1 ? "" : "s"} used on the timeline` : ""}. You can undo this.`
-                : impact && impact.mediaIds.length
-                  ? `This also deletes ${impact.mediaIds.length} media item${impact.mediaIds.length === 1 ? "" : "s"}${impact.clipCount ? `, including ${impact.clipCount} clip${impact.clipCount === 1 ? "" : "s"} used on the timeline` : ""}. You can undo this.`
-                  : t("The bin is empty.")}
+              {impact && (impact.mediaIds.length > 0 || impact.binIds.length > 1) ? (
+                <>
+                  {impact.binIds.length > 1 && t("Nested bins to remove: {count}. ", { count: impact.binIds.length - 1 })}
+                  {impact.mediaIds.length === 1
+                    ? t("This also deletes 1 media item.")
+                    : t("This also deletes {count} media items.", { count: impact.mediaIds.length })}
+                  {" "}
+                  {impact.clipCount > 0 && t("Timeline clips affected: {count}. ", { count: impact.clipCount })}
+                  {t("You can undo this.")}
+                </>
+              ) : t("The bin is empty.")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import React from "react";
 import { Button, ColorPicker } from "@openreel/ui";
 import { useProjectStore } from "../../../stores/project-store";
@@ -12,6 +13,7 @@ const sliders = [
 ] as const;
 
 export function GreenScreenSection({ clipId, effectId }: { clipId: string; effectId?: string }) {
+  const t = useT();
   const clip = useProjectStore(state => state.getClip(clipId));
   const effect = clip?.effects?.find(item => item.type === "chromaKey" && (!effectId || item.id === effectId));
   const picker = useColorMonitorStore(state => state.keyPicker);
@@ -28,7 +30,7 @@ export function GreenScreenSection({ clipId, effectId }: { clipId: string; effec
       const initial = settings ? { keyColor: settings.keyColor, tolerance: settings.tolerance,
         edgeSoftness: settings.edgeSoftness, spillSuppression: settings.spillSuppression } : undefined;
       void useProjectStore.getState().addVideoEffect(clipId, "chromaKey", initial);
-    }}>Enable chroma key</Button>
+    }}>{t("Enable chroma key")}</Button>
   );
   const params = effect.params;
   const rgb = params.keyColor as { r?: number; g?: number; b?: number } | undefined;
@@ -41,20 +43,20 @@ export function GreenScreenSection({ clipId, effectId }: { clipId: string; effec
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span>Chroma key</span>
-        <InspectorToggle ariaLabel="Enable chroma key" checked={effect.enabled !== false}
+        <span>{t("Chroma key")}</span>
+        <InspectorToggle ariaLabel={t("Enable chroma key")} checked={effect.enabled !== false}
           onChange={enabled => { void useProjectStore.getState().toggleVideoEffect(clipId, effect.id, enabled); }} />
       </div>
       {effect.enabled !== false && <>
-        <ColorPicker label="Key color" value={hex} onChange={value => {
+        <ColorPicker label={t("Key color")} value={hex} onChange={value => {
           if (!/^#[a-f\d]{6}$/i.test(value)) return;
           const channels = [1, 3, 5].map(offset => parseInt(value.slice(offset, offset + 2), 16) / 255);
           update({ keyColor: { r: channels[0], g: channels[1], b: channels[2] } });
         }} />
         <Button variant="outline" size="sm" aria-pressed={picking} onClick={() =>
           useColorMonitorStore.getState().setKeyPicker(picking ? null : { clipId, effectId: effect.id })
-        }>{picking ? "Cancel color pick" : "Pick color from preview"}</Button>
-        {sliders.map(([key, label, fallback]) => <PropertySlider key={key} label={label}
+        }>{picking ? t("Cancel color pick") : t("Pick color from preview")}</Button>
+        {sliders.map(([key, label, fallback]) => <PropertySlider key={key} label={t(label)}
           min={0} max={1} step={0.01} value={Number(params[key] ?? fallback)}
           formatValue={value => Math.round(value * 100) + "%"} onChange={value => update({ [key]: value })} />)}
       </>}

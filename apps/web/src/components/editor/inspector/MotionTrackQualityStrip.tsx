@@ -25,7 +25,7 @@ export function MotionTrackQualityStrip({ data, frameCount, selectedFrame, onSel
   return <div className="space-y-1.5" data-testid="motion-track-quality">
     <div className="flex items-center justify-between gap-2 text-[10px] text-fg-2">
       <span>{t("Tracking quality")}</span>
-      <span data-testid="motion-track-low-count">{lowCount ? `${lowCount} low-confidence frame${lowCount === 1 ? "" : "s"}` : t("All frames confident")}</span>
+      <span data-testid="motion-track-low-count">{lowCount ? (lowCount === 1 ? t("{lowCount} low-confidence frame", { lowCount: String(lowCount) }) : t("{lowCount} low-confidence frames", { lowCount: String(lowCount) })) : t("All frames confident")}</span>
     </div>
     <svg role="slider" tabIndex={0} aria-label={t("Tracking quality by frame")} aria-valuemin={0} aria-valuemax={total} aria-valuenow={selectedFrame}
       viewBox={`0 0 100 ${HEIGHT}`} preserveAspectRatio="none" className="block h-11 w-full cursor-pointer rounded-md bg-bg-2"

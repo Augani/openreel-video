@@ -65,7 +65,7 @@ export const ParticleEffectsSectionWrapper: React.FC<{
     void operation.catch((error) =>
       toast.error(
         translateNow("Particle edit failed"),
-        error instanceof Error ? error.message : "Try the change again.",
+        error instanceof Error ? error.message : translateNow("Try the change again."),
       ),
     );
     return operation;

@@ -610,7 +610,7 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
 
       <div className="space-y-2">
         <PropertySlider
-          label="Playback Speed"
+          label={t("Playback Speed")}
           min={SPEED_MIN}
           max={SPEED_MAX}
           step={0.01}
@@ -662,7 +662,7 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
           ) : (
             <ChevronRight size={12} aria-hidden />
           )}</span>
-        <span className="truncate">{`Speed Ramping${keyframes.length > 0 ? ` (${keyframes.length} keyframes)` : ""}`}</span>
+        <span className="truncate">{(keyframes.length > 0 ? t("Speed Ramping ({length} keyframes)", { length: String(keyframes.length) }) : t("Speed Ramping"))}</span>
       </Button>
 
       {showCurve && (
@@ -706,7 +706,7 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
           ) : (
             <ChevronRight size={12} aria-hidden />
           )}</span>
-        <span className="truncate">{`Freeze Frames${freezeFrames.length > 0 ? ` (${freezeFrames.length} freeze)` : ""}`}</span>
+        <span className="truncate">{(freezeFrames.length > 0 ? t("Freeze Frames ({length} freeze)", { length: String(freezeFrames.length) }) : t("Freeze Frames"))}</span>
       </Button>
 
       {isExpanded && (

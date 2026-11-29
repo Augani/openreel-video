@@ -50,6 +50,7 @@ export function useBinDropTarget(binId: string | null) {
 
 /** Inline bin-name editor: Enter/blur commits, Escape cancels. */
 export const BinNameEditor: React.FC<{ bin: MediaBin; className?: string }> = ({ bin, className }) => {
+  const t = useT();
   const [value, setValue] = useState(bin.name);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -66,7 +67,7 @@ export const BinNameEditor: React.FC<{ bin: MediaBin; className?: string }> = ({
   return (
     <input
       ref={ref}
-      aria-label={`Rename bin ${bin.name}`}
+      aria-label={t("Rename bin {name}", { name: bin.name })}
       data-testid="bin-name-input"
       value={value}
       onChange={(event) => setValue(event.target.value)}
@@ -122,7 +123,7 @@ export const BinTile: React.FC<{ bin: MediaBin; itemCount: number }> = ({ bin, i
       <div
         role="button"
         tabIndex={0}
-        aria-label={`Bin ${bin.name}`}
+        aria-label={t("Bin {name}", { name: bin.name })}
         data-testid="bin-tile"
         data-bin-id={bin.id}
         draggable={!renaming}

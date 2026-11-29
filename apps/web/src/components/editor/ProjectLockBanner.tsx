@@ -21,7 +21,7 @@ export function ProjectLockBanner() {
       const state = useProjectStore.getState();
       await projectManager.saveProjectAs(state.getFullProject(), async () => useProjectStore.getState().getFullProject());
     } catch (error) {
-      toast.error(translateNow("Could not save a copy"), error instanceof Error ? error.message : "Please try again.");
+      toast.error(translateNow("Could not save a copy"), error instanceof Error ? error.message : translateNow("Please try again."));
     } finally {
       setBusy(false);
     }

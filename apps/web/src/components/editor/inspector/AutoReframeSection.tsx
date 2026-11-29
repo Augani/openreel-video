@@ -219,13 +219,13 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
         : reframeSettings.targetAspectRatio;
       toast.success(
         translateNow("Auto Reframe Applied"),
-        `Project resized to ${platformName} (${targetConfig.width}x${targetConfig.height})`,
+        translateNow("Project resized to {platformName} ({width}x{height})", { platformName: String(platformName), width: String(targetConfig.width), height: String(targetConfig.height) }),
       );
     } catch (error) {
       console.error("Auto-reframe failed:", error);
       toast.error(
         translateNow("Auto Reframe Failed"),
-        error instanceof Error ? error.message : "Unknown error",
+        error instanceof Error ? error.message : translateNow("Unknown error"),
       );
       setIsApplied(false);
     } finally {
@@ -252,7 +252,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
                 (platform) => {
                   const PlatformIcon = PLATFORM_ICONS[platform];
                   return (
-                    <Button variant="ghost" key={platform} onClick={() => handleSelectPlatform(platform)} type="button" aria-label={`${PLATFORM_PRESETS[platform].name} platform preset`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex items-center gap-1 p-2 rounded text-[9px] transition-colors ${
+                    <Button variant="ghost" key={platform} onClick={() => handleSelectPlatform(platform)} type="button" aria-label={t("{name} platform preset", { name: PLATFORM_PRESETS[platform].name })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex items-center gap-1 p-2 rounded text-[9px] transition-colors ${
                         selectedPlatform === platform
                           ? "bg-primary/20 border border-primary text-fg"
                           : "bg-bg-1 hover:bg-background-primary border border-transparent text-fg-2"
@@ -276,7 +276,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
             {(Object.keys(ASPECT_RATIO_PRESETS) as AspectRatioPreset[])
               .filter((r) => r !== "custom")
               .map((ratio) => (
-                <Button variant="ghost" key={ratio} onClick={() => handleSelectAspectRatio(ratio)} type="button" aria-label={`${ratio} aspect ratio`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `p-2 rounded text-[9px] transition-colors ${
+                <Button variant="ghost" key={ratio} onClick={() => handleSelectAspectRatio(ratio)} type="button" aria-label={t("{ratio} aspect ratio", { ratio })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `p-2 rounded text-[9px] transition-colors ${
                     reframeSettings.targetAspectRatio === ratio &&
                     !selectedPlatform
                       ? "bg-primary/20 border border-primary text-fg"
@@ -300,7 +300,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={reframeSettings.motion === option.id}
-                aria-label={`${option.label} motion`}
+                aria-label={t("{label} motion", { label: option.label })}
                 onClick={() => updateLocalSettings({ motion: option.id })}
                 className={cn(
                   "h-auto rounded-[7px] border p-2 text-[9px] transition-colors",
@@ -327,7 +327,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={reframeSettings.subjectMode === option.id}
-                aria-label={`Subject ${option.label}`}
+                aria-label={t("Subject {label}", { label: option.label })}
                 onClick={() => updateLocalSettings({ subjectMode: option.id })}
                 className={cn(
                   "h-auto rounded-[7px] border p-2 text-[9px] transition-colors",
@@ -348,7 +348,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
         </div>
 
         <PropertySlider
-          label="Center Bias"
+          label={t("Center Bias")}
           min={0}
           max={100}
           step={1}
@@ -366,7 +366,7 @@ export const AutoReframeSection: React.FC<AutoReframeSectionProps> = ({
             {t("Follow Subject")}
           </span>
           <InspectorToggle
-            ariaLabel="Follow Subject"
+            ariaLabel={t("Follow Subject")}
             checked={reframeSettings.followSubject}
             onChange={() =>
               updateLocalSettings({

@@ -26,7 +26,7 @@ export const EditPointTrimEntry = React.memo(function EditPointTrimEntry() {
   const apply = () => {
     const frames = parseTrimFrames(text);
     if (frames === null) {
-      toast.warning(translateNow("Trim edit point"), "Type a whole number of frames, like +5 or -3.");
+      toast.warning(translateNow("Trim edit point"), translateNow("Type a whole number of frames, like +5 or -3."));
       return;
     }
     const outcome = trimSelectedEditPoint(frames, false);

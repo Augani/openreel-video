@@ -87,7 +87,7 @@ const MasterChannel = memo(function MasterChannel({
     <div className="flex flex-col items-center gap-2 p-3 bg-bg-1 rounded-lg min-w-[148px] w-[148px] shrink-0 border border-border" data-testid="master-channel">
       <span className="font-bold text-xs text-fg-2">MASTER</span>
 
-      <MixerLevelMeters levels={levels} label="Master" className="w-6" />
+      <MixerLevelMeters levels={levels} label={t("Master")} className="w-6" />
 
       {/* Master fader */}
       <div className="flex flex-col items-center gap-1">
@@ -108,7 +108,7 @@ const MasterChannel = memo(function MasterChannel({
         />
       </div>
 
-      <AudioRackSection target="master" label="Master" rack={rack} />
+      <AudioRackSection target="master" label={t("Master")} rack={rack} />
     </div>
   );
 });
@@ -455,7 +455,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
       const stems = await exportStemsAsDownloads({ onProgress: (fraction) => setExportingStems(fraction) });
       toast.success(translateNow(stems.length === 1 ? "Exported {count} stem: {names}" : "Exported {count} stems: {names}", { count: stems.length, names: stems.map((s) => s.fileName).join(", ") }));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Stem export failed.");
+      toast.error(error instanceof Error ? error.message : translateNow("Stem export failed."));
     } finally {
       setExportingStems(null);
     }
@@ -522,7 +522,7 @@ export const AudioMixer: React.FC<AudioMixerProps> = ({
             onClick={() => void exportStems()}
             data-testid="export-stems"
           >
-            {exportingStems === null ? t("Export stems") : `Exporting ${Math.round(exportingStems * 100)}%`}
+            {exportingStems === null ? t("Export stems") : t("Exporting {value}%", { value: String(Math.round(exportingStems * 100)) })}
           </Button>
         </div>
         {onClose && (

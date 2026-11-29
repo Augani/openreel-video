@@ -1,3 +1,4 @@
+import { translateNow } from "@openreel/i18n/translate";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   getRealtimeAudioGraph,
@@ -74,7 +75,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
       // The mix changed while this ran: the result describes a mix that no longer exists.
       if (epoch === measureEpoch.current) setLoudness({ lufs: analysis.integrated, peak: analysis.truePeak });
     } catch (error) {
-      if (epoch === measureEpoch.current) toast.error(error instanceof Error ? error.message : "Could not measure this bus.");
+      if (epoch === measureEpoch.current) toast.error(error instanceof Error ? error.message : translateNow("Could not measure this bus."));
     } finally {
       if (epoch === measureEpoch.current) setMeasuring(false);
     }
@@ -93,7 +94,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
       <div className="flex w-full items-center gap-1">
         <Input
           value={name}
-          aria-label={`Bus name ${bus.name}`}
+          aria-label={t("Bus name {name}", { name: bus.name })}
           data-testid={`bus-name-${bus.id}`}
           className="h-6 min-w-0 flex-1 px-1 text-xs font-medium"
           onChange={(e) => setName(e.currentTarget.value)}
@@ -111,7 +112,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
           variant="ghost"
           size="icon-sm"
           className="size-5 shrink-0 text-fg-muted hover:text-status-error"
-          aria-label={`Remove bus ${bus.name}`}
+          aria-label={t("Remove bus {name}", { name: bus.name })}
           data-testid={`bus-remove-${bus.id}`}
           onClick={() => void commitRoutingPlan(planRemoveBus(timeline(), bus.id))}
         >
@@ -123,7 +124,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
       <PeakHoldReadout levels={levels} label={bus.name} testId={`bus-peak-${bus.id}`} />
 
       <PanKnob
-        label={`${bus.name} pan control`}
+        label={t("{name} pan control", { name: bus.name })}
         value={pan}
         onChange={(next) => {
           setPan(next);
@@ -133,7 +134,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
         disabled={dimmed}
       />
       <Fader
-        label={`${bus.name} volume fader`}
+        label={t("{name} volume fader", { name: bus.name })}
         value={volume}
         onChange={(next) => {
           setVolume(next);
@@ -162,7 +163,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Mute ${bus.name}`}
+          aria-label={t("Mute {name}", { name: bus.name })}
           aria-pressed={bus.muted}
           data-testid={`bus-mute-${bus.id}`}
           className={cn(
@@ -177,7 +178,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Solo ${bus.name}`}
+          aria-label={t("Solo {name}", { name: bus.name })}
           aria-pressed={bus.solo}
           data-testid={`bus-solo-${bus.id}`}
           className={cn(
@@ -194,7 +195,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
               type="button"
               variant="outline"
               size="sm"
-              aria-label={`Automate ${bus.name} volume`}
+              aria-label={t("Automate {name} volume", { name: bus.name })}
               data-testid={`bus-auto-${bus.id}`}
               className={cn(
                 "h-7 rounded px-2 text-xs font-bold",
@@ -213,7 +214,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
             onFocusOutside={(event) => event.preventDefault()}
           >
             <AutomationPointsEditor
-              title={`${bus.name} volume`}
+              title={t("{name} volume", { name: bus.name })}
               points={bus.automation?.volume}
               baseLevel={rack?.volume ?? 1}
               max={4}
@@ -231,7 +232,7 @@ export const BusStrip = memo(function BusStrip({ bus, buses, levels, anySolo }: 
           size="sm"
           className="h-6 w-full px-1 text-[11px]"
           disabled={measuring}
-          aria-label={`Measure loudness of ${bus.name}`}
+          aria-label={t("Measure loudness of {name}", { name: bus.name })}
           data-testid={`bus-measure-${bus.id}`}
           onClick={() => void measure()}
         >

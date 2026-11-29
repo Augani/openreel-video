@@ -340,13 +340,13 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         onTransitionCreate?.(newTransition);
         toast.success(
           translateNow("Transition Applied"),
-          `${selectedType} transition added (${duration}s)`,
+          translateNow("{selectedType} transition added ({duration}s)", { selectedType: String(selectedType), duration: String(duration) }),
         );
       }
     } else {
       toast.error(
         translateNow("Transition Failed"),
-        result.error || "Could not apply transition",
+        result.error || translateNow("Could not apply transition"),
       );
     }
   }, [
@@ -382,7 +382,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
     const renderCenterControls = () => (
       <div className="grid grid-cols-2 gap-2">
         <TransitionSlider
-          label="Center X"
+          label={t("Center X")}
           value={centerX * 100}
           onChange={(value) =>
             handleParamChange("center", { x: value / 100, y: centerY })
@@ -392,7 +392,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
           unit="%"
         />
         <TransitionSlider
-          label="Center Y"
+          label={t("Center Y")}
           value={centerY * 100}
           onChange={(value) =>
             handleParamChange("center", { x: centerX, y: value / 100 })
@@ -406,7 +406,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
     const renderBorderControls = () => (
       <>
         <TransitionSlider
-          label="Border width"
+          label={t("Border width")}
           value={(params.borderWidth as number) ?? 0}
           onChange={(value) => handleParamChange("borderWidth", Math.round(value))}
           min={0}
@@ -437,7 +437,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
     const renderSeedControl = () => (
       <div className="workspace-transition-seed">
         <TransitionSlider
-          label="Seed"
+          label={t("Seed")}
           value={(params.seed as number) ?? 1}
           onChange={(value) => handleParamChange("seed", Math.round(value))}
           min={0}
@@ -459,7 +459,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               options={["left", "right", "up", "down"]}
             />
             <TransitionSlider
-              label="Softness"
+              label={t("Softness")}
               value={((params.softness as number) || 0) * 100}
               onChange={(v) => handleParamChange("softness", v / 100)}
               min={0}
@@ -477,7 +477,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               onChange={(dir) => handleParamChange("direction", dir)}
             />
             <Toggle
-              label="Push Out"
+              label={t("Push Out")}
               value={(params.pushOut as boolean) || false}
               onChange={(v) => handleParamChange("pushOut", v)}
             />
@@ -495,7 +495,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       case "blur":
         return (
           <TransitionSlider
-            label="Blur Strength"
+            label={t("Blur Strength")}
             value={((params.intensity as number) ?? 1) * 100}
             onChange={(value) => handleParamChange("intensity", value / 100)}
             min={0}
@@ -515,7 +515,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               }
             />
             <TransitionSlider
-              label="Motion Blur"
+              label={t("Motion Blur")}
               value={((params.blurIntensity as number) ?? 1) * 100}
               onChange={(value) =>
                 handleParamChange("blurIntensity", value / 100)
@@ -532,7 +532,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Start Angle"
+              label={t("Start Angle")}
               value={(params.startAngle as number) ?? -90}
               onChange={(value) => handleParamChange("startAngle", value)}
               min={-180}
@@ -541,7 +541,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="°"
             />
             <Toggle
-              label="Clockwise"
+              label={t("Clockwise")}
               value={(params.clockwise as boolean) ?? true}
               onChange={(value) => handleParamChange("clockwise", value)}
             />
@@ -552,7 +552,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Scale"
+              label={t("Scale")}
               value={(params.scale as number) || 2}
               onChange={(v) => handleParamChange("scale", v)}
               min={1.1}
@@ -572,7 +572,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       case "dipToWhite":
         return (
           <TransitionSlider
-            label="Hold Duration"
+            label={t("Hold Duration")}
             value={(params.holdDuration as number) ?? 0.1}
             onChange={(v) => handleParamChange("holdDuration", v)}
             min={0}
@@ -585,7 +585,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       case "pixelate":
         return (
           <TransitionSlider
-            label="Maximum Pixel Size"
+            label={t("Maximum Pixel Size")}
             value={(params.maxPixelSize as number) || 48}
             onChange={(v) => handleParamChange("maxPixelSize", v)}
             min={4}
@@ -599,7 +599,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Intensity"
+              label={t("Intensity")}
               value={((params.intensity as number) || 0.08) * 100}
               onChange={(v) => handleParamChange("intensity", v / 100)}
               min={1}
@@ -607,7 +607,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="%"
             />
             <TransitionSlider
-              label="Slices"
+              label={t("Slices")}
               value={(params.slices as number) || 12}
               onChange={(v) => handleParamChange("slices", v)}
               min={4}
@@ -628,7 +628,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               options={["vertical", "horizontal"]}
             />
             <TransitionSlider
-              label="Slats"
+              label={t("Slats")}
               value={(params.count as number) || 8}
               onChange={(v) => handleParamChange("count", v)}
               min={2}
@@ -641,7 +641,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       case "spin":
         return (
           <TransitionSlider
-            label="Rotations"
+            label={t("Rotations")}
             value={(params.rotations as number) ?? 1}
             onChange={(value) => handleParamChange("rotations", value)}
             min={-2}
@@ -673,7 +673,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       case "flash":
         return (
           <TransitionSlider
-            label="Flash Intensity"
+            label={t("Flash Intensity")}
             value={((params.intensity as number) ?? 1) * 100}
             onChange={(value) => handleParamChange("intensity", value / 100)}
             min={0}
@@ -687,7 +687,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Burn Intensity"
+              label={t("Burn Intensity")}
               value={((params.intensity as number) ?? 1) * 100}
               onChange={(value) => handleParamChange("intensity", value / 100)}
               min={0}
@@ -696,7 +696,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="%"
             />
             <TransitionSlider
-              label="Warmth"
+              label={t("Warmth")}
               value={((params.warmth as number) ?? 0.75) * 100}
               onChange={(value) => handleParamChange("warmth", value / 100)}
               min={0}
@@ -711,7 +711,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Tile Columns"
+              label={t("Tile Columns")}
               value={(params.tiles as number) ?? 8}
               onChange={(value) => handleParamChange("tiles", value)}
               min={2}
@@ -719,7 +719,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               step={1}
             />
             <TransitionSlider
-              label="Randomness"
+              label={t("Randomness")}
               value={((params.randomness as number) ?? 0.85) * 100}
               onChange={(value) => handleParamChange("randomness", value / 100)}
               min={0}
@@ -734,7 +734,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Amplitude"
+              label={t("Amplitude")}
               value={((params.amplitude as number) ?? 0.04) * 100}
               onChange={(value) => handleParamChange("amplitude", value / 100)}
               min={0}
@@ -743,7 +743,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="%"
             />
             <TransitionSlider
-              label="Waves"
+              label={t("Waves")}
               value={(params.waves as number) ?? 3}
               onChange={(value) => handleParamChange("waves", value)}
               min={0.5}
@@ -764,7 +764,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               options={["left", "right"]}
             />
             <TransitionSlider
-              label="Fold Shadow"
+              label={t("Fold Shadow")}
               value={((params.shadow as number) ?? 0.55) * 100}
               onChange={(value) => handleParamChange("shadow", value / 100)}
               min={0}
@@ -779,7 +779,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Maximum Offset"
+              label={t("Maximum Offset")}
               value={(params.maxOffset as number) ?? 18}
               onChange={(value) => handleParamChange("maxOffset", value)}
               min={0}
@@ -788,7 +788,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="px"
             />
             <TransitionSlider
-              label="Angle"
+              label={t("Angle")}
               value={(params.angle as number) ?? 0}
               onChange={(value) => handleParamChange("angle", value)}
               min={0}
@@ -814,7 +814,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               options={["horizontal", "vertical"]}
             />
             <TransitionSlider
-              label="Bands"
+              label={t("Bands")}
               value={(params.bands as number) || 5}
               onChange={(v) => handleParamChange("bands", Math.round(v))}
               min={2}
@@ -837,7 +837,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Start Angle"
+              label={t("Start Angle")}
               value={(params.startAngle as number) ?? 0}
               onChange={(value) => handleParamChange("startAngle", value)}
               min={-180}
@@ -846,7 +846,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="°"
             />
             <Toggle
-              label="Clockwise"
+              label={t("Clockwise")}
               value={(params.clockwise as boolean) ?? true}
               onChange={(value) => handleParamChange("clockwise", value)}
             />
@@ -895,7 +895,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
                     handleParamChange("lumaWidth", luma.lumaWidth);
                     handleParamChange("lumaHeight", luma.lumaHeight);
                   } catch (error) {
-                    toast.error(translateNow("Gradient image"), error instanceof Error ? error.message : "Could not read that image");
+                    toast.error(t("Gradient image"), error instanceof Error ? error.message : t("Could not read that image"));
                   }
                 }}
               />
@@ -925,7 +925,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               onChange={(orientation) => handleParamChange("orientation", orientation)}
               options={["horizontal", "vertical"]}
             />
-            <Toggle label="Reverse" value={(params.reverse as boolean) ?? false} onChange={(value) => handleParamChange("reverse", value)} />
+            <Toggle label={t("Reverse")} value={(params.reverse as boolean) ?? false} onChange={(value) => handleParamChange("reverse", value)} />
             {renderBorderControls()}
           </>
         );
@@ -934,7 +934,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Intensity"
+              label={t("Intensity")}
               value={((params.intensity as number) ?? 1) * 100}
               onChange={(value) => handleParamChange("intensity", value / 100)}
               min={0}
@@ -951,7 +951,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
           <>
             <CornerSelector value={(params.corner as string) || "bottomRight"} onChange={(corner) => handleParamChange("corner", corner)} />
             <TransitionSlider
-              label="Fold shadow"
+              label={t("Fold shadow")}
               value={((params.shadow as number) ?? 0.55) * 100}
               onChange={(value) => handleParamChange("shadow", value / 100)}
               min={0}
@@ -984,7 +984,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         return (
           <>
             <TransitionSlider
-              label="Start Angle"
+              label={t("Start Angle")}
               value={(params.startAngle as number) ?? 0}
               onChange={(value) => handleParamChange("startAngle", value)}
               min={-180}
@@ -1116,7 +1116,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
       }
     } catch (error) {
       if (useProjectStore.getState().project.id === projectId)
-        toast.error(translateNow("Could not apply all transitions"), error instanceof Error ? error.message : "Try again, or undo the edits already applied.");
+        toast.error(translateNow("Could not apply all transitions"), error instanceof Error ? error.message : translateNow("Try again, or undo the edits already applied."));
       return;
     } finally {
       history.endGroup();
@@ -1130,7 +1130,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
     else
       toast.warning(
         translateNow("No adjacent video cuts"),
-        "Place two video clips next to each other on an unlocked track.",
+        translateNow("Place two video clips next to each other on an unlocked track."),
       );
   };
   return (
@@ -1139,7 +1139,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         <div
           className="workspace-transition-pair"
           role="img"
-          aria-label={`Transition clips: ${mediaA?.name ?? "A"} to ${mediaB?.name ?? (edge ? "project background" : "B")}`}
+          aria-label={t("Transition clips: {value} to {value2}", { value: mediaA?.name ?? "A", value2: mediaB?.name ?? (edge ? "project background" : "B") })}
         >
           <div className="workspace-transition-frame">
             {mediaA?.thumbnailUrl && <img src={mediaA.thumbnailUrl} alt="" />}
@@ -1156,7 +1156,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
             <strong>{name}</strong>
             <p>
               {track ? getTrackBadge(project.timeline.tracks, track.id) : t("Video")} ·{" "}
-              {edge ? `${edge === "in" ? "intro" : "outro"} at` : t("cut at")}{" "}
+              {edge ? (edge === "in" ? t("intro at") : t("outro at")) : t("cut at")}{" "}
               {formatFrameTimecode(cutTime, frameRate)}
             </p>
           </div>
@@ -1246,7 +1246,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
             </Select>
           <div
             className="workspace-transition-curve"
-            aria-label={`${curvePreview.label} curve`}
+            aria-label={t("{label} curve", { label: curvePreview.label })}
             role="img"
           >
             <svg
@@ -1275,7 +1275,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
           <span>{t("Start / end")}</span>
           <div className="grid grid-cols-2 gap-2">
             <TransitionSlider
-              label="Start"
+              label={t("Start")}
               value={(params.startPct as number) ?? 0}
               onChange={(value) => handleParamChange("startPct", Math.min(value, (params.endPct as number) ?? 100))}
               min={0}
@@ -1283,7 +1283,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="%"
             />
             <TransitionSlider
-              label="End"
+              label={t("End")}
               value={(params.endPct as number) ?? 100}
               onChange={(value) => handleParamChange("endPct", Math.max(value, (params.startPct as number) ?? 0))}
               min={0}
@@ -1295,7 +1295,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
         {isMaskTransition(selectedType) && (
           <div className="workspace-transition-parameters" data-testid="transition-mask-controls">
             <TransitionSlider
-              label="Feather"
+              label={t("Feather")}
               value={((params.feather as number) ?? 0) * 100}
               onChange={(value) => handleParamChange("feather", value / 100)}
               min={0}
@@ -1303,7 +1303,7 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               unit="%"
             />
             <TransitionSlider
-              label="Border width"
+              label={t("Border width")}
               value={(params.borderWidth as number) ?? 0}
               onChange={(value) => handleParamChange("borderWidth", Math.round(value))}
               min={0}
@@ -1320,14 +1320,14 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               />
             </label>
             <Toggle
-              label="Reverse"
+              label={t("Reverse")}
               value={(params.reverse as boolean) ?? false}
               onChange={(value) => handleParamChange("reverse", value)}
             />
           </div>
         )}
         <Toggle
-          label={edge ? "Fade clip audio" : "Also blend audio (crossfade)"}
+          label={edge ? t("Fade clip audio") : t("Also blend audio (crossfade)")}
           value={(params.audioFade as boolean) ?? false}
           onChange={(value) => handleParamChange("audioFade", value)}
         />
@@ -1372,8 +1372,8 @@ export const TransitionInspector: React.FC<TransitionInspectorProps> = ({
               onClick={async () => {
                 const { setDefaultTransition } = await import("../../../services/transition-presets");
                 const outcome = await setDefaultTransition({ type: selectedType, duration, params, label: name });
-                if (outcome.ok) toast.success(translateNow("Default transition"), outcome.message);
-                else toast.error(translateNow("Default transition"), outcome.error);
+                if (outcome.ok) toast.success(t("Default transition"), outcome.message);
+                else toast.error(t("Default transition"), outcome.error);
               }}
             >
               {t("Set as default")}

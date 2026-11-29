@@ -59,7 +59,7 @@ export async function saveNamedVersion(name: string): Promise<ProjectVersionMeta
     toast.success(translateNow("Version saved"), versionLabel(meta));
     return meta;
   } catch (error) {
-    toast.error(translateNow("Could not save the version"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Could not save the version"), error instanceof Error ? error.message : translateNow("Please try again."));
     return null;
   }
 }
@@ -71,7 +71,7 @@ async function loadSnapshot(versionId: string): Promise<{ version: Project; labe
   const projectId = useProjectStore.getState().project.id;
   const record = await getVersion(projectId, versionId);
   if (!record) {
-    toast.warning(translateNow("Version not found"), "It may have been deleted.");
+    toast.warning(translateNow("Version not found"), translateNow("It may have been deleted."));
     return null;
   }
   const parsed = await projectManager.parseProjectContent(record.data);
@@ -103,10 +103,10 @@ export async function restoreVersion(versionId: string): Promise<boolean> {
       toast.warning(translateNow("Could not restore the version"), result.message);
       return false;
     }
-    toast.success(translateNow("Version restored"), `${loaded.label}. Use Undo to go back.`);
+    toast.success(translateNow("Version restored"), translateNow("{label}. Use Undo to go back.", { label: String(loaded.label) }));
     return true;
   } catch (error) {
-    toast.error(translateNow("Could not restore the version"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Could not restore the version"), error instanceof Error ? error.message : translateNow("Please try again."));
     return false;
   }
 }
@@ -141,7 +141,7 @@ export async function restoreVersionAsCopy(versionId: string): Promise<boolean> 
     toast.success(translateNow("Opened as a copy"), copy.name);
     return true;
   } catch (error) {
-    toast.error(translateNow("Could not open the copy"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Could not open the copy"), error instanceof Error ? error.message : translateNow("Please try again."));
     return false;
   }
 }
@@ -150,7 +150,7 @@ export async function deleteVersion(versionId: string): Promise<void> {
   try {
     await removeVersion(versionId);
   } catch (error) {
-    toast.error(translateNow("Could not delete the version"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Could not delete the version"), error instanceof Error ? error.message : translateNow("Please try again."));
   }
 }
 

@@ -120,7 +120,7 @@ const TextAnimationPresetCard: React.FC<{
   return (
     <ShadcnButton variant="ghost" size="sm"
       type="button"
-      aria-label={`Preview and apply ${preset.label}`}
+      aria-label={t("Preview and apply {label}", { label: preset.label })}
       aria-pressed={selected}
       onClick={onSelect}
       {...handlers}
@@ -288,7 +288,7 @@ const TextAnimationEditor: React.FC<TextAnimationSectionProps> = ({ clipId }) =>
             </div>
 
             <ParamSlider
-              label="In Duration"
+              label={t("In Duration")}
               value={inDuration}
               onChange={handleInDurationChange}
               min={0}
@@ -298,7 +298,7 @@ const TextAnimationEditor: React.FC<TextAnimationSectionProps> = ({ clipId }) =>
             />
 
             <ParamSlider
-              label="Out Duration"
+              label={t("Out Duration")}
               value={outDuration}
               onChange={handleOutDurationChange}
               min={0}
@@ -396,7 +396,7 @@ const FadeParams: React.FC<{
         {t("Fade Settings")}
       </span>
       <ParamSlider
-        label="Start Opacity"
+        label={t("Start Opacity")}
         value={startOpacity}
         onChange={(v) => handleChange(v, endOpacity)}
         min={0}
@@ -405,7 +405,7 @@ const FadeParams: React.FC<{
         unit=""
       />
       <ParamSlider
-        label="End Opacity"
+        label={t("End Opacity")}
         value={endOpacity}
         onChange={(v) => handleChange(startOpacity, v)}
         min={0}
@@ -444,7 +444,7 @@ const SlideParams: React.FC<{
         {t("Slide Settings")}
       </span>
       <ParamSlider
-        label="Distance"
+        label={t("Distance")}
         value={slideDistance}
         onChange={handleChange}
         min={0.05}
@@ -484,7 +484,7 @@ const ScaleParams: React.FC<{
         {t("Scale Settings")}
       </span>
       <ParamSlider
-        label="Scale From"
+        label={t("Scale From")}
         value={scaleFrom}
         onChange={(v) => handleChange(v, scaleTo)}
         min={0}
@@ -493,7 +493,7 @@ const ScaleParams: React.FC<{
         unit="x"
       />
       <ParamSlider
-        label="Scale To"
+        label={t("Scale To")}
         value={scaleTo}
         onChange={(v) => handleChange(scaleFrom, v)}
         min={0}
@@ -533,7 +533,7 @@ const BounceParams: React.FC<{
         {t("Bounce Settings")}
       </span>
       <ParamSlider
-        label="Height"
+        label={t("Height")}
         value={bounceHeight}
         onChange={(v) => handleChange(v, bounceCount)}
         min={0.01}
@@ -542,7 +542,7 @@ const BounceParams: React.FC<{
         unit=""
       />
       <ParamSlider
-        label="Bounces"
+        label={t("Bounces")}
         value={bounceCount}
         onChange={(v) => handleChange(bounceHeight, Math.round(v))}
         min={1}
@@ -581,7 +581,7 @@ const RotateParams: React.FC<{
         {t("Rotate Settings")}
       </span>
       <ParamSlider
-        label="Angle"
+        label={t("Angle")}
         value={rotateAngle}
         onChange={handleChange}
         min={-720}
@@ -621,7 +621,7 @@ const WaveParams: React.FC<{
         {t("Wave Settings")}
       </span>
       <ParamSlider
-        label="Amplitude"
+        label={t("Amplitude")}
         value={waveAmplitude}
         onChange={(v) => handleChange(v, waveFrequency)}
         min={0.005}
@@ -630,7 +630,7 @@ const WaveParams: React.FC<{
         unit=""
       />
       <ParamSlider
-        label="Frequency"
+        label={t("Frequency")}
         value={waveFrequency}
         onChange={(v) => handleChange(waveAmplitude, v)}
         min={0.5}
@@ -670,7 +670,7 @@ const ShakeParams: React.FC<{
         {t("Shake Settings")}
       </span>
       <ParamSlider
-        label="Intensity"
+        label={t("Intensity")}
         value={shakeIntensity}
         onChange={(v) => handleChange(v, shakeSpeed)}
         min={0.001}
@@ -679,7 +679,7 @@ const ShakeParams: React.FC<{
         unit=""
       />
       <ParamSlider
-        label="Speed"
+        label={t("Speed")}
         value={shakeSpeed}
         onChange={(v) => handleChange(shakeIntensity, v)}
         min={5}
@@ -718,7 +718,7 @@ const PopParams: React.FC<{
         {t("Pop Settings")}
       </span>
       <ParamSlider
-        label="Overshoot"
+        label={t("Overshoot")}
         value={popOvershoot}
         onChange={handleChange}
         min={1}
@@ -758,7 +758,7 @@ const GlitchParams: React.FC<{
         {t("Glitch Settings")}
       </span>
       <ParamSlider
-        label="Intensity"
+        label={t("Intensity")}
         value={glitchIntensity}
         onChange={(v) => handleChange(v, glitchSpeed)}
         min={0.005}
@@ -767,7 +767,7 @@ const GlitchParams: React.FC<{
         unit=""
       />
       <ParamSlider
-        label="Speed"
+        label={t("Speed")}
         value={glitchSpeed}
         onChange={(v) => handleChange(glitchIntensity, v)}
         min={1}

@@ -108,7 +108,7 @@ export const EnhanceSpeechSection: React.FC<EnhanceSpeechSectionProps> = ({ clip
             </div>
           )}
           <PropertySlider
-            label="Mix"
+            label={t("Mix")}
             value={draftMix}
             min={0}
             max={100}
@@ -123,8 +123,8 @@ export const EnhanceSpeechSection: React.FC<EnhanceSpeechSectionProps> = ({ clip
             }}
           />
           <PropertySlider
-            label="Speech / Background"
-            ariaLabel="Speech and background balance"
+            label={t("Speech / Background")}
+            ariaLabel={t("Speech and background balance")}
             value={draftBalance}
             min={0}
             max={100}

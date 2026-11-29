@@ -94,7 +94,7 @@ const PlaceholderField = memo(function PlaceholderField({
             variant="ghost"
             size="icon-sm"
             type="button"
-            aria-label={`Reset ${placeholder.label}`}
+            aria-label={t("Reset {label}", { label: placeholder.label })}
             title={t("Reset to default")}
             disabled={disabled}
             onClick={() => onClear(placeholder.id)}
@@ -254,7 +254,7 @@ function MediaField({
             variant="ghost"
             size="icon-sm"
             type="button"
-            aria-label={`Previous ${placeholder.label} media page`}
+            aria-label={t("Previous {label} media page", { label: placeholder.label })}
             disabled={disabled || activePage === 0}
             onClick={() => setPage(activePage - 1)}
           >
@@ -269,7 +269,7 @@ function MediaField({
             variant="ghost"
             size="icon-sm"
             type="button"
-            aria-label={`Next ${placeholder.label} media page`}
+            aria-label={t("Next {label} media page", { label: placeholder.label })}
             disabled={disabled || activePage + 1 >= pages}
             onClick={() => setPage(activePage + 1)}
           >

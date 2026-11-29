@@ -41,6 +41,10 @@ export function hardwareFamilyOf(encoder: string): HardwareFamily | null {
   return null;
 }
 
+type FormatMessage = (source: string, values?: Record<string, string>) => string;
+const formatEnglish: FormatMessage = (source, values) =>
+  source.replace(/\{(\w+)\}/g, (token, key: string) => values?.[key] ?? token);
+
 export interface ResolvedEncoder {
   /** ffmpeg encoder name, or null when the choice cannot be honoured. */
   readonly encoder: string | null;
@@ -62,9 +66,9 @@ export function resolveEncoderChoice(input: {
   choice: EncoderChoice;
   platform: string;
   available: readonly string[];
-}): ResolvedEncoder {
+}, t: FormatMessage = formatEnglish): ResolvedEncoder {
   const codec = normalizeCodec(input.codec);
-  if (!codec) return unavailable("This codec is encoded by a fixed encoder; the encoder choice does not apply.");
+  if (!codec) return unavailable(t("This codec is encoded by a fixed encoder; the encoder choice does not apply."));
   const software = SOFTWARE[codec];
   const hasSoftware = input.available.includes(software);
   const hardwareEncoder = (HARDWARE[codec][input.platform] ?? []).find((name) => input.available.includes(name));
@@ -72,24 +76,24 @@ export function resolveEncoderChoice(input: {
   const sw: ResolvedEncoder = { encoder: software, hardware: false, family: null };
   if (isVendorEncoder(input.choice)) {
     const encoder = (HARDWARE[codec][input.platform] ?? []).find(name => hardwareFamilyOf(name) === input.choice && input.available.includes(name));
-    return encoder ? hw(encoder) : unavailable(`${HARDWARE_FAMILY_LABEL[input.choice]} is unavailable for this codec on this computer.`);
+    return encoder ? hw(encoder) : unavailable(t("{encoder} is unavailable for this codec on this computer.", { encoder: HARDWARE_FAMILY_LABEL[input.choice] }));
   }
   if (input.choice === "software") {
-    return hasSoftware ? sw : unavailable(`This ffmpeg build has no ${software} software encoder.`);
+    return hasSoftware ? sw : unavailable(t("This ffmpeg build has no {encoder} software encoder.", { encoder: software }));
   }
   if (input.choice === "hardware") {
     if (hardwareEncoder) return hw(hardwareEncoder);
-    return unavailable(noHardwareReason(codec, input.platform));
+    return unavailable(noHardwareReason(codec, input.platform, t));
   }
   if (hardwareEncoder) return hw(hardwareEncoder);
-  return hasSoftware ? sw : unavailable("No usable encoder for this codec was found in this ffmpeg build.");
+  return hasSoftware ? sw : unavailable(t("No usable encoder for this codec was found in this ffmpeg build."));
 }
 
-function noHardwareReason(codec: "h264" | "hevc" | "av1", platform: string): string {
+function noHardwareReason(codec: "h264" | "hevc" | "av1", platform: string, t: FormatMessage): string {
   const names = (HARDWARE[codec][platform] ?? []).map((name) => hardwareFamilyOf(name)).filter((f): f is HardwareFamily => f !== null);
   const label = codec === "hevc" ? "H.265" : codec === "av1" ? "AV1" : "H.264";
-  if (!names.length) return `${platform === "darwin" ? "VideoToolbox" : "No hardware encoder"} has no ${label} encoder on this platform.`;
-  return `No working ${names.map((family) => HARDWARE_FAMILY_LABEL[family]).join(" / ")} ${label} encoder was detected on this machine.`;
+  if (!names.length) return platform === "darwin" ? t("VideoToolbox has no {codec} encoder on this platform.", { codec: label }) : t("No hardware encoder is available for {codec} on this platform.", { codec: label });
+  return t("No working {families} {codec} encoder was detected on this machine.", { families: names.map((family) => HARDWARE_FAMILY_LABEL[family]).join(" / "), codec: label });
 }
 
 export interface EncoderOption {
@@ -103,9 +107,9 @@ export interface EncoderOption {
 const CHOICE_LABEL: Record<EncoderChoice, string> = { auto: "Auto", hardware: "Hardware", software: "Software", nvenc: "NVIDIA NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync" };
 
 /** What the picker shows for each choice on the desktop (ffmpeg sidecar). */
-export function describeEncoderOptions(input: { codec: string; platform: string; available: readonly string[] | null; selected?: EncoderChoice }): EncoderOption[] {
+export function describeEncoderOptions(input: { codec: string; platform: string; available: readonly string[] | null; selected?: EncoderChoice }, t: FormatMessage = formatEnglish): EncoderOption[] {
   if (input.available === null) {
-    return ENCODER_CHOICES.map((choice) => ({ choice, label: CHOICE_LABEL[choice], detail: "Checking this machine…", available: choice === "auto" }));
+    return ENCODER_CHOICES.map((choice) => ({ choice, label: CHOICE_LABEL[choice], detail: t("Checking this machine…"), available: choice === "auto" }));
   }
   const available = input.available;
   const vendors = (["nvenc", "amf", "qsv"] as const).filter(choice =>
@@ -114,11 +118,11 @@ export function describeEncoderOptions(input: { codec: string; platform: string;
   if (vendors.length > 1) choices.push(...vendors);
   if (isVendorEncoder(input.selected) && !choices.includes(input.selected)) choices.push(input.selected);
   return choices.map((choice) => {
-    const resolved = resolveEncoderChoice({ codec: input.codec, choice, platform: input.platform, available });
-    if (!resolved.encoder) return { choice, label: CHOICE_LABEL[choice], detail: resolved.reason ?? "Unavailable", available: false };
+    const resolved = resolveEncoderChoice({ codec: input.codec, choice, platform: input.platform, available }, t);
+    if (!resolved.encoder) return { choice, label: CHOICE_LABEL[choice], detail: resolved.reason ?? t("Unavailable"), available: false };
     const family = resolved.family ? HARDWARE_FAMILY_LABEL[resolved.family] : null;
-    const detail = resolved.hardware ? `${family ?? "Hardware"} (${resolved.encoder})` : `${resolved.encoder}, CPU`;
-    return { choice, label: CHOICE_LABEL[choice], detail: choice === "auto" ? `Hardware when it can, else software (prefers ${detail})` : detail, available: true };
+    const detail = resolved.hardware ? `${family ?? t("Hardware")} (${resolved.encoder})` : `${resolved.encoder}, CPU`;
+    return { choice, label: CHOICE_LABEL[choice], detail: choice === "auto" ? t("Hardware when it can, else software (prefers {encoder})", { encoder: detail }) : detail, available: true };
   });
 }
 
@@ -128,13 +132,13 @@ export interface WebCodecsEncoderSupport {
 }
 
 /** Browser path: describe the choices from a WebCodecs probe (`null` while probing, or no WebCodecs). */
-export function describeBrowserEncoderOptions(support: WebCodecsEncoderSupport | null): EncoderOption[] {
-  if (support === null) return ENCODER_CHOICES.map((choice) => ({ choice, label: CHOICE_LABEL[choice], detail: "Checking this browser…", available: choice === "auto" }));
+export function describeBrowserEncoderOptions(support: WebCodecsEncoderSupport | null, t: FormatMessage = formatEnglish): EncoderOption[] {
+  if (support === null) return ENCODER_CHOICES.map((choice) => ({ choice, label: CHOICE_LABEL[choice], detail: t("Checking this browser…"), available: choice === "auto" }));
   const anyEncoder = support.hardware || support.software;
   return [
-    { choice: "auto", label: "Auto", detail: support.hardware ? "Hardware (WebCodecs) when it can, else software" : support.software ? "Software (WebCodecs)" : "No encoder found in this browser", available: anyEncoder },
-    { choice: "hardware", label: "Hardware", detail: support.hardware ? "GPU encoder through WebCodecs" : "This browser reports no hardware encoder for this codec", available: support.hardware },
-    { choice: "software", label: "Software", detail: support.software ? "CPU encoder through WebCodecs" : "This browser reports no software encoder for this codec", available: support.software },
+    { choice: "auto", label: "Auto", detail: support.hardware ? t("Hardware (WebCodecs) when it can, else software") : support.software ? t("Software (WebCodecs)") : t("No encoder found in this browser"), available: anyEncoder },
+    { choice: "hardware", label: "Hardware", detail: support.hardware ? t("GPU encoder through WebCodecs") : t("This browser reports no hardware encoder for this codec"), available: support.hardware },
+    { choice: "software", label: "Software", detail: support.software ? t("CPU encoder through WebCodecs") : t("This browser reports no software encoder for this codec"), available: support.software },
   ];
 }
 

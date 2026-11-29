@@ -119,7 +119,7 @@ export function DodgeBurnToolPanel() {
         </div>
 
         <Slider
-          label="Exposure"
+          label={t("Exposure")}
           value={dodgeBurnSettings.exposure}
           min={1}
           max={100}
@@ -128,7 +128,7 @@ export function DodgeBurnToolPanel() {
         />
 
         <Slider
-          label="Size"
+          label={t("Size")}
           value={dodgeBurnSettings.size}
           min={1}
           max={500}

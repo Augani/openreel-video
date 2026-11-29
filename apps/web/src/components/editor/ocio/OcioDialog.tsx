@@ -248,7 +248,7 @@ export const OcioDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
           {draft?.configText ? (
             <div className="text-[11px] text-fg-2" data-testid="ocio-loaded">
-              {t("Loaded")} {draft.configName || "config.ocio"} {t("with")} {Object.keys(draft.files).length} {t("LUT file")}{Object.keys(draft.files).length === 1 ? "" : "s"}.
+              {t("Loaded")} {draft.configName || t("config.ocio")} {t("with")} {Object.keys(draft.files).length} {t("LUT file")}{Object.keys(draft.files).length === 1 ? "" : "s"}.
             </div>
           ) : (
             <div className="text-[11px] text-fg-3">{t("No config loaded.")}</div>

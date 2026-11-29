@@ -65,8 +65,10 @@ interface EmojiButtonProps {
   onAdd: () => void;
 }
 
-const EmojiButton: React.FC<EmojiButtonProps> = ({ emoji, onAdd }) => (
-  <Button variant="ghost" onClick={onAdd} type="button" aria-label={`Add ${emoji.name}`} style={{ width: "40px", height: "40px" }} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-0 flex items-center justify-center text-2xl">
+const EmojiButton: React.FC<EmojiButtonProps> = ({ emoji, onAdd }) => {
+  const t = useT();
+  return (
+  <Button variant="ghost" onClick={onAdd} type="button" aria-label={t("Add {name}", { name: emoji.name })} style={{ width: "40px", height: "40px" }} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-0 flex items-center justify-center text-2xl">
     <img
       src={twemojiUrl(emoji.emoji)}
       alt=""
@@ -84,14 +86,17 @@ const EmojiButton: React.FC<EmojiButtonProps> = ({ emoji, onAdd }) => (
     />
   </Button>
 );
+};
 
 interface StickerCardProps {
   sticker: StickerItem;
   onAdd: () => void;
 }
 
-const StickerCard: React.FC<StickerCardProps> = ({ sticker, onAdd }) => (
-  <Button variant="ghost" onClick={onAdd} type="button" aria-label={`Add ${sticker.name}`} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-2 hover:bg-bg-3 p-2 border border-border flex flex-col items-center gap-1">
+const StickerCard: React.FC<StickerCardProps> = ({ sticker, onAdd }) => {
+  const t = useT();
+  return (
+  <Button variant="ghost" onClick={onAdd} type="button" aria-label={t("Add {name}", { name: sticker.name })} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-2 hover:bg-bg-3 p-2 border border-border flex flex-col items-center gap-1">
     {sticker.imageUrl ? (
       <img
         src={sticker.imageUrl}
@@ -106,6 +111,7 @@ const StickerCard: React.FC<StickerCardProps> = ({ sticker, onAdd }) => (
     </span>
   </Button>
 );
+};
 
 export const StickerPickerPanel: React.FC = () => {
   const t = useT();
@@ -364,8 +370,8 @@ className={cn("flex h-8 w-full min-w-0 rounded-[7px] border border-border bg-bg-
 
       <span className="text-fg-2 font-normal block text-[9px] text-center">
         {activeTab === "emojis"
-          ? `${stickerLibrary.getAllEmojis().length} emojis available`
-          : `${allStickers.length} stickers available`}
+          ? t("{length} emojis available", { length: String(stickerLibrary.getAllEmojis().length) })
+          : t("{length} stickers available", { length: String(allStickers.length) })}
       </span>
     </div>
   );

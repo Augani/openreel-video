@@ -99,7 +99,9 @@ const EffectColorField: React.FC<{
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-}> = ({ label, value, onChange, disabled }) => (
+}> = ({ label, value, onChange, disabled }) => {
+  const t = useT();
+  return (
   <div className="flex items-center justify-between gap-2">
     <span className="text-fg-2 font-normal text-[10px]">
       {label}
@@ -108,12 +110,13 @@ const EffectColorField: React.FC<{
       <ColorSelector
         value={value}
         onChange={onChange}
-        label={`Select ${label.toLowerCase()}`}
+        label={t("Select {value}", { value: label.toLowerCase() })}
         disabled={disabled}
       />
     </div>
   </div>
 );
+};
 
 const EffectSlider: React.FC<{
   label: string;
@@ -209,7 +212,7 @@ const BurnInControls: React.FC<{
         const specs = BURN_IN_SPECS[type].params.filter((spec) => spec.group === group && visible(spec));
         if (specs.length === 0) return null;
         return (
-          <section key={group} aria-label={`${group} options`} className="space-y-2">
+          <section key={group} aria-label={t("{group} options", { group })} className="space-y-2">
             <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-fg-muted">{group}</div>
             {specs.map((spec) => {
               const value = values[spec.key];
@@ -429,7 +432,7 @@ const PluginEffectControls: React.FC<{
         <p role="status" data-testid="plugin-effect-error" className="whitespace-pre-wrap text-[10px] leading-4 text-fg-2">
           {health.state === "failed"
             ? `${health.tripped ? "Bypassed after repeated failures" : "Last frame failed"}: ${health.error ?? "unknown error"}`
-            : `Shader error, using the CPU fallback: ${health.gpuError ?? ""}`}
+            : t("Shader error, using the CPU fallback: {value}", { value: String(health.gpuError ?? "") })}
           {health.tripped && (
             <Button variant="secondary" size="sm" className="ml-2" onClick={() => retryPlugin(manifest.id)}>
               {t("Retry")}
@@ -692,7 +695,7 @@ const EffectItem: React.FC<{
       case "brightness":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Value"
+            label={t("Value")}
             value={effectNumberValue(effect.params.value, 0)}
             onChange={(v) => onUpdate(effect.id, { value: v })}
             min={-100}
@@ -702,7 +705,7 @@ const EffectItem: React.FC<{
       case "contrast":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Value"
+            label={t("Value")}
             value={effectNumberValue(effect.params.value, 1) * 100}
             onChange={(v) => onUpdate(effect.id, { value: v / 100 })}
             min={0}
@@ -713,7 +716,7 @@ const EffectItem: React.FC<{
       case "saturation":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Value"
+            label={t("Value")}
             value={effectNumberValue(effect.params.value, 1) * 100}
             onChange={(v) => onUpdate(effect.id, { value: v / 100 })}
             min={0}
@@ -726,7 +729,7 @@ const EffectItem: React.FC<{
       case "invert":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Amount"
+            label={t("Amount")}
             value={effectNumberValue(effect.params.amount, 1) * 100}
             onChange={(v) => onUpdate(effect.id, { amount: v / 100 })}
             min={0}
@@ -737,7 +740,7 @@ const EffectItem: React.FC<{
       case "blur":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Radius"
+            label={t("Radius")}
             value={effectNumberValue(effect.params.radius, 0)}
             onChange={(v) => onUpdate(effect.id, { radius: v })}
             min={0}
@@ -749,7 +752,7 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Amount"
+              label={t("Amount")}
               value={effectNumberValue(effect.params.amount, 0)}
               onChange={(v) => onUpdate(effect.id, { amount: v })}
               min={0}
@@ -757,7 +760,7 @@ const EffectItem: React.FC<{
               unit="%"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Radius"
+              label={t("Radius")}
               value={effectNumberValue(effect.params.radius, 1)}
               onChange={(v) => onUpdate(effect.id, { radius: v })}
               min={0.1}
@@ -770,14 +773,14 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Amount"
+              label={t("Amount")}
               value={effectNumberValue(effect.params.amount, 0)}
               onChange={(v) => onUpdate(effect.id, { amount: v })}
               min={0}
               max={100}
             />
             <EffectSlider disabled={editingDisabled}
-              label="Midpoint"
+              label={t("Midpoint")}
               value={effectNumberValue(effect.params.midpoint, 0.5) * 100}
               onChange={(v) => onUpdate(effect.id, { midpoint: v / 100 })}
               min={0}
@@ -785,7 +788,7 @@ const EffectItem: React.FC<{
               unit="%"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Feather"
+              label={t("Feather")}
               value={effectNumberValue(effect.params.feather, 0.3) * 100}
               onChange={(v) => onUpdate(effect.id, { feather: v / 100 })}
               min={0}
@@ -798,14 +801,14 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Amount"
+              label={t("Amount")}
               value={effectNumberValue(effect.params.amount, 0)}
               onChange={(v) => onUpdate(effect.id, { amount: v })}
               min={0}
               max={100}
             />
             <EffectSlider disabled={editingDisabled}
-              label="Size"
+              label={t("Size")}
               value={effectNumberValue(effect.params.size, 1)}
               onChange={(v) => onUpdate(effect.id, { size: v })}
               min={0.5}
@@ -817,7 +820,7 @@ const EffectItem: React.FC<{
       case "temperature":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Value"
+            label={t("Value")}
             value={effectNumberValue(effect.params.value, 0)}
             onChange={(v) => onUpdate(effect.id, { value: v })}
             min={-100}
@@ -827,7 +830,7 @@ const EffectItem: React.FC<{
       case "tint":
         return (
           <EffectSlider disabled={editingDisabled}
-            label="Value"
+            label={t("Value")}
             value={effectNumberValue(effect.params.value, 0)}
             onChange={(v) => onUpdate(effect.id, { value: v })}
             min={-100}
@@ -838,7 +841,7 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Offset X"
+              label={t("Offset X")}
               value={effectNumberValue(effect.params.offsetX, 5)}
               onChange={(v) => onUpdate(effect.id, { offsetX: v })}
               min={-100}
@@ -846,7 +849,7 @@ const EffectItem: React.FC<{
               unit="px"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Offset Y"
+              label={t("Offset Y")}
               value={effectNumberValue(effect.params.offsetY, 5)}
               onChange={(v) => onUpdate(effect.id, { offsetY: v })}
               min={-100}
@@ -854,7 +857,7 @@ const EffectItem: React.FC<{
               unit="px"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Blur"
+              label={t("Blur")}
               value={effectNumberValue(effect.params.blur, 10)}
               onChange={(v) => onUpdate(effect.id, { blur: v })}
               min={0}
@@ -862,7 +865,7 @@ const EffectItem: React.FC<{
               unit="px"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Opacity"
+              label={t("Opacity")}
               value={effectNumberValue(effect.params.opacity, 0.8) * 100}
               onChange={(v) => onUpdate(effect.id, { opacity: v / 100 })}
               min={0}
@@ -875,7 +878,7 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Radius"
+              label={t("Radius")}
               value={effectNumberValue(effect.params.radius, 10)}
               onChange={(v) => onUpdate(effect.id, { radius: v })}
               min={0}
@@ -883,7 +886,7 @@ const EffectItem: React.FC<{
               unit="px"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Intensity"
+              label={t("Intensity")}
               value={effectNumberValue(effect.params.intensity, 1) * 100}
               onChange={(v) => onUpdate(effect.id, { intensity: v / 100 })}
               min={0}
@@ -896,7 +899,7 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Angle"
+              label={t("Angle")}
               value={effectNumberValue(effect.params.angle, 0)}
               onChange={(v) => onUpdate(effect.id, { angle: v })}
               min={0}
@@ -904,7 +907,7 @@ const EffectItem: React.FC<{
               unit="°"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Distance"
+              label={t("Distance")}
               value={effectNumberValue(effect.params.distance, 20)}
               onChange={(v) => onUpdate(effect.id, { distance: v })}
               min={0}
@@ -917,14 +920,14 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Amount"
+              label={t("Amount")}
               value={effectNumberValue(effect.params.amount, 20)}
               onChange={(v) => onUpdate(effect.id, { amount: v })}
               min={0}
               max={100}
             />
             <EffectSlider disabled={editingDisabled}
-              label="Center X"
+              label={t("Center X")}
               value={effectNumberValue(effect.params.centerX, 50)}
               onChange={(v) => onUpdate(effect.id, { centerX: v })}
               min={0}
@@ -932,7 +935,7 @@ const EffectItem: React.FC<{
               unit="%"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Center Y"
+              label={t("Center Y")}
               value={effectNumberValue(effect.params.centerY, 50)}
               onChange={(v) => onUpdate(effect.id, { centerY: v })}
               min={0}
@@ -945,7 +948,7 @@ const EffectItem: React.FC<{
         return (
           <>
             <EffectSlider disabled={editingDisabled}
-              label="Amount"
+              label={t("Amount")}
               value={effectNumberValue(effect.params.amount, 5)}
               onChange={(v) => onUpdate(effect.id, { amount: v })}
               min={0}
@@ -954,7 +957,7 @@ const EffectItem: React.FC<{
               unit="px"
             />
             <EffectSlider disabled={editingDisabled}
-              label="Angle"
+              label={t("Angle")}
               value={effectNumberValue(effect.params.angle, 0)}
               onChange={(v) => onUpdate(effect.id, { angle: v })}
               min={0}
@@ -994,7 +997,7 @@ const EffectItem: React.FC<{
             type="button"
             draggable={!editingDisabled}
             disabled={editingDisabled}
-            aria-label={`Reorder ${headerLabel}`}
+            aria-label={t("Reorder {headerLabel}", { headerLabel })}
             title={t("Drag to reorder effect")}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = "move";
@@ -1028,10 +1031,10 @@ const EffectItem: React.FC<{
             {(headerLabel) ? <span className="truncate">{headerLabel}</span> : null}
           </Button>
           </CollapsibleTrigger>
-          <Button variant="ghost" size="icon-sm" onClick={() => onMove(effect.id, -1)} type="button" aria-label={`Move ${headerLabel} up`} title={`Move ${headerLabel} up`} disabled={editingDisabled || !canMoveUp} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-6 w-6 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+          <Button variant="ghost" size="icon-sm" onClick={() => onMove(effect.id, -1)} type="button" aria-label={t("Move {headerLabel} up", { headerLabel })} title={t("Move {headerLabel} up", { headerLabel })} disabled={editingDisabled || !canMoveUp} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-6 w-6 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
             {<ArrowUp size={11} aria-hidden />}
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => onMove(effect.id, 1)} type="button" aria-label={`Move ${headerLabel} down`} title={`Move ${headerLabel} down`} disabled={editingDisabled || !canMoveDown} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-6 w-6 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+          <Button variant="ghost" size="icon-sm" onClick={() => onMove(effect.id, 1)} type="button" aria-label={t("Move {headerLabel} down", { headerLabel })} title={t("Move {headerLabel} down", { headerLabel })} disabled={editingDisabled || !canMoveDown} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-6 w-6 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
             {<ArrowDown size={11} aria-hidden />}
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={() => onToggle(effect.id, !effect.enabled)} disabled={editingDisabled} type="button" aria-label={effect.enabled ? t("Disable effect") : t("Enable effect")} title={effect.enabled ? t("Disable effect") : t("Enable effect")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-6 w-6 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
@@ -1069,7 +1072,7 @@ function VisualEffectPreview({
   return (
     <Button variant="ghost" size="sm"
       type="button"
-      aria-label={`Preview and add ${def.label}`}
+      aria-label={t("Preview and add {label}", { label: def.label })}
       onClick={() => onSelect(def)}
       className="group block h-auto w-full min-w-0 whitespace-normal text-[length:inherit] font-normal leading-[inherit] rounded-[9px] border border-border bg-bg-2 p-1.5 text-left transition-colors hover:border-accent/60 hover:bg-bg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
@@ -1143,7 +1146,7 @@ function EffectPickerContent({
           {EDITOR_EFFECT_CATEGORIES.map(category => {
             const effects = visibleEffects.filter(effect => effect.category === category);
             if (!effects.length) return null;
-            return <section key={category} aria-label={`${category} effects`}>
+            return <section key={category} aria-label={t("{category} effects", { category })}>
               <div className="mb-1.5 flex items-center justify-between px-0.5 text-[9px] text-fg-muted">
                 <span className="font-bold uppercase tracking-[0.12em]">{category}</span>
                 <span className="tabular-nums">{effects.length}</span>
@@ -1157,7 +1160,7 @@ function EffectPickerContent({
       </div>
     </TabsContent>
     <TabsContent value="shaders" className="mt-2.5 min-w-0">
-      <ShaderPreviewBrowser defs={shaderDefs} onSelect={onSelectShader} sample="effect" label="Shader effect previews" />
+      <ShaderPreviewBrowser defs={shaderDefs} onSelect={onSelectShader} sample="effect" label={t("Shader effect previews")} />
     </TabsContent>
   </Tabs>;
 }
@@ -1275,10 +1278,10 @@ export const VideoEffectsSection: React.FC<VideoEffectsSectionProps> = React.mem
     if (!canAct()) return false;
     try {
       const applied = await applyEditorEffectToClip(clipId, { effectType: def.type, effectParams: def.params });
-      if (!applied) toast.error(translateNow("Effect could not be applied"), "Select an unlocked compatible layer and try again.");
+      if (!applied) toast.error(translateNow("Effect could not be applied"), translateNow("Select an unlocked compatible layer and try again."));
       return applied;
     } catch {
-      toast.error(translateNow("Effect could not be applied"), "The effect could not be saved on this clip.");
+      toast.error(translateNow("Effect could not be applied"), translateNow("The effect could not be saved on this clip."));
       return false;
     }
   }, [clipId, canAct]);
@@ -1290,7 +1293,7 @@ export const VideoEffectsSection: React.FC<VideoEffectsSectionProps> = React.mem
         shaderId, ...defaultMotionShaderParams(def),
       });
     } catch {
-      toast.error(translateNow("Effect could not be applied"), "The shader could not be saved on this clip.");
+      toast.error(translateNow("Effect could not be applied"), translateNow("The shader could not be saved on this clip."));
       return false;
     }
   }, [clipId, canAct]);

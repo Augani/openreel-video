@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import React, { useCallback, useRef } from "react";
 import { effectiveVrProperties, isVrProperties, type MediaItem } from "@openreel/core";
 import { useSourceVrViewStore } from "../../../stores/vr-view-store";
@@ -12,6 +13,7 @@ const MAX_SOURCE_WIDTH = 2048;
  * to read it. View only: nothing here reaches the project, an edit or an export.
  */
 export const SourceVrOverlay: React.FC<{ media: MediaItem; getElement: () => HTMLVideoElement | HTMLImageElement | null }> = ({ media, getElement }) => {
+  const t = useT();
   const enabled = useSourceVrViewStore((state) => state.enabled);
   const scratch = useRef<HTMLCanvasElement | null>(null);
   const getSource = useCallback((): HTMLCanvasElement | null => {
@@ -34,5 +36,5 @@ export const SourceVrOverlay: React.FC<{ media: MediaItem; getElement: () => HTM
 
   const vr = effectiveVrProperties(media);
   if (!enabled || !isVrProperties(vr)) return null;
-  return <VrView layout={vr.layout} getSource={getSource} store={useSourceVrViewStore} idPrefix="source-vr" label="source" />;
+  return <VrView layout={vr.layout} getSource={getSource} store={useSourceVrViewStore} idPrefix="source-vr" label={t("source")} />;
 };

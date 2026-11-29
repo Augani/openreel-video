@@ -531,7 +531,7 @@ function CompressionSession({
                 />
                 {cancelling
                   ? t("Cancelling…")
-                  : `Compressing… ${Math.round(progress * 100)}%`}
+                  : t("Compressing… {value}%", { value: String(Math.round(progress * 100)) })}
               </div>
               <Progress
                 aria-label={t("Compression progress")}

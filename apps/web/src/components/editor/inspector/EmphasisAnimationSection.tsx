@@ -399,7 +399,7 @@ export const EmphasisAnimationSection: React.FC<
                 </ValueText>
               </div>
               <Slider
-                ariaLabel="Speed"
+                ariaLabel={t("Speed")}
                 min={0.1}
                 max={3}
                 step={0.1}
@@ -420,7 +420,7 @@ export const EmphasisAnimationSection: React.FC<
                 </ValueText>
               </div>
               <Slider
-                ariaLabel="Intensity"
+                ariaLabel={t("Intensity")}
                 min={0.1}
                 max={2}
                 step={0.1}
@@ -438,7 +438,7 @@ export const EmphasisAnimationSection: React.FC<
                 {t("Loop Animation")}
               </span>
               <InspectorToggle
-                ariaLabel="Loop Animation"
+                ariaLabel={t("Loop Animation")}
                 checked={currentAnimation.loop}
                 onChange={() =>
                   handleAnimationChange({ loop: !currentAnimation.loop })
@@ -468,7 +468,7 @@ export const EmphasisAnimationSection: React.FC<
                 </ValueText>
               </div>
               <Slider
-                ariaLabel="Start Time"
+                ariaLabel={t("Start Time")}
                 min={0}
                 max={clipDuration}
                 step={0.1}
@@ -493,7 +493,7 @@ export const EmphasisAnimationSection: React.FC<
                 </ValueText>
               </div>
               <Slider
-                ariaLabel="Duration"
+                ariaLabel={t("Duration")}
                 min={0}
                 max={clipDuration - (currentAnimation.startTime ?? 0)}
                 step={0.1}
@@ -546,7 +546,7 @@ export const EmphasisAnimationSection: React.FC<
                   </ValueText>
                 </div>
                 <Slider
-                  ariaLabel="Zoom Scale"
+                  ariaLabel={t("Zoom Scale")}
                   min={1.1}
                   max={3}
                   step={0.1}
@@ -569,7 +569,7 @@ export const EmphasisAnimationSection: React.FC<
                   </ValueText>
                 </div>
                 <Slider
-                  ariaLabel="Hold Duration"
+                  ariaLabel={t("Hold Duration")}
                   min={0}
                   max={1}
                   step={0.05}
@@ -592,7 +592,7 @@ export const EmphasisAnimationSection: React.FC<
                       {t("X Position")}
                     </span>
                     <Slider
-                      ariaLabel="Focus Point X"
+                      ariaLabel={t("Focus Point X")}
                       min={0}
                       max={1}
                       step={0.05}
@@ -612,7 +612,7 @@ export const EmphasisAnimationSection: React.FC<
                       {t("Y Position")}
                     </span>
                     <Slider
-                      ariaLabel="Focus Point Y"
+                      ariaLabel={t("Focus Point Y")}
                       min={0}
                       max={1}
                       step={0.05}
@@ -645,7 +645,7 @@ export const EmphasisAnimationSection: React.FC<
                         handleAnimationChange({
                           focusPoint: { x: preset.x, y: preset.y },
                         })
-                      } type="button" aria-label={`Focus ${preset.label}`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `py-1.5 rounded text-[9px] transition-all ${
+                      } type="button" aria-label={t("Focus {label}", { label: preset.label })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `py-1.5 rounded text-[9px] transition-all ${
                         currentAnimation.focusPoint?.x === preset.x &&
                         currentAnimation.focusPoint?.y === preset.y
                           ? "bg-primary text-white"

@@ -33,11 +33,11 @@ export async function embedCaptionsInFile(file: File): Promise<void> {
   const subtitles = project.timeline.subtitles ?? [];
   const track = pickCaptionTrack(subtitles);
   if (!track) {
-    toast.warning(translateNow("No captions to embed"), "Add or generate captions first, then embed them in the exported video.");
+    toast.warning(translateNow("No captions to embed"), translateNow("Add or generate captions first, then embed them in the exported video."));
     return;
   }
   if (file.size > MAX_BYTES) {
-    toast.error(translateNow("File too large to embed"), "CEA-608 embedding processes the file in memory and supports files up to 1.5 GB.");
+    toast.error(translateNow("File too large to embed"), translateNow("CEA-608 embedding processes the file in memory and supports files up to 1.5 GB."));
     return;
   }
   try {
@@ -59,12 +59,19 @@ export async function embedCaptionsInFile(file: File): Promise<void> {
     const notes = [...scc.issues.filter((issue) => issue.severity !== "info").map((issue) => issue.message), ...result.warnings];
     toast.success(
       translateNow("CEA-608 captions embedded"),
-      `${result.framesWithCaptions} of ${result.videoFrames} frames carry caption data (${track.cues} cue${track.cues === 1 ? "" : "s"}). Picture and audio are unchanged.${notes.length ? ` ${notes.join(" ")}` : ""}`,
+      [
+        translateNow("{framesWithCaptions} of {videoFrames} frames carry caption data. Caption cues: {cues}. Picture and audio are unchanged.", {
+          framesWithCaptions: result.framesWithCaptions,
+          videoFrames: result.videoFrames,
+          cues: track.cues,
+        }),
+        ...notes,
+      ].join(" "),
     );
   } catch (error) {
     toast.error(
       translateNow("Could not embed CEA-608 captions"),
-      error instanceof CaptionSeiError || error instanceof Error ? error.message : "The file could not be processed.",
+      error instanceof CaptionSeiError || error instanceof Error ? error.message : translateNow("The file could not be processed."),
     );
   }
 }

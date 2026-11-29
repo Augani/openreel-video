@@ -62,7 +62,7 @@ export function MetadataPanel() {
     if (!ids.length) return;
     const outcome = await setMediaMetadata(ids, edit);
     if (!outcome.success) {
-      toast.warning(translateNow("Metadata"), outcome.message ?? "The change failed.");
+      toast.warning(translateNow("Metadata"), outcome.message ?? translateNow("The change failed."));
       return;
     }
     if (sync && desktop) for (const id of ids) await writeSidecarForItem(id);
@@ -137,7 +137,7 @@ export function MetadataPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-bg-1 p-3" data-testid="metadata-panel">
       <div className="mb-2 min-w-0">
-        <p className="truncate text-[12px] font-medium text-fg" data-testid="metadata-title" title={first.name}>{items.length > 1 ? `${items.length} clips selected` : first.name}</p>
+        <p className="truncate text-[12px] font-medium text-fg" data-testid="metadata-title" title={first.name}>{items.length > 1 ? t("{length} clips selected", { length: String(items.length) }) : first.name}</p>
         {items.length === 1 && first.xmpSource && (
           <p className="text-[10.5px] text-fg-3" data-testid="metadata-source">{t("Read from")} {first.xmpSource === "sidecar" ? t("a sidecar .xmp") : t("XMP embedded in the file")}</p>
         )}
@@ -150,7 +150,7 @@ export function MetadataPanel() {
             {keywords.map((word) => (
               <span key={word} className="flex items-center gap-1 rounded bg-bg-3 px-1.5 py-0.5 text-[11px] text-fg-2" data-testid="metadata-keyword">
                 {word}
-                <button type="button" aria-label={`Remove keyword ${word}`} className="text-fg-3 hover:text-fg" onClick={() => removeKeyword(word)}><X size={10} aria-hidden="true" /></button>
+                <button type="button" aria-label={t("Remove keyword {word}", { word })} className="text-fg-3 hover:text-fg" onClick={() => removeKeyword(word)}><X size={10} aria-hidden="true" /></button>
               </span>
             ))}
             <input
@@ -204,7 +204,7 @@ export function MetadataPanel() {
                 data-testid="metadata-write-sidecar"
                 disabled={items.length !== 1}
                 onClick={() =>
-                  void writeSidecarForItem(first.id).then((p) => p && toast.success(translateNow("Sidecar written"), p))
+                  void writeSidecarForItem(first.id).then((p) => p && toast.success(t("Sidecar written"), p))
                 }
               >
                 {t("Write sidecar .xmp")}

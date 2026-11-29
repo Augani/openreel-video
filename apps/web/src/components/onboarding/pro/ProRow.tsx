@@ -134,7 +134,7 @@ export function ProRow({ onOpenEditor, autoFocus = false, className }: ProRowPro
               key={choice.id}
               value={choice.id}
               ref={index === 0 ? firstChip : undefined}
-              aria-label={`${choice.label} keys`}
+              aria-label={t("{label} keys", { label: choice.label })}
               className={chipClass}
             >
               {t(choice.label)}
@@ -198,7 +198,7 @@ export function ProRow({ onOpenEditor, autoFocus = false, className }: ProRowPro
           className="flex flex-wrap justify-start gap-1.5"
         >
           {ONBOARDING_WORKSPACES.map((w) => (
-            <ToggleGroupItem key={w.id} value={w.id} aria-label={`${w.name} workspace`} className={chipClass}>
+            <ToggleGroupItem key={w.id} value={w.id} aria-label={t("{name} workspace", { name: w.name })} className={chipClass}>
               {w.name}
             </ToggleGroupItem>
           ))}

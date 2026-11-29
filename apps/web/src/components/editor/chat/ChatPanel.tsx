@@ -261,7 +261,7 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
         >
           <ConnectionStatus
             ready={configured}
-            label={configured ? `${providerName} · ${aiModelLabel(connection.provider, connection.model)}` : "No model connected"}
+            label={configured ? `${providerName} · ${aiModelLabel(connection.provider, connection.model)}` : t("No model connected")}
             caret={false}
           />
           <span aria-hidden="true">▾</span>

@@ -271,7 +271,7 @@ async function finalizeGenerated(mediaId: string): Promise<void> {
   } catch (error) {
     finalizeFailed.add(blob);
     console.warn("[proxy-ingest] Could not store the proxy:", error);
-    toast.warning(translateNow("Proxy kept for this session only"), "It could not be saved with the project. It will be rebuilt after a reload.");
+    toast.warning(translateNow("Proxy kept for this session only"), translateNow("It could not be saved with the project. It will be rebuilt after a reload."));
   } finally {
     finalizing.delete(mediaId);
   }

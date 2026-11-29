@@ -510,7 +510,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
         </div>
         <CollapsibleContent className="space-y-3 px-2 pb-2">
           <PropertySlider
-            label="Opacity"
+            label={t("Opacity")}
             min={0}
             max={100}
             step={1}
@@ -521,7 +521,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
           />
           <div className="grid grid-cols-2 gap-2">
             <PropertySlider
-              label="Start"
+              label={t("Start")}
               min={0}
               max={Math.max(duration, layer.startTime + layer.duration)}
               step={frame}
@@ -531,7 +531,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
               isDisabled={disabled}
             />
             <PropertySlider
-              label="Duration"
+              label={t("Duration")}
               min={Math.min(frame, layer.duration)}
               max={Math.max(duration, layer.duration)}
               step={frame}
@@ -594,7 +594,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`${effect.enabled === false ? "Enable" : "Disable"} ${name} effect`}
+                          aria-label={effect.enabled === false ? t("Enable {name} effect", { name }) : t("Disable {name} effect", { name })}
                           disabled={disabled}
                           onClick={() =>
                             updateEffect(effect.id, {
@@ -612,7 +612,7 @@ const AdjustmentCard = memo(function AdjustmentCard({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Remove ${name} effect`}
+                          aria-label={t("Remove {name} effect", { name })}
                           disabled={disabled}
                           className="text-red-400"
                           onClick={() =>

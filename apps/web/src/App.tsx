@@ -199,7 +199,7 @@ function App() {
             translateNow("Could not create project"),
             error instanceof Error
               ? error.message
-              : "Your current project is still open. Please try again.",
+              : translateNow("Your current project is still open. Please try again."),
           );
           navigate(
             useProjectStore.getState().hasOpenProject ? "editor" : "welcome",

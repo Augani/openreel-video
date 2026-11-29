@@ -19,7 +19,6 @@ import {
   type StockFootage,
 } from "../../services/stock-footage";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 
 function formatClipDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
@@ -33,6 +32,7 @@ function FootagePreview({
   item: StockFootage;
   onClose: () => void;
 }) {
+  const t = useT();
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -59,7 +59,7 @@ function FootagePreview({
         crossOrigin="anonymous"
         preload="metadata"
         playsInline
-        aria-label={`Preview ${item.title}`}
+        aria-label={t("Preview {title}", { title: item.title })}
         className="aspect-video w-full bg-black"
         onLoadedMetadata={(event) =>
           setDuration(
@@ -75,14 +75,14 @@ function FootagePreview({
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onError={() =>
-          setError(translateNow("Preview could not load. Close it and try again."))
+          setError(t("Preview could not load. Close it and try again."))
         }
       />
       <div className="flex items-center gap-2 px-2 py-1.5">
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`${playing ? "Pause" : "Play"} footage preview ${item.title}`}
+          aria-label={playing ? t("Pause footage preview {title}", { title: item.title }) : t("Play footage preview {title}", { title: item.title })}
           disabled={Boolean(error)}
           onClick={() => {
             const element = video.current;
@@ -92,14 +92,14 @@ function FootagePreview({
               void element
                 .play()
                 .catch(() =>
-                  setError(translateNow("Preview could not play. Close it and try again.")),
+                  setError(t("Preview could not play. Close it and try again.")),
                 );
           }}
         >
           {playing ? <Pause /> : <Play />}
         </Button>
         <Slider
-          aria-label={`Preview position ${item.title}`}
+          aria-label={t("Preview position {title}", { title: item.title })}
           className="min-w-0 flex-1"
           min={0}
           max={duration || 1}
@@ -119,7 +119,7 @@ function FootagePreview({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Mute footage preview ${item.title}`}
+          aria-label={t("Mute footage preview {title}", { title: item.title })}
           aria-pressed={muted}
           onClick={() => {
             if (video.current) {
@@ -133,7 +133,7 @@ function FootagePreview({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Close footage preview ${item.title}`}
+          aria-label={t("Close footage preview {title}", { title: item.title })}
           onClick={onClose}
         >
           <X />
@@ -413,7 +413,7 @@ export function StockFootagePanel() {
                 <Button
                   variant="ghost"
                   className="workspace-footage-poster"
-                  aria-label={`Preview ${item.title}`}
+                  aria-label={t("Preview {title}", { title: item.title })}
                   onClick={() => setPreview(item.id)}
                   onMouseEnter={() => setHovered(item.id)}
                   onMouseLeave={() => setHovered(null)}
@@ -447,7 +447,7 @@ export function StockFootagePanel() {
               )}
               <div className="workspace-footage-meta">
                 <strong title={t(item.title)}>{t(item.title)}</strong>
-                <small className="workspace-footage-creator" title={`By ${item.credit.creator}`}>
+                <small className="workspace-footage-creator" title={t("By {creator}", { creator: item.credit.creator })}>
                   {item.credit.creator}
                 </small>
                 <small>
@@ -467,7 +467,7 @@ export function StockFootagePanel() {
                       : lockedReason || undefined
                   }
                   onClick={() => void importFootage(item)}
-                  aria-label={`Add footage ${item.title}`}
+                  aria-label={t("Add footage {title}", { title: item.title })}
                 >
                   {importing === item.id ? t("Adding…") : t("Add")}
                 </Button>
@@ -481,7 +481,7 @@ export function StockFootagePanel() {
                     href={item.credit.pageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Source & licence for ${item.title}`}
+                    aria-label={t("Source & licence for {title}", { title: item.title })}
                   >
                     <ExternalLink size={13} />
                   </a>
@@ -490,14 +490,14 @@ export function StockFootagePanel() {
                   size="icon-sm"
                   variant="secondary"
                   title={t("Copy credits")}
-                  aria-label={`Copy credits for ${item.title}`}
+                  aria-label={t("Copy credits for {title}", { title: item.title })}
                   onClick={() => {
                     void navigator.clipboard
                       .writeText(stockCreditText(item.credit))
                       .then(
                         () => setStatus("Credits copied."),
                         () =>
-                          setError(translateNow("Could not copy credits. Open Source & licence to view them."),
+                          setError(t("Could not copy credits. Open Source & licence to view them."),
                           ),
                       );
                   }}

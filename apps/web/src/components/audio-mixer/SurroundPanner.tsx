@@ -138,7 +138,7 @@ export const SurroundPanner: React.FC<SurroundPannerProps> = ({ label, pan, onCh
           r={6}
           tabIndex={disabled ? -1 : 0}
           role="slider"
-          aria-label={`${label} position`}
+          aria-label={t("{label} position", { label })}
           aria-valuetext={formatSurroundPosition(current)}
           aria-valuemin={-1}
           aria-valuemax={1}
@@ -167,7 +167,7 @@ export const SurroundPanner: React.FC<SurroundPannerProps> = ({ label, pan, onCh
           <span className="font-mono">{Math.round(current.divergence * 100)}%</span>
         </label>
         <Slider
-          aria-label={`${label} divergence`}
+          aria-label={t("{label} divergence", { label })}
           min={0}
           max={1}
           step={0.01}
@@ -181,7 +181,7 @@ export const SurroundPanner: React.FC<SurroundPannerProps> = ({ label, pan, onCh
           <span className="font-mono">{Math.round(current.lfeSend * 100)}%</span>
         </label>
         <Slider
-          aria-label={`${label} LFE send`}
+          aria-label={t("{label} LFE send", { label })}
           min={0}
           max={1}
           step={0.01}

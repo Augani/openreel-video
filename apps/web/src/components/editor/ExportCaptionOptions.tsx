@@ -124,7 +124,7 @@ export function ExportCaptionOptions({
                   </Label>
                   <Switch
                     id={`caption-burn-${key}`}
-                    aria-label={`Burn in ${trackName(track.id, track.language)}`}
+                    aria-label={t("Burn in {trackName}", { trackName: trackName(track.id, track.language) })}
                     title={hiddenTracks.has(track.id) ? t("This track is hidden in the picture. Choose it with Show in picture in the Transcript panel.") : undefined}
                     disabled={hiddenTracks.has(track.id)}
                     checked={settings.burnIn && !hiddenTracks.has(track.id)}
@@ -141,7 +141,7 @@ export function ExportCaptionOptions({
                   >
                     <SelectTrigger
                       className="h-7 w-full text-[11px]"
-                      aria-label={`Sidecar format for ${trackName(track.id, track.language)}`}
+                      aria-label={t("Sidecar format for {trackName}", { trackName: trackName(track.id, track.language) })}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -167,7 +167,7 @@ export function ExportCaptionOptions({
                   >
                     <SelectTrigger
                       className="h-7 w-full text-[11px]"
-                      aria-label={`Embedded captions for ${trackName(track.id, track.language)}`}
+                      aria-label={t("Embedded captions for {trackName}", { trackName: trackName(track.id, track.language) })}
                     >
                       <SelectValue />
                     </SelectTrigger>

@@ -201,7 +201,7 @@ export function MulticamSourceDialog() {
                     <label key={video.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[12px] hover:bg-bg-2">
                       <Checkbox
                         checked={order >= 0}
-                        aria-label={`Use ${video.name} as an angle`}
+                        aria-label={t("Use {name} as an angle", { name: video.name })}
                         onCheckedChange={(value) => toggle(video.id, value === true)}
                       />
                       <span className="min-w-0 flex-1 truncate">{video.name}</span>
@@ -246,7 +246,7 @@ export function MulticamSourceDialog() {
                   <span className="w-5 text-center text-[10px] font-bold text-accent">{index + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px]">{nameOf(id)}</span>
                   <Input
-                    aria-label={`Start timecode of ${nameOf(id)}`}
+                    aria-label={t("Start timecode of {nameOf}", { nameOf: nameOf(id) })}
                     value={timecodes[id] ?? ""}
                     placeholder={formatFrameTimecode(0, frameRate)}
                     onChange={(event) => setTimecodes((current) => ({ ...current, [id]: event.target.value }))}

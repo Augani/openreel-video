@@ -109,7 +109,7 @@ function AngleTile({
       data-angle-index={index + 1}
       data-active={active ? "true" : "false"}
       aria-pressed={active}
-      aria-label={`Angle ${index + 1}: ${angle.name}${active ? " (active)" : ""}`}
+      aria-label={active ? t("Angle {value}: {name} (active)", { value: index + 1, name: angle.name }) : t("Angle {value}: {name}", { value: index + 1, name: angle.name })}
       onClick={onPick}
       className={cn(
         "relative min-h-0 min-w-0 overflow-hidden rounded-md bg-black outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-accent",

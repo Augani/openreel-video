@@ -134,7 +134,7 @@ export function WorkspaceTextPanel({
     } catch (error) {
       toast.error(
         translateNow("Could not add lower third"),
-        error instanceof Error ? error.message : "Try again.",
+        error instanceof Error ? error.message : translateNow("Try again."),
       );
     } finally {
       setAddingLowerThird(false);
@@ -332,7 +332,7 @@ function SavedTextStyles({
       localStorage.setItem("openreel-saved-text-styles", JSON.stringify(next));
       setStyles(next);
     } catch {
-      toast.error(translateNow("Could not save style"), "Local storage is unavailable.");
+      toast.error(translateNow("Could not save style"), translateNow("Local storage is unavailable."));
     }
   };
   return (
@@ -374,7 +374,7 @@ function SavedTextStyles({
               <Button
                 key={preset.name}
                 variant="outline"
-                aria-label={`Add ${preset.name}`}
+                aria-label={t("Add {name}", { name: preset.name })}
                 className={`workspace-title-preset min-w-0 ${isDarkColor(preset.style.color) ? "bg-fg/90" : ""}`}
                 onClick={() => void onAdd(preset.text, preset.style)}
               >
@@ -413,7 +413,7 @@ function SavedTextStyles({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Delete saved style ${preset.name}`}
+            aria-label={t("Delete saved style {name}", { name: preset.name })}
             onClick={() => save(styles.filter((_, j) => styles.length - 1 - i !== j))}
           >
             <Trash2 size={12} />

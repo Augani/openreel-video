@@ -416,6 +416,7 @@ const FalseColorToggle: React.FC = () => {
 };
 
 const EyedropperLayer: React.FC = () => {
+  const t = useT();
   const eyedropper = useColorMonitorStore((state) => state.secondary.eyedropper);
   const setSecondaryView = useColorMonitorStore((state) => state.setSecondaryView);
 
@@ -456,7 +457,7 @@ const EyedropperLayer: React.FC = () => {
   return (
     <div
       data-testid="secondary-eyedropper-layer"
-      aria-label={`Eyedropper (${eyedropper}). Click the Program monitor to sample a colour.`}
+      aria-label={t("Eyedropper ({eyedropper}). Click the Program monitor to sample a colour.", { eyedropper })}
       className="absolute inset-0 z-40 cursor-crosshair rounded-[10px] ring-2 ring-accent"
       onPointerDown={(event) => {
         event.preventDefault();

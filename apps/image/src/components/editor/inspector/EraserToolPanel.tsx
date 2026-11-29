@@ -89,7 +89,7 @@ export function EraserToolPanel() {
         </div>
 
         <Slider
-          label="Size"
+          label={t("Size")}
           value={eraserSettings.size}
           min={1}
           max={500}
@@ -98,7 +98,7 @@ export function EraserToolPanel() {
         />
 
         <Slider
-          label="Hardness"
+          label={t("Hardness")}
           value={eraserSettings.hardness}
           min={0}
           max={100}
@@ -107,7 +107,7 @@ export function EraserToolPanel() {
         />
 
         <Slider
-          label="Opacity"
+          label={t("Opacity")}
           value={Math.round(eraserSettings.opacity * 100)}
           min={1}
           max={100}
@@ -116,7 +116,7 @@ export function EraserToolPanel() {
         />
 
         <Slider
-          label="Flow"
+          label={t("Flow")}
           value={Math.round(eraserSettings.flow * 100)}
           min={1}
           max={100}

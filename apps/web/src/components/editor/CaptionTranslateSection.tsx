@@ -71,7 +71,7 @@ export function CaptionTranslateSection({ trackId, trackLanguage, cueCount, onTr
         );
         onTranslated(outcome.trackId);
       } else if (outcome.cancelled) {
-        toast.info(translateNow("Translation cancelled"), "Nothing was added.");
+        toast.info(translateNow("Translation cancelled"), translateNow("Nothing was added."));
       } else {
         toast.error(translateNow("Translation failed"), outcome.message);
       }
@@ -119,7 +119,7 @@ export function CaptionTranslateSection({ trackId, trackLanguage, cueCount, onTr
         </p>
       ) : (
         <p className="text-[10px] text-fg-3" data-testid="translate-engine">
-          {availability && availability.state !== "unavailable" ? `Translator: ${availability.engine === "ai" ? "AI model" : "Browser"} · ${availability.label}` : t("Checking translators…")}
+          {availability && availability.state !== "unavailable" ? t("Translator: {value} · {label}", { value: String(availability.engine === "ai" ? "AI model" : "Browser"), label: String(availability.label) }) : t("Checking translators…")}
         </p>
       )}
       {!unavailable && availability && availability.state !== "unavailable" ? (
@@ -137,8 +137,8 @@ export function CaptionTranslateSection({ trackId, trackLanguage, cueCount, onTr
           <div className="flex items-center justify-between text-[10px] text-fg-3">
             <span data-testid="translate-progress">
               {download !== null && download < 1
-                ? `Downloading language pack ${Math.round(download * 100)}%`
-                : `${progress?.done ?? 0} / ${progress?.total ?? 0} captions`}
+                ? t("Downloading language pack {value}%", { value: String(Math.round(download * 100)) })
+                : t("{value} / {value2} captions", { value: String(progress?.done ?? 0), value2: String(progress?.total ?? 0) })}
             </span>
             <Button type="button" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => controller.current?.abort()}>
               {t("Cancel")}

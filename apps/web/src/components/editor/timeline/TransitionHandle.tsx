@@ -163,7 +163,7 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
         return;
       }
       if (!bridge.isInitialized()) {
-        toast.error(translateNow("Transition engine not ready"), "Try again in a moment.");
+        toast.error(translateNow("Transition engine not ready"), translateNow("Try again in a moment."));
         return;
       }
       const params = bridge.getDefaultParams(type);
@@ -182,7 +182,7 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
         if (created) {
           const saved = await addClipTransition(created);
           if (!saved) {
-            toast.error(translateNow("Transition failed"), "The edit could not be saved.");
+            toast.error(translateNow("Transition failed"), translateNow("The edit could not be saved."));
             return;
           }
           onSelect(saved.id, trackId);
@@ -195,7 +195,7 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
       }
       toast.error(
         translateNow("Transition failed"),
-        result.error || "Could not create transition",
+        result.error || translateNow("Could not create transition"),
       );
     },
     [
@@ -215,7 +215,7 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
     setOpen(false);
     if (!transition) return;
     await removeClipTransition(transition.id);
-    toast.success(translateNow("Transition removed"), "Hard cut restored");
+    toast.success(translateNow("Transition removed"), translateNow("Hard cut restored"));
   }, [transition, removeClipTransition]);
 
   const label = transition

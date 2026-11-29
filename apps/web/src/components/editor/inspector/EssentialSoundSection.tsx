@@ -259,7 +259,7 @@ export const EssentialSoundSection: React.FC<EssentialSoundSectionProps> = ({ cl
           </Button>
 
           <Group title={t("Loudness")} testId="essential-group-loudness">
-            <Row label={`Target ${lufs(target)} LUFS`}>
+            <Row label={t("Target {lufs} LUFS", { lufs: lufs(target) })}>
               <Button
                 type="button"
                 size="sm"
@@ -304,17 +304,17 @@ export const EssentialSoundSection: React.FC<EssentialSoundSectionProps> = ({ cl
           <Group title={t("Repair")} testId="essential-group-repair">
             {(
               <>
-                <Row label="Reduce noise">
+                <Row label={t("Reduce noise")}>
                   <InspectorToggle
-                    ariaLabel="Reduce noise"
+                    ariaLabel={t("Reduce noise")}
                     checked={noiseOn}
                     isDisabled={disabled}
                     onChange={(on) => apply(audioType, { repair: on || rumbleOn, reduceNoise: on, reduceRumble: rumbleOn })}
                   />
                 </Row>
-                <Row label="Reduce rumble">
+                <Row label={t("Reduce rumble")}>
                   <InspectorToggle
-                    ariaLabel="Reduce rumble"
+                    ariaLabel={t("Reduce rumble")}
                     checked={rumbleOn}
                     isDisabled={disabled}
                     onChange={(on) => apply(audioType, { repair: on || noiseOn, reduceRumble: on, reduceNoise: noiseOn })}
@@ -327,16 +327,16 @@ export const EssentialSoundSection: React.FC<EssentialSoundSectionProps> = ({ cl
           )}
 
           <Group title={t("Clarity")} testId="essential-group-clarity">
-            <Row label={audioType === "sfx" ? "Limiter" : "EQ preset"}>
+            <Row label={audioType === "sfx" ? t("Limiter") : t("EQ preset")}>
               <InspectorToggle
-                ariaLabel="Clarity preset"
+                ariaLabel={t("Clarity preset")}
                 checked={options.clarity && !!status.state}
                 isDisabled={disabled}
                 onChange={(on) => apply(audioType, { clarity: on, clarityAmount })}
               />
             </Row>
             <PropertySlider
-              label="Amount"
+              label={t("Amount")}
               min={0}
               max={1}
               step={0.05}
@@ -352,16 +352,16 @@ export const EssentialSoundSection: React.FC<EssentialSoundSectionProps> = ({ cl
 
           {audioType !== "dialogue" && (
             <Group title={t("Duck against Dialogue")} testId="essential-group-ducking">
-              <Row label="Duck under dialogue">
+              <Row label={t("Duck under dialogue")}>
                 <InspectorToggle
-                  ariaLabel="Duck against Dialogue"
+                  ariaLabel={t("Duck against Dialogue")}
                   checked={options.ducking && !!status.state?.ducking}
                   isDisabled={disabled}
                   onChange={(on) => apply(audioType, { ducking: on, duckAmountDb: duckAmount, duckFadeMs: duckFade })}
                 />
               </Row>
               <PropertySlider
-                label="Amount"
+                label={t("Amount")}
                 min={3}
                 max={30}
                 step={1}
@@ -374,7 +374,7 @@ export const EssentialSoundSection: React.FC<EssentialSoundSectionProps> = ({ cl
                 }}
               />
               <PropertySlider
-                label="Fade"
+                label={t("Fade")}
                 min={50}
                 max={1500}
                 step={50}

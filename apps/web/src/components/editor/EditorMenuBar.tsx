@@ -123,7 +123,7 @@ export function EditorMenuBar({
           void openEditorProject().then((opened) => {
             if (opened) navigate("editor");
           }).catch((error: unknown) => {
-            toast.error(translateNow("Could not open project"), error instanceof Error ? error.message : "Your current project is still open. Please try again.");
+            toast.error(translateNow("Could not open project"), error instanceof Error ? error.message : translateNow("Your current project is still open. Please try again."));
           });
         },
       },
@@ -267,11 +267,11 @@ export function EditorMenuBar({
       { label: t("Match frame"), action: command("editing.matchFrame"), shortcut: "F" },
       { label: t("Reverse match frame"), action: command("editing.reverseMatchFrame"), shortcut: "⇧F" },
       null,
-      { label: t("Audio channels…"), description: t("Map source channels: left only, swap, mono, stereo, 5.1"), action: () => { if (!openAudioChannelsForSelection()) toast.info(translateNow("Select a clip with audio"), "Audio channels applies to the selected clips."); } },
+      { label: t("Audio channels…"), description: t("Map source channels: left only, swap, mono, stereo, 5.1"), action: () => { if (!openAudioChannelsForSelection()) toast.info(translateNow("Select a clip with audio"), translateNow("Audio channels applies to the selected clips.")); } },
       { label: t("Audio: Enhance Speech"), description: t("Remove noise and room reverb from the selected dialogue, on this device"), disabled: exporting || applying || playbackLocked,
-        action: () => { const ids = useUIStore.getState().getSelectedClipIds(); if (ids.length === 0) toast.info(translateNow("Select a clip with audio"), "Enhance Speech applies to the selected dialogue clips."); else void runEnhanceSpeechCommand(ids); } },
+        action: () => { const ids = useUIStore.getState().getSelectedClipIds(); if (ids.length === 0) toast.info(translateNow("Select a clip with audio"), translateNow("Enhance Speech applies to the selected dialogue clips.")); else void runEnhanceSpeechCommand(ids); } },
       { label: t("Audio: Reduce Reverb"), description: t("Remove the late reverb tail from the selected dialogue, on this device"), disabled: exporting || applying || playbackLocked,
-        action: () => { const ids = useUIStore.getState().getSelectedClipIds(); if (ids.length === 0) toast.info(translateNow("Select a clip with audio"), "Reduce Reverb applies to the selected dialogue clips."); else void import("../../services/reduce-reverb").then((module) => module.runReduceReverbCommand(ids)); } },
+        action: () => { const ids = useUIStore.getState().getSelectedClipIds(); if (ids.length === 0) toast.info(translateNow("Select a clip with audio"), translateNow("Reduce Reverb applies to the selected dialogue clips.")); else void import("../../services/reduce-reverb").then((module) => module.runReduceReverbCommand(ids)); } },
       { label: t("Speed/Duration…"), description: t("Speed, duration, reverse and pitch for the selected clips, with ripple"), action: command("editing.speedDuration"), shortcut: "⌥⌘R" },
       null,
       { label: t("Replace with linked composition"), action: command("linked.replace"), shortcut: "⌥⌘L" },

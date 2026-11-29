@@ -64,12 +64,12 @@ export function TemplateAuthor() {
       <div className="grid min-h-0 grid-cols-[1fr_280px]">
         <section className="flex flex-col gap-2 overflow-auto bg-base px-5 py-4">
           <div className="flex gap-3 border-b border-border-subtle pb-3">
-            <MetaPill label="Aspect" value={tpl.meta.aspect} />
-            <MetaPill label="Duration" value={`${tpl.meta.duration_ms / 1000}s`} />
+            <MetaPill label={t("Aspect")} value={tpl.meta.aspect} />
+            <MetaPill label={t("Duration")} value={`${tpl.meta.duration_ms / 1000}s`} />
             <MetaPill label="FPS" value={tpl.meta.fps} />
-            <MetaPill label="Slots" value={tpl.slots.length} />
-            <MetaPill label="FX refs" value="2" ok />
-            <MetaPill label="Compiles to" value="EDL JSON" mono />
+            <MetaPill label={t("Slots")} value={tpl.slots.length} />
+            <MetaPill label={t("FX refs")} value="2" ok />
+            <MetaPill label={t("Compiles to")} value="EDL JSON" mono />
           </div>
 
           <TimelineRuler duration={tpl.meta.duration_ms} />

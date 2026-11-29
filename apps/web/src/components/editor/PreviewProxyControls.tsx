@@ -61,7 +61,7 @@ export const PreviewProxyControls: React.FC<{ item: MediaItem }> = ({
     return null;
   return (
     <section
-      aria-label={`Preview performance for ${item.name}`}
+      aria-label={t("Preview performance for {name}", { name: item.name })}
       className="min-w-0 rounded-lg border border-border bg-bg-2 p-3 space-y-2"
     >
       <div className="text-xs font-semibold text-fg-2">
@@ -106,10 +106,10 @@ export const PreviewProxyControls: React.FC<{ item: MediaItem }> = ({
           <div role="status" className="text-[11px] text-fg-muted">
             {entry.status === "queued"
               ? t("Queued — one video at a time")
-              : `Creating proxy · ${Math.round(entry.progress * 100)}%`}
+              : t("Creating proxy · {value}%", { value: String(Math.round(entry.progress * 100)) })}
           </div>
           <Progress
-            aria-label={`Proxy progress for ${item.name}`}
+            aria-label={t("Proxy progress for {name}", { name: item.name })}
             value={entry.progress * 100}
             className="w-full h-1.5"
           />

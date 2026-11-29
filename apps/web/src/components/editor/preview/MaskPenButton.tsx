@@ -30,7 +30,7 @@ export function toggleMaskPen(): void {
   if (!clipId) {
     toast.warning(
       translateNow("Select a clip first"),
-      "Select one video or image clip, then use the pen to draw a mask on the Program monitor.",
+      translateNow("Select one video or image clip, then use the pen to draw a mask on the Program monitor."),
     );
     return;
   }

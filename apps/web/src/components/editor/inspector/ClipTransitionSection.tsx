@@ -103,8 +103,8 @@ function AnimationPhaseControls({ side, preset, duration, easing, maxDuration, d
   return <div className="min-w-0 space-y-2">
     <h3 className="text-[11px] font-medium text-fg-2">{title} {t("Animation")}</h3>
     <ToggleGroup type="single" value={preset} onValueChange={(value) => { if (value) onPreset(value as TransitionPreset); }}
-      disabled={disabled} aria-label={`${title} animation preset`} className="grid grid-cols-3 gap-1" variant="outline" size="sm">
-      {PRESETS.map((item) => <ToggleGroupItem key={item.id} value={item.id} aria-label={`Set ${side} animation to ${item.label}`}
+      disabled={disabled} aria-label={t("{title} animation preset", { title })} className="grid grid-cols-3 gap-1" variant="outline" size="sm">
+      {PRESETS.map((item) => <ToggleGroupItem key={item.id} value={item.id} aria-label={t("Set {side} animation to {label}", { side, label: item.label })}
         className={cn("h-auto min-h-7 min-w-0 gap-1 whitespace-normal rounded-[6px] p-1.5 text-[10px] font-normal",
           preset === item.id ? "border-primary bg-primary text-white data-[state=on]:bg-primary data-[state=on]:text-white" : "border-border bg-bg-2 text-fg-2 hover:bg-bg-3")}>
         {item.icon}<span>{t(item.label)}</span>
@@ -114,7 +114,7 @@ function AnimationPhaseControls({ side, preset, duration, easing, maxDuration, d
       <div className="min-w-0 space-y-1">
         <Label htmlFor={durationId} className="text-[11px] font-normal text-fg-2">{t("Duration")}</Label>
         <div className="relative min-w-0">
-          <Input {...input} id={durationId} aria-label={`${title} animation duration`} type="number" inputMode="decimal"
+          <Input {...input} id={durationId} aria-label={t("{title} animation duration", { title })} type="number" inputMode="decimal"
             disabled={disabled} min={Math.min(0.1, maxDuration)} max={maxDuration} step={Math.min(0.1, maxDuration) || 0.1}
             className="h-7 w-full min-w-0 rounded-[6px] border-border bg-bg-1 pl-2 pr-6 text-[12px] font-mono md:text-[12px]" />
           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-fg-muted">s</span>
@@ -123,7 +123,7 @@ function AnimationPhaseControls({ side, preset, duration, easing, maxDuration, d
       <div className="min-w-0 space-y-1">
         <Label htmlFor={easingId} className="text-[11px] font-normal text-fg-2">{t("Easing")}</Label>
         <Select value={easing} onValueChange={(value) => onEasing(value as EasingType)} disabled={disabled}>
-          <SelectTrigger id={easingId} aria-label={`${title} animation easing`} className="h-7 w-full min-w-0 rounded-[6px] border-border bg-bg-1 px-2 text-[12px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={easingId} aria-label={t("{title} animation easing", { title })} className="h-7 w-full min-w-0 rounded-[6px] border-border bg-bg-1 px-2 text-[12px]"><SelectValue /></SelectTrigger>
           <SelectContent>{easings.map((item) => <SelectItem key={item.id} value={item.id}>{t(item.label)}</SelectItem>)}</SelectContent>
         </Select>
       </div>

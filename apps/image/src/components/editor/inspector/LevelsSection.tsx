@@ -156,7 +156,7 @@ export function LevelsSection({ layer }: Props) {
               <div className="flex gap-2">
                 <div className="flex-1">
                   <LevelsSlider
-                    label="Black"
+                    label={t("Black")}
                     value={currentChannel.inputBlack}
                     min={0}
                     max={255}
@@ -165,7 +165,7 @@ export function LevelsSection({ layer }: Props) {
                 </div>
                 <div className="flex-1">
                   <LevelsSlider
-                    label="White"
+                    label={t("White")}
                     value={currentChannel.inputWhite}
                     min={0}
                     max={255}
@@ -176,7 +176,7 @@ export function LevelsSection({ layer }: Props) {
             </div>
 
             <LevelsSlider
-              label="Gamma"
+              label={t("Gamma")}
               value={currentChannel.gamma}
               min={0.1}
               max={10}
@@ -189,7 +189,7 @@ export function LevelsSection({ layer }: Props) {
               <div className="flex gap-2">
                 <div className="flex-1">
                   <LevelsSlider
-                    label="Black"
+                    label={t("Black")}
                     value={currentChannel.outputBlack}
                     min={0}
                     max={255}
@@ -198,7 +198,7 @@ export function LevelsSection({ layer }: Props) {
                 </div>
                 <div className="flex-1">
                   <LevelsSlider
-                    label="White"
+                    label={t("White")}
                     value={currentChannel.outputWhite}
                     min={0}
                     max={255}

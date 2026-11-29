@@ -278,7 +278,7 @@ export const KeyboardShortcutsOverlay: React.FC<
                           <div className="flex items-center gap-2">
                             {editingId === shortcut.id ? (
                               <Input
-                                aria-label={`Set shortcut for ${shortcut.name}`}
+                                aria-label={t("Set shortcut for {name}", { name: shortcut.name })}
                                 value=""
                                 readOnly
                                 onKeyDown={(event) => handleShortcutCapture(event, shortcut.id)}
@@ -294,14 +294,14 @@ export const KeyboardShortcutsOverlay: React.FC<
                                 }}
                                 onClick={() => { setEditingId(shortcut.id); setShortcutError(null); }}
                                 type="button"
-                                aria-label={`Customize ${shortcut.name} shortcut`}
+                                aria-label={t("Customize {name} shortcut", { name: shortcut.name })}
                                 className="inline-flex h-7 min-w-[80px] items-center justify-center gap-1.5 rounded-[7px] border border-border bg-bg-2 px-2.5 font-mono text-[12px] font-semibold text-fg-2 hover:bg-bg-3 hover:text-fg"
                               >
                                 {(formatKeyComboDisplay(shortcut.currentKey)) ? <span className="truncate">{formatKeyComboDisplay(shortcut.currentKey)}</span> : null}
                               </Button>
                             )}
                             {shortcut.currentKey !== shortcut.defaultKey && (
-                              <Button variant="ghost" size="icon-sm" onClick={() => handleResetShortcut(shortcut.id)} type="button" aria-label={`Reset ${shortcut.name} shortcut to default`} title={t("Reset to default")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
+                              <Button variant="ghost" size="icon-sm" onClick={() => handleResetShortcut(shortcut.id)} type="button" aria-label={t("Reset {name} shortcut to default", { name: shortcut.name })} title={t("Reset to default")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
                                 {<RotateCcw size={12} aria-hidden />}
                               </Button>
                             )}

@@ -64,7 +64,7 @@ export function AudioOutputSelect({ className, compact = false, testId = "audio-
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={DEFAULT_VALUE}>{t("System default")}</SelectItem>
-          {missing && <SelectItem value={deviceId}>{`${deviceLabel || "Saved device"} (disconnected)`}</SelectItem>}
+          {missing && <SelectItem value={deviceId}>{t("{value} (disconnected)", { value: deviceLabel || "Saved device" })}</SelectItem>}
           {devices.filter((device) => !device.isDefault).map((device) => (
             <SelectItem key={device.deviceId} value={device.deviceId}>{t(device.label)}</SelectItem>
           ))}
@@ -74,7 +74,7 @@ export function AudioOutputSelect({ className, compact = false, testId = "audio-
         {unsupported
           ? t("This browser can't choose an output device; audio plays on the system default.")
           : missing || fallbackActive
-            ? `${deviceLabel || "The saved device"} is disconnected. Playing on the system default until it returns.`
+            ? t("{value} is disconnected. Playing on the system default until it returns.", { value: String(deviceLabel || "The saved device") })
             : support === "element"
               ? t("Routed through a media element in this browser; expect slightly higher latency.")
               : compact ? "" : t("Applies to preview playback and scrubbing. Exports are not affected.")}

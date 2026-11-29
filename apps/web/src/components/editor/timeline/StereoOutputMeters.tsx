@@ -41,10 +41,10 @@ export function StereoOutputMeters() {
         const label =
           db <= OUTPUT_METER_FLOOR ? "−∞ dBFS" : `${db.toFixed(1)} dBFS`;
         return (
-          <div key={channel} title={`${channel} output: ${label}`}>
+          <div key={channel} title={t("{channel} output: {label}", { channel, label })}>
             <Progress
               role="meter"
-              aria-label={`${channel} output level`}
+              aria-label={t("{channel} output level", { channel })}
               aria-valuemin={OUTPUT_METER_FLOOR}
               aria-valuemax={0}
               aria-valuenow={db}

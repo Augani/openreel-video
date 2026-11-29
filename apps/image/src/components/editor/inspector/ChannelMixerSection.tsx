@@ -150,10 +150,10 @@ export function ChannelMixerSection({ layer }: Props) {
           </div>
 
           <div className="space-y-2">
-            <ChannelSlider label="Red" color="bg-red-500" value={currentChannel.red} onChange={(v) => handleValueChange('red', v)} />
-            <ChannelSlider label="Green" color="bg-green-500" value={currentChannel.green} onChange={(v) => handleValueChange('green', v)} />
-            <ChannelSlider label="Blue" color="bg-blue-500" value={currentChannel.blue} onChange={(v) => handleValueChange('blue', v)} />
-            <ChannelSlider label="Constant" color="bg-gray-500" value={currentChannel.constant} onChange={(v) => handleValueChange('constant', v)} />
+            <ChannelSlider label={t("Red")} color="bg-red-500" value={currentChannel.red} onChange={(v) => handleValueChange('red', v)} />
+            <ChannelSlider label={t("Green")} color="bg-green-500" value={currentChannel.green} onChange={(v) => handleValueChange('green', v)} />
+            <ChannelSlider label={t("Blue")} color="bg-blue-500" value={currentChannel.blue} onChange={(v) => handleValueChange('blue', v)} />
+            <ChannelSlider label={t("Constant")} color="bg-gray-500" value={currentChannel.constant} onChange={(v) => handleValueChange('constant', v)} />
           </div>
 
           <label className="flex items-center gap-2 text-[10px] text-muted-foreground pt-1 border-t border-border/50">

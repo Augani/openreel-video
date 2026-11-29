@@ -106,7 +106,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
             await saveMediaBlob(rawProject.id, newRawItem.id, newRawItem.blob as Blob, newRawItem.metadata);
           } catch (err) {
             console.error("[ProjectStore] Failed to persist media blob:", err);
-            toast.warning(translateNow("Media could not be saved in browser storage"), `Keep the original ${file.name} so you can relink it after reloading.`);
+            toast.warning(translateNow("Media could not be saved in browser storage"), translateNow("Keep the original {name} so you can relink it after reloading.", { name: String(file.name) }));
           }
           return { success: true, actionId: newRawItem.id };
         } catch (error) {
@@ -286,7 +286,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           console.error("[ProjectStore] Failed to persist media blob:", err);
           toast.warning(
             translateNow("Media could not be saved in browser storage"),
-            `Keep the original ${file.name} so you can relink it after reloading.`,
+            translateNow("Keep the original {name} so you can relink it after reloading.", { name: String(file.name) }),
           );
         }
 
@@ -559,7 +559,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           console.error("[ProjectStore] Failed to persist replacement media:", error);
           toast.warning(
             translateNow("Replacement media could not be saved in browser storage"),
-            `Keep the original ${file.name} so you can relink it after reloading.`,
+            translateNow("Keep the original {name} so you can relink it after reloading.", { name: String(file.name) }),
           );
         }
 

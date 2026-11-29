@@ -50,7 +50,7 @@ function onEvent(event: OpenReelProjectManagerEvent): void {
     },
     active ? { cancel: () => void cancelProjectManagerJob() } : retryArgs ? { retry: () => void startProjectManagerJob(...retryArgs).catch((error: unknown) => toast.error(translateNow("Project Manager failed"), error instanceof Error ? error.message : "")) } : undefined,
   );
-  if (event.phase === "done") toast.success(translateNow("Project Manager finished"), event.summary ? `${event.summary.files} files, ${(event.summary.bytes / 1e6).toFixed(1)} MB in ${event.destDir}` : "");
+  if (event.phase === "done") toast.success(translateNow("Project Manager finished"), event.summary ? translateNow("{files} files, {value} MB in {destDir}", { files: String(event.summary.files), value: String((event.summary.bytes / 1e6).toFixed(1)), destDir: String(event.destDir) }) : "");
   else if (event.phase === "error") toast.error(translateNow("Project Manager failed"), event.error ?? "");
 }
 

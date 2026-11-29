@@ -82,7 +82,7 @@ export const UltraKeyControls: React.FC<{
         <div className="min-w-0 flex-1">
           <PropertySlider
             label={spec.label}
-            ariaLabel={`Ultra Key ${spec.label}`}
+            ariaLabel={t("Ultra Key {label}", { label: spec.label })}
             isDisabled={disabled}
             value={value}
             onChange={(v) => onChange({ [key]: v })}

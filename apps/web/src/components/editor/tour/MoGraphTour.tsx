@@ -236,7 +236,7 @@ export const MoGraphTour: React.FC = () => {
                 <ShadcnButton variant="ghost" size="sm"
                   key={i}
                   type="button"
-                  aria-label={`Go to step ${i + 1}`}
+                  aria-label={t("Go to step {value}", { value: i + 1 })}
                   onClick={() => goToStep(i)}
                   className={`h-1.5 rounded-full p-0 transition-all ${
                     i === currentStep

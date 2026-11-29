@@ -127,8 +127,8 @@ export function ChatHistoryPanel({
                   </Button>
                   <Button
                     type="button"
-                    aria-label={`Delete ${conversation.title}`}
-                    title={`Delete ${conversation.title}`}
+                    aria-label={t("Delete {title}", { title: conversation.title })}
+                    title={t("Delete {title}", { title: conversation.title })}
                     size="icon-sm"
                     variant="ghost"
                     onClick={(event) =>

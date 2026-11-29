@@ -134,7 +134,7 @@ export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?
       await saveCurrentProjectForReplacement(current.project.id);
       createNewProject();
       setIsOpen(false);
-    } catch { toast.error(translateNow("Project could not be saved"), "Your current project is still open. Try saving it again."); }
+    } catch { toast.error(translateNow("Project could not be saved"), translateNow("Your current project is still open. Try saving it again.")); }
     finally { replacing.current = false; setIsLoading(false); }
   }, [createNewProject]);
 
@@ -147,10 +147,10 @@ export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?
         const current = useProjectStore.getState();
         await saveCurrentProjectForReplacement(current.project.id);
         if (await recoverFromAutoSave(saveId)) setIsOpen(false);
-        else toast.error(translateNow("Could not open this project"), "Your current project is still available.");
+        else toast.error(translateNow("Could not open this project"), translateNow("Your current project is still available."));
       } catch (err) {
         console.error("[ProjectSwitcher] Failed to switch project:", err);
-        toast.error(translateNow("Could not switch projects"), "Your current project is still open. Try saving it again.");
+        toast.error(translateNow("Could not switch projects"), translateNow("Your current project is still open. Try saving it again."));
       } finally {
         replacing.current = false;
         setIsLoading(false);
@@ -326,7 +326,7 @@ export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?
                         key={save.id}
                         onClick={() => handleSwitchProject(save.id)}
                         type="button"
-                        aria-label={`Open ${save.projectName}`}
+                        aria-label={t("Open {projectName}", { projectName: save.projectName })}
                         disabled={isLoading}
                         className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent p-3 group flex w-full items-center gap-3 text-left hover:bg-background-secondary"
                       >

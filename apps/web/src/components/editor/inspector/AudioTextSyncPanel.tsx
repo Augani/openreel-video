@@ -246,7 +246,7 @@ export const AudioTextSyncPanel: React.FC<BeatSyncPanelProps> = ({ clipId }) => 
                       { value: "one-per-beat", label: "One per Beat", desc: "Each clip gets exactly one beat" },
                       { value: "preserve-duration", label: "Preserve Duration", desc: "Keep original duration, snap start to beat" },
                     ] as const).map((mode) => (
-                      <Button variant="ghost" key={mode.value} onClick={() => handleUpdateConfig({ syncMode: mode.value as SyncMode })} type="button" aria-label={`Use ${mode.label} sync mode`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (config.syncMode === mode.value ? "" : "border-border bg-bg-1 hover:bg-bg-2"), "p-2", `w-full border ${
+                      <Button variant="ghost" key={mode.value} onClick={() => handleUpdateConfig({ syncMode: mode.value as SyncMode })} type="button" aria-label={t("Use {label} sync mode", { label: mode.label })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (config.syncMode === mode.value ? "" : "border-border bg-bg-1 hover:bg-bg-2"), "p-2", `w-full border ${
                           config.syncMode === mode.value
                             ? "border-primary/50"
                             : "border-transparent"
@@ -276,7 +276,7 @@ export const AudioTextSyncPanel: React.FC<BeatSyncPanelProps> = ({ clipId }) => 
                 </div>}
 
                 <PropertySlider
-                  label="Offset"
+                  label={t("Offset")}
                   value={config.offsetMs}
                   onChange={(value: number) => handleUpdateConfig({ offsetMs: value })}
                   min={-500}
@@ -353,8 +353,8 @@ export const AudioTextSyncPanel: React.FC<BeatSyncPanelProps> = ({ clipId }) => 
             <span className="truncate">{isProcessing
                 ? t("Syncing...")
                 : config.syncMode === "cut-to-beats"
-                  ? `Apply Beat Cuts to ${previewTimings.length} Clips`
-                  : `Sync ${previewTimings.length} Clips to Beats`}</span>
+                  ? t("Apply Beat Cuts to {length} Clips", { length: String(previewTimings.length) })
+                  : t("Sync {length} Clips to Beats", { length: String(previewTimings.length) })}</span>
           </Button>
 
           <Button onClick={handleAnalyzeBeats} type="button" aria-label={t("Re-analyze Beats")} disabled={(isProcessing)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg w-full">

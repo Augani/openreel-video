@@ -346,7 +346,7 @@ function ParticleEditor({
                 <CollapsibleContent className="space-y-3 pt-2">
                   <PropertySlider
                     isDisabled={disabled}
-                    label="Particle Count"
+                    label={t("Particle Count")}
                     value={effect.config.particleCount}
                     min={0}
                     max={Math.max(500, effect.config.particleCount)}
@@ -357,7 +357,7 @@ function ParticleEditor({
                   />
                   <PropertySlider
                     isDisabled={disabled}
-                    label="Speed"
+                    label={t("Speed")}
                     value={effect.config.speed}
                     min={0}
                     max={Math.max(500, effect.config.speed)}
@@ -366,7 +366,7 @@ function ParticleEditor({
                   />
                   <PropertySlider
                     isDisabled={disabled}
-                    label="Gravity"
+                    label={t("Gravity")}
                     value={effect.config.gravity}
                     min={Math.min(-500, effect.config.gravity)}
                     max={Math.max(500, effect.config.gravity)}
@@ -375,7 +375,7 @@ function ParticleEditor({
                   />
                   <PropertySlider
                     isDisabled={disabled}
-                    label="Emission Rate"
+                    label={t("Emission Rate")}
                     value={effect.config.emissionRate}
                     min={0}
                     max={Math.max(500, effect.config.emissionRate)}
@@ -385,7 +385,7 @@ function ParticleEditor({
                   <div className="grid grid-cols-2 gap-2">
                     <PropertySlider
                       isDisabled={disabled}
-                      label="Min Size"
+                      label={t("Min Size")}
                       value={effect.config.size.min}
                       min={0}
                       max={effect.config.size.max}
@@ -401,7 +401,7 @@ function ParticleEditor({
                     />
                     <PropertySlider
                       isDisabled={disabled}
-                      label="Max Size"
+                      label={t("Max Size")}
                       value={effect.config.size.max}
                       min={effect.config.size.min}
                       max={Math.max(30, effect.config.size.max)}
@@ -418,7 +418,7 @@ function ParticleEditor({
                   </div>
                   <PropertySlider
                     isDisabled={disabled}
-                    label="Turbulence"
+                    label={t("Turbulence")}
                     value={effect.config.turbulence}
                     min={0}
                     max={Math.max(100, effect.config.turbulence)}
@@ -538,7 +538,7 @@ const ParticlePresetCard: React.FC<{
       variant="ghost"
       size="sm"
       type="button"
-      aria-label={`Preview ${preset.name}`}
+      aria-label={t("Preview {name}", { name: preset.name })}
       aria-pressed={selected}
       onClick={onSelect}
       {...handlers}
@@ -586,7 +586,7 @@ const ColorSwatch: React.FC<ColorSwatchProps> = ({
         disabled={disabled}
         value={color}
         onChange={onChange}
-        label={`Edit color ${color}`}
+        label={t("Edit color {color}", { color })}
         showValue={false}
       />
       {onRemove && (

@@ -152,7 +152,7 @@ export const RawSourceSettingsDialog: React.FC<{ media: MediaItem; onClose: () =
           <DialogDescription className="truncate">
             {media.name}
             {raw.make || raw.model ? ` · ${[raw.make, raw.model].filter(Boolean).join(" ")}` : ""}
-            {raw.bitDepth ? ` · ${raw.bitDepth}-bit ${raw.cfa ?? ""}` : ""}
+            {raw.bitDepth ? t(" · {bitDepth}-bit {value}", { bitDepth: String(raw.bitDepth), value: String(raw.cfa ?? "") }) : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_360px]">
@@ -161,13 +161,13 @@ export const RawSourceSettingsDialog: React.FC<{ media: MediaItem; onClose: () =
             {status === "error" && <span className="text-xs text-status-error">{t("Could not develop this file.")}</span>}
           </div>
           <div className="space-y-2">
-            <SliderRow id="temperature" label="Temperature" value={draft.temperature} min={TEMPERATURE_MIN} max={TEMPERATURE_MAX} step={50}
+            <SliderRow id="temperature" label={t("Temperature")} value={draft.temperature} min={TEMPERATURE_MIN} max={TEMPERATURE_MAX} step={50}
               format={(v) => `${v} K`} onChange={(v) => set({ temperature: v })} />
-            <SliderRow id="tint" label="Tint" value={draft.tint} min={-TINT_LIMIT} max={TINT_LIMIT} step={1}
+            <SliderRow id="tint" label={t("Tint")} value={draft.tint} min={-TINT_LIMIT} max={TINT_LIMIT} step={1}
               format={(v) => (v > 0 ? `+${v}` : `${v}`)} onChange={(v) => set({ tint: v })} />
-            <SliderRow id="exposure" label="Exposure" value={draft.exposure} min={-EXPOSURE_LIMIT} max={EXPOSURE_LIMIT} step={0.05}
+            <SliderRow id="exposure" label={t("Exposure")} value={draft.exposure} min={-EXPOSURE_LIMIT} max={EXPOSURE_LIMIT} step={0.05}
               format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} EV`} onChange={(v) => set({ exposure: v })} />
-            <SliderRow id="highlights" label="Highlight recovery" value={draft.highlightRecovery} min={0} max={1} step={0.01}
+            <SliderRow id="highlights" label={t("Highlight recovery")} value={draft.highlightRecovery} min={0} max={1} step={0.01}
               format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ highlightRecovery: v })} />
             <div className="grid grid-cols-[110px_1fr] items-center gap-2 text-xs">
               <label htmlFor="raw-demosaic" className="text-fg-2">{t("Demosaic")}</label>

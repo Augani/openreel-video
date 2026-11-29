@@ -333,7 +333,7 @@ export const AudioDuckingSection: React.FC<AudioDuckingSectionProps> = ({
           </span>
         </div>
         <InspectorToggle
-          ariaLabel="Enable audio ducking"
+          ariaLabel={t("Enable audio ducking")}
           checked={settings.enabled}
           onChange={(checked) => updateSetting("enabled", checked)}
         />
@@ -352,7 +352,7 @@ export const AudioDuckingSection: React.FC<AudioDuckingSectionProps> = ({
                 {availableSourceTracks
                   .filter((track) => track.id !== currentTrack?.id)
                   .map((track) => (
-                  <Button variant="ghost" key={track.id} onClick={() => updateSetting("sourceTrackId", track.id)} type="button" aria-label={`Use ${getTrackLabel(track)} as ducking trigger`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (settings.sourceTrackId === track.id ? "" : "border-transparent bg-bg-2 hover:bg-bg-3"), "p-2", "w-full border border-transparent")}>
+                  <Button variant="ghost" key={track.id} onClick={() => updateSetting("sourceTrackId", track.id)} type="button" aria-label={t("Use {getTrackLabel} as ducking trigger", { getTrackLabel: getTrackLabel(track) })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (settings.sourceTrackId === track.id ? "" : "border-transparent bg-bg-2 hover:bg-bg-3"), "p-2", "w-full border border-transparent")}>
                     <div className="flex items-center gap-2">
                       <Volume2 size={12} className="text-fg-3" aria-hidden />
                       <span className="text-fg font-normal flex-1 text-[10px]"
@@ -399,25 +399,25 @@ export const AudioDuckingSection: React.FC<AudioDuckingSectionProps> = ({
 
               <div className="space-y-3">
                 <DuckingSlider
-                  label="Detection Threshold"
+                  label={t("Detection Threshold")}
                   min={-50}
                   max={-10}
                   step={1}
                   value={settings.threshold}
                   onChange={(value) => updateSetting("threshold", value)}
                   formatValue={(value) => `${Math.round(value)} dB`}
-                  description="Voice level that triggers ducking"
+                  description={t("Voice level that triggers ducking")}
                 />
 
                 <DuckingSlider
-                  label="Volume Reduction"
+                  label={t("Volume Reduction")}
                   min={0}
                   max={100}
                   step={5}
                   value={settings.reduction * 100}
                   onChange={(value) => updateSetting("reduction", value / 100)}
                   formatValue={(value) => `${Math.round(value)}%`}
-                  description="How much to lower background music"
+                  description={t("How much to lower background music")}
                 />
               </div>
 
@@ -433,36 +433,36 @@ export const AudioDuckingSection: React.FC<AudioDuckingSectionProps> = ({
               {showAdvanced && (
                 <Card className="min-w-0 rounded-[7px] border shadow-none border-transparent bg-bg-2 text-fg p-2 space-y-3">
                   <DuckingSlider
-                    label="Attack"
+                    label={t("Attack")}
                     min={0.01}
                     max={0.5}
                     step={0.01}
                     value={settings.attack}
                     onChange={(value) => updateSetting("attack", value)}
                     formatValue={(value) => `${value.toFixed(2)}s`}
-                    description="How fast volume drops when voice starts"
+                    description={t("How fast volume drops when voice starts")}
                   />
 
                   <DuckingSlider
-                    label="Release"
+                    label={t("Release")}
                     min={0.1}
                     max={1}
                     step={0.05}
                     value={settings.release}
                     onChange={(value) => updateSetting("release", value)}
                     formatValue={(value) => `${value.toFixed(2)}s`}
-                    description="How fast volume returns after voice stops"
+                    description={t("How fast volume returns after voice stops")}
                   />
 
                   <DuckingSlider
-                    label="Hold Time"
+                    label={t("Hold Time")}
                     min={0}
                     max={0.5}
                     step={0.05}
                     value={settings.holdTime}
                     onChange={(value) => updateSetting("holdTime", value)}
                     formatValue={(value) => `${value.toFixed(2)}s`}
-                    description="Minimum time to stay ducked between words"
+                    description={t("Minimum time to stay ducked between words")}
                   />
                 </Card>
               )}

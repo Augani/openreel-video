@@ -146,7 +146,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
       <div className="space-y-4 p-3 bg-secondary/30 rounded-lg border border-border/50">
         <AdjustmentSlider
           icon={<Sun size={12} />}
-          label="Brightness"
+          label={t("Brightness")}
           value={layer.filters.brightness}
           min={0}
           max={200}
@@ -157,7 +157,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Contrast size={12} />}
-          label="Contrast"
+          label={t("Contrast")}
           value={layer.filters.contrast}
           min={0}
           max={200}
@@ -168,7 +168,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Palette size={12} />}
-          label="Saturation"
+          label={t("Saturation")}
           value={layer.filters.saturation}
           min={0}
           max={200}
@@ -179,7 +179,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Thermometer size={12} />}
-          label="Temperature"
+          label={t("Temperature")}
           value={layer.filters.hue}
           min={-180}
           max={180}
@@ -190,7 +190,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<SunMedium size={12} />}
-          label="Exposure"
+          label={t("Exposure")}
           value={layer.filters.exposure}
           min={-100}
           max={100}
@@ -200,7 +200,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Vibrate size={12} />}
-          label="Vibrance"
+          label={t("Vibrance")}
           value={layer.filters.vibrance}
           min={-100}
           max={100}
@@ -210,7 +210,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Sunrise size={12} />}
-          label="Highlights"
+          label={t("Highlights")}
           value={layer.filters.highlights}
           min={-100}
           max={100}
@@ -220,7 +220,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<SunDim size={12} />}
-          label="Shadows"
+          label={t("Shadows")}
           value={layer.filters.shadows}
           min={-100}
           max={100}
@@ -230,7 +230,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Aperture size={12} />}
-          label="Clarity"
+          label={t("Clarity")}
           value={layer.filters.clarity}
           min={-100}
           max={100}
@@ -240,7 +240,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Focus size={12} />}
-          label="Blur"
+          label={t("Blur")}
           value={layer.filters.blur}
           min={0}
           max={50}
@@ -278,7 +278,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
             {layer.filters.blurType === 'motion' && (
               <AdjustmentSlider
                 icon={<Move size={12} />}
-                label="Angle"
+                label={t("Angle")}
                 value={layer.filters.blurAngle}
                 min={0}
                 max={360}
@@ -292,7 +292,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Sparkles size={12} />}
-          label="Sharpen"
+          label={t("Sharpen")}
           value={layer.filters.sharpen}
           min={0}
           max={100}
@@ -303,7 +303,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<CircleDot size={12} />}
-          label="Vignette"
+          label={t("Vignette")}
           value={layer.filters.vignette}
           min={0}
           max={100}
@@ -314,7 +314,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Scan size={12} />}
-          label="Grain"
+          label={t("Grain")}
           value={layer.filters.grain}
           min={0}
           max={100}
@@ -325,7 +325,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Film size={12} />}
-          label="Sepia"
+          label={t("Sepia")}
           value={layer.filters.sepia}
           min={0}
           max={100}
@@ -336,7 +336,7 @@ export function ImageAdjustmentsSection({ layer }: Props) {
 
         <AdjustmentSlider
           icon={<Minus size={12} />}
-          label="Invert"
+          label={t("Invert")}
           value={layer.filters.invert}
           min={0}
           max={100}

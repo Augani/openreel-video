@@ -150,11 +150,11 @@ export function ProjectPackageDialog({ onClose }: { onClose: () => void }) {
           if (skipped.length > 0)
             toast.warning(
               translateNow("Some fonts were not embedded"),
-              `${skipped.map((entry) => entry.family).join(", ")}: the font license does not allow embedding or could not be read. Install them on the other machine.`,
+              translateNow("{value}: the font license does not allow embedding or could not be read. Install them on the other machine.", { value: String(skipped.map((entry) => entry.family).join(", ")) }),
             );
           const readOnly = entries.filter((entry) => entry.status === "embedded-readonly");
           if (readOnly.length > 0)
-            toast.info(translateNow("Fonts embedded read-only"), `${readOnly.map((entry) => entry.family).join(", ")} can be previewed and exported but not edited with.`);
+            toast.info(translateNow("Fonts embedded read-only"), translateNow("{value} can be previewed and exported but not edited with.", { value: String(readOnly.map((entry) => entry.family).join(", ")) }));
         },
       });
       abort.signal.throwIfAborted();
@@ -176,7 +176,7 @@ export function ProjectPackageDialog({ onClose }: { onClose: () => void }) {
       } else downloadPackage(blob, snapshot.name);
       toast.success(
         translateNow("Project backup ready"),
-        "Includes your edits and original media. Open it in another browser to continue editing.",
+        translateNow("Includes your edits and original media. Open it in another browser to continue editing."),
       );
       setStatus("Backup ready. Keep this file somewhere safe.");
     } catch (cause) {
@@ -266,12 +266,12 @@ export function ProjectPackageDialog({ onClose }: { onClose: () => void }) {
       if (fontResult.readOnly.length > 0)
         toast.info(
           translateNow("Read-only fonts in this project"),
-          `${fontResult.readOnly.join(", ")} came with the project under a license that allows preview and export only. They are not added to your font list and are not saved to this browser.`,
+          translateNow("{value} came with the project under a license that allows preview and export only. They are not added to your font list and are not saved to this browser.", { value: String(fontResult.readOnly.join(", ")) }),
         );
       if (fontResult.conflicts.length > 0)
         toast.warning(
           translateNow("Fonts replaced for this project"),
-          `${fontResult.conflicts.join(", ")} already existed here as a different font file; the project's packaged version is used.`,
+          translateNow("{value} already existed here as a different font file; the project's packaged version is used.", { value: String(fontResult.conflicts.join(", ")) }),
         );
       committing.current = true;
       setStatus("Finishing project restore…");
@@ -287,7 +287,7 @@ export function ProjectPackageDialog({ onClose }: { onClose: () => void }) {
       committed = true;
       toast.success(
         translateNow("Project opened"),
-        `${copy.mediaLibrary.items.length} original media file${copy.mediaLibrary.items.length === 1 ? "" : "s"} restored. Your previous project is saved in Recent projects.`,
+        (copy.mediaLibrary.items.length === 1 ? translateNow("{length} original media file restored. Your previous project is saved in Recent projects.", { length: String(copy.mediaLibrary.items.length) }) : translateNow("{length} original media files restored. Your previous project is saved in Recent projects.", { length: String(copy.mediaLibrary.items.length) })),
       );
       // Thumbnails are optional; restoring footage never waits for every video
       // decode. Refresh them sequentially in the background after opening.

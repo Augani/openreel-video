@@ -200,7 +200,7 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
         const result = await useProjectStore.getState().reorderTrack(track.id, 0);
         if (!result.success) throw new Error(result.error?.message || "Could not move the caption track.");
       }
-    } catch (cause) { toast.error(translateNow("Caption placement failed"), cause instanceof Error ? cause.message : "Please try again."); }
+    } catch (cause) { toast.error(translateNow("Caption placement failed"), cause instanceof Error ? cause.message : translateNow("Please try again.")); }
     finally {
       if (useProjectStore.getState().project.id === projectId) store.endHistoryGroup();
       movingRef.current = false; setMovingTracks(false);
@@ -214,7 +214,7 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
         <p className="text-[10px] text-fg-3">{t("Select a subtitle to edit its text, timing and style.")}</p>
         <div className="max-h-72 space-y-1 overflow-y-auto">
           {visibleSubtitles.map((subtitle, index) => <Button key={subtitle.id} type="button" variant="outline"
-            aria-label={`Edit subtitle ${currentSubtitlePage * 50 + index + 1}`} disabled={disabled}
+            aria-label={t("Edit subtitle {value}", { value: currentSubtitlePage * 50 + index + 1 })} disabled={disabled}
             className="h-auto min-h-10 w-full justify-start gap-2 px-2 py-1.5 text-xs font-normal"
             onClick={() => {
               const timeline = useTimelineStore.getState(); timeline.pause(); timeline.seekTo(subtitle.startTime); timeline.scrollToPlayhead();
@@ -279,8 +279,8 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
               : `Make all ${captions.length} single-line`).trim() || undefined} disabled={(targets.length === 0 || disabled)} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg w-full justify-center">
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<WrapText size={13} aria-hidden />}</span>
           <span className="truncate">{selectedCount > 0
-              ? `Make ${selectedCount} selected single-line`
-              : `Make all ${captions.length} single-line`}</span>
+              ? t("Make {selectedCount} selected single-line", { selectedCount: String(selectedCount) })
+              : t("Make all {length} single-line", { length: String(captions.length) })}</span>
         </Button>
         )}
       </Card>
@@ -314,7 +314,7 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <ShadcnButton variant="ghost" size="sm"
                       type="button"
-                      aria-label={`${selected ? "Deselect" : "Select"} caption ${index + 1}`}
+                      aria-label={selected ? t("Deselect caption {value}", { value: index + 1 }) : t("Select caption {value}", { value: index + 1 })}
                       aria-pressed={selected}
                       disabled={locked || disabled}
                       onClick={() => toggleCaption(caption.id)}
@@ -326,14 +326,14 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
                     >
                       <Check size={11} aria-hidden />
                     </ShadcnButton>
-                    <ShadcnButton variant="ghost" size="sm" type="button" aria-label={`Go to caption ${index + 1}`} disabled={playbackLocked || exporting}
+                    <ShadcnButton variant="ghost" size="sm" type="button" aria-label={t("Go to caption {value}", { value: index + 1 })} disabled={playbackLocked || exporting}
                       onClick={() => { const timeline = useTimelineStore.getState(); timeline.pause(); timeline.seekTo(caption.startTime); timeline.scrollToPlayhead(); }}
                       className="h-auto min-h-8 p-0 font-mono text-[10px] font-normal leading-[inherit] text-accent hover:bg-transparent hover:underline disabled:opacity-40">
                       {formatFrameTimecode(caption.startTime, project.settings.frameRate)}
                     </ShadcnButton>
                   </div>
                   <Textarea
-                    aria-label={`Caption ${index + 1} text`}
+                    aria-label={t("Caption {value} text", { value: index + 1 })}
                     rows={Math.min(6, Math.max(2, (drafts[caption.id]?.split("\n").length ?? 1)))}
                     disabled={locked || disabled}
                     value={drafts[caption.id] ?? caption.text}

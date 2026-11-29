@@ -38,14 +38,14 @@ function TaskRow({ task }: { task: BackgroundTaskView }) {
         {task.status === "completed" && <Check size={13} className="shrink-0 text-status-success" aria-label={t("Completed")} />}
         {task.status === "failed" && <AlertTriangle size={13} className="shrink-0 text-status-error" aria-label={t("Failed")} />}
         {task.can.cancel && (
-          <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label={`Cancel ${task.title}`} onClick={() => backgroundTasks.cancel(task.id)}>
+          <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label={t("Cancel {title}", { title: task.title })} onClick={() => backgroundTasks.cancel(task.id)}>
             <X size={13} />
           </Button>
         )}
         {task.can.pause && <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => backgroundTasks.pause(task.id)}>{t("Pause")}</Button>}
         {task.can.resume && <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => backgroundTasks.resume(task.id)}>{t("Resume")}</Button>}
         {task.can.retry && (
-          <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs" aria-label={`Retry ${task.title}`} onClick={() => backgroundTasks.retry(task.id)}>
+          <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs" aria-label={t("Retry {title}", { title: task.title })} onClick={() => backgroundTasks.retry(task.id)}>
             <RotateCcw size={11} aria-hidden /> {t("Retry")}
           </Button>
         )}
@@ -54,7 +54,7 @@ function TaskRow({ task }: { task: BackgroundTaskView }) {
         <div
           className="mt-2 h-2 overflow-hidden rounded-full bg-bg-3 ring-1 ring-inset ring-border"
           role="progressbar"
-          aria-label={`${task.title} progress`}
+          aria-label={t("{title} progress", { title: task.title })}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? undefined}

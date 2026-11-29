@@ -519,7 +519,7 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
           setTimeout(() => setAudioEnhanced(false), 2000);
           toast.success(
             translateNow("Noise cleanup applied"),
-            "Fine-tune or switch presets in Background Noise Removal.",
+            translateNow("Fine-tune or switch presets in Background Noise Removal."),
           );
 
           forceUpdate();
@@ -532,7 +532,7 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
         translateNow("Could not clean up audio"),
         error instanceof Error
           ? error.message
-          : "Noise cleanup could not be applied to this clip.",
+          : translateNow("Noise cleanup could not be applied to this clip."),
       );
     } finally {
       setIsEnhancingAudio(false);
@@ -599,24 +599,24 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
           if (result.errors.length > 0) {
             toast.warning(
               translateNow("Captions imported with warnings"),
-              `${result.errors.length} subtitle segment(s) were skipped.`,
+              translateNow("{length} subtitle segment(s) were skipped.", { length: String(result.errors.length) }),
             );
           } else {
             toast.success(
               translateNow("Captions imported"),
-              "Each cue is now an editable text clip on the Captions track.",
+              translateNow("Each cue is now an editable text clip on the Captions track."),
             );
           }
         } else {
           toast.error(
             translateNow("Caption import failed"),
-            result.errors[0] || "No valid captions found.",
+            result.errors[0] || translateNow("No valid captions found."),
           );
         }
       } catch {
         toast.error(
           translateNow("Caption import failed"),
-          "Could not read the selected subtitle file.",
+          translateNow("Could not read the selected subtitle file."),
         );
       } finally {
         event.target.value = "";
@@ -782,7 +782,7 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
       if (!template) {
         toast.error(
           translateNow("Recipe unavailable"),
-          "This recipe definition is no longer available.",
+          translateNow("This recipe definition is no longer available."),
         );
         return;
       }
@@ -799,14 +799,14 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
       if (!updated) {
         toast.error(
           translateNow("Could not update recipe"),
-          "The recipe controls could not be saved for this clip.",
+          translateNow("The recipe controls could not be saved for this clip."),
         );
         return;
       }
 
       toast.success(
         translateNow("Recipe updated"),
-        `${template.name} was updated on this clip.`,
+        translateNow("{name} was updated on this clip.", { name: String(template.name) }),
       );
     },
     [
@@ -868,7 +868,7 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
     >
       <InspectorSection
         defaultOpen={hasEffectsTab}
-        title={`Effects · ${(selectedClip?.effects?.length ?? 0) + (selectedTimelineClip?.colorGrading?.lut ? 1 : 0)}`}
+        title={t("Effects · {value}", { value: (selectedClip?.effects?.length ?? 0) + (selectedTimelineClip?.colorGrading?.lut ? 1 : 0) })}
         sectionId="effects-overview"
         sectionIds={[...EFFECT_SECTION_IDS, ...(showVideoControls ? ANIMATION_SECTION_IDS : [])]}
       >

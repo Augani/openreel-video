@@ -294,9 +294,9 @@ export function runEnhanceSpeechCommand(clipIds: readonly string[]): Promise<voi
   return applyEnhanceSpeech(clipIds)
     .then((outcome) => {
       for (const skipped of outcome.skipped) toast.warning(translateNow("Enhance Speech"), skipped.reason);
-      if (outcome.applied.length > 0) toast.info(translateNow("Enhance Speech"), outcome.applied.length === 1 ? "Enhancing this clip on your device. Playback continues; the enhanced voice is swapped in when ready." : `Enhancing ${outcome.applied.length} clips on your device.`);
+      if (outcome.applied.length > 0) toast.info(translateNow("Enhance Speech"), outcome.applied.length === 1 ? translateNow("Enhancing this clip on your device. Playback continues; the enhanced voice is swapped in when ready.") : translateNow("Enhancing {length} clips on your device.", { length: String(outcome.applied.length) }));
     })
     .catch((error: unknown) => {
-      toast.warning(translateNow("Enhance Speech"), error instanceof Error ? error.message : "Enhance Speech could not be applied.");
+      toast.warning(translateNow("Enhance Speech"), error instanceof Error ? error.message : translateNow("Enhance Speech could not be applied."));
     });
 }

@@ -106,7 +106,7 @@ export const GraphicInspector: React.FC<{ instance: GraphicInstance }> = ({ inst
             <Input
               autoFocus
               aria-label={t("Template name")}
-              placeholder={`${instance.name} (custom)`}
+              placeholder={t("{name} (custom)", { name: instance.name })}
               value={name}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {

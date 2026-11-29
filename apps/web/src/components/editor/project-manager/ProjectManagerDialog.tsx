@@ -167,7 +167,7 @@ export function ProjectManagerDialog() {
                       {PRESET_CHOICES.map((choice) => <option key={choice.id} value={choice.id}>{t(choice.label)}</option>)}
                     </select>
                   </label>
-                  <Check id="pm-trim" checked={options.trim} disabled={running} onChange={(on) => set("trim", on)} label="Trim media to the parts used, plus handles" hint="Each file keeps only what the sequences play; clip in and out points are rewritten so every frame stays the same." />
+                  <Check id="pm-trim" checked={options.trim} disabled={running} onChange={(on) => set("trim", on)} label={t("Trim media to the parts used, plus handles")} hint="Each file keeps only what the sequences play; clip in and out points are rewritten so every frame stays the same." />
                   {options.trim ? (
                     <label className="ml-6 flex items-center gap-2 text-xs text-fg">
                       {t("Handles")}
@@ -175,18 +175,18 @@ export function ProjectManagerDialog() {
                       {t("frames each side")}
                     </label>
                   ) : null}
-                  <Check id="pm-conform" checked={options.includeAudioConform} disabled={running} onChange={(on) => set("includeAudioConform", on)} label="Conform audio to 48 kHz PCM" hint="Writes the sound of every transcoded file as 24-bit 48 kHz PCM (the project's working format)." />
+                  <Check id="pm-conform" checked={options.includeAudioConform} disabled={running} onChange={(on) => set("includeAudioConform", on)} label={t("Conform audio to 48 kHz PCM")} hint="Writes the sound of every transcoded file as 24-bit 48 kHz PCM (the project's working format)." />
                 </div>
               ) : null}
             </section>
 
             <section aria-label={t("Options")} className="space-y-2">
               <h3 className="text-xs font-semibold text-fg">{t("Options")}</h3>
-              <Check id="pm-unused" checked={options.excludeUnused} disabled={running} onChange={(on) => set("excludeUnused", on)} label="Exclude unused clips" hint="Leave out media the chosen sequences never play." />
-              <Check id="pm-proxies" checked={options.includeProxies} disabled={running} onChange={(on) => set("includeProxies", on)} label="Include proxies" hint="Proxies are cut with their media when it is trimmed." />
-              <Check id="pm-render" checked={options.includeRenderFiles} disabled={running || (consolidate && options.trim)} onChange={(on) => set("includeRenderFiles", on)} label="Include preview (render) files" hint={consolidate && options.trim ? "Not available when trimming: trimming moves every frame." : "Copied with the project and restored when it is opened."} />
-              <Check id="pm-rename" checked={options.renameToClipNames} disabled={running} onChange={(on) => set("renameToClipNames", on)} label="Rename media to clip names" hint="Files are named after the media in the Project panel." />
-              <Check id="pm-seq" checked disabled onChange={() => undefined} label="Convert image sequences to clips" hint="Always on: OpenReel turns an image sequence into a video clip when it is imported, so a project never holds one." />
+              <Check id="pm-unused" checked={options.excludeUnused} disabled={running} onChange={(on) => set("excludeUnused", on)} label={t("Exclude unused clips")} hint="Leave out media the chosen sequences never play." />
+              <Check id="pm-proxies" checked={options.includeProxies} disabled={running} onChange={(on) => set("includeProxies", on)} label={t("Include proxies")} hint="Proxies are cut with their media when it is trimmed." />
+              <Check id="pm-render" checked={options.includeRenderFiles} disabled={running || (consolidate && options.trim)} onChange={(on) => set("includeRenderFiles", on)} label={t("Include preview (render) files")} hint={consolidate && options.trim ? "Not available when trimming: trimming moves every frame." : "Copied with the project and restored when it is opened."} />
+              <Check id="pm-rename" checked={options.renameToClipNames} disabled={running} onChange={(on) => set("renameToClipNames", on)} label={t("Rename media to clip names")} hint="Files are named after the media in the Project panel." />
+              <Check id="pm-seq" checked disabled onChange={() => undefined} label={t("Convert image sequences to clips")} hint="Always on: OpenReel turns an image sequence into a video clip when it is imported, so a project never holds one." />
             </section>
 
             <section aria-label={t("Destination")} className="space-y-2">
@@ -207,8 +207,8 @@ export function ProjectManagerDialog() {
                     {estimating ? <span className="text-fg-3"> {t("· updating…")}</span> : null}
                   </p>
                   <p className="text-[11px] text-fg-3">
-                    {t("Media")} {formatBytes(estimate.mediaBytes)}{estimate.proxyBytes ? ` · proxies ${formatBytes(estimate.proxyBytes)}` : ""}{estimate.renderBytes ? ` · render files ${formatBytes(estimate.renderBytes)}` : ""}
-                    {estimate.droppedCount ? ` · ${estimate.droppedCount} unused left out` : ""}
+                    {t("Media")} {formatBytes(estimate.mediaBytes)}{estimate.proxyBytes ? t(" · proxies {value}", { value: String(formatBytes(estimate.proxyBytes)) }) : ""}{estimate.renderBytes ? t(" · render files {value}", { value: String(formatBytes(estimate.renderBytes)) }) : ""}
+                    {estimate.droppedCount ? t(" · {droppedCount} unused left out", { droppedCount: String(estimate.droppedCount) }) : ""}
                   </p>
                   {notEnoughRoom ? <p role="alert" className="mt-1 text-red-400">{t("Not enough free space at the destination.")}</p> : null}
                   {estimate.warnings.map((warning) => <p key={warning} className="mt-1 text-[11px] text-amber-400">{warning}</p>)}
@@ -230,7 +230,7 @@ export function ProjectManagerDialog() {
             <div className="mb-3 space-y-1.5" data-testid="pm-progress" data-phase={job.phase}>
               <Progress value={Math.round(job.fraction * 100)} aria-label={t("Project Manager progress")} />
               <p className="text-[11px] text-fg-2">
-                {job.phase === "error" ? `Failed: ${job.error}` : job.phase === "cancelled" ? t("Cancelled. Nothing was kept.") : job.phase === "done" ? `Done: ${job.summary?.files ?? 0} files, ${formatBytes(job.summary?.bytes ?? 0)}` : `${job.label}${job.itemCount ? ` (${job.itemIndex} of ${job.itemCount})` : ""}`}
+                {job.phase === "error" ? t("Failed: {error}", { error: String(job.error) }) : job.phase === "cancelled" ? t("Cancelled. Nothing was kept.") : job.phase === "done" ? t("Done: {value} files, {value2}", { value: String(job.summary?.files ?? 0), value2: String(formatBytes(job.summary?.bytes ?? 0)) }) : `${job.label}${job.itemCount ? ` (${job.itemIndex} of ${job.itemCount})` : ""}`}
               </p>
               {job.phase === "done" && job.summary?.warnings.length ? job.summary.warnings.map((w) => <p key={w} className="text-[11px] text-amber-400">{w}</p>) : null}
             </div>
@@ -240,7 +240,7 @@ export function ProjectManagerDialog() {
             {job?.phase === "done" && job.projectPath ? (
               <>
                 <Button size="sm" variant="secondary" onClick={() => void window.openreel?.fs.revealInFolder(job.projectPath as string)}>{t("Show in folder")}</Button>
-                <Button size="sm" onClick={() => { void openCollectedProject(job.projectPath as string).then(() => setOpen(false)).catch((error: unknown) => toast.error(translateNow("Could not open the project"), error instanceof Error ? error.message : String(error))); }}>{t("Open new project")}</Button>
+                <Button size="sm" onClick={() => { void openCollectedProject(job.projectPath as string).then(() => setOpen(false)).catch((error: unknown) => toast.error(t("Could not open the project"), error instanceof Error ? error.message : String(error))); }}>{t("Open new project")}</Button>
               </>
             ) : null}
             {!running ? <Button size="sm" disabled={!canStart} onClick={() => void start()}>{finished ? t("Run again") : consolidate ? t("Consolidate") : t("Collect")}</Button> : null}

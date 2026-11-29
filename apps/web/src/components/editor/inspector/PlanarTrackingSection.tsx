@@ -135,7 +135,7 @@ function PlanarTrackingControls({ clipId }: { clipId: string }) {
     </div>}
     {(error || state.error) && <Alert variant="destructive"><AlertTriangle size={14} aria-hidden /><AlertTitle>{t("Tracking Failed")}</AlertTitle><AlertDescription>{error ?? state.error}</AlertDescription></Alert>}
     {data && !state.isTracking && <div className="space-y-3">
-      <div role="status" className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 p-2" data-testid="planar-track-complete"><Check size={14} className="text-primary" aria-hidden /><p className="text-xs">{t("Tracking Complete ·")} {data.keyframes.length} {t("frames")}{data.lostFrames.length ? ` · ${data.lostFrames.length} low confidence` : ""}</p></div>
+      <div role="status" className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 p-2" data-testid="planar-track-complete"><Check size={14} className="text-primary" aria-hidden /><p className="text-xs">{t("Tracking Complete ·")} {data.keyframes.length} {t("frames")}{data.lostFrames.length ? t(" · {length} low confidence", { length: String(data.lostFrames.length) }) : ""}</p></div>
       <MotionTrackQualityStrip data={asQualityData(data)} frameCount={frameCount} selectedFrame={frame} threshold={THRESHOLD} onSelect={next => useTimelineStore.getState().seekTo((source?.startTime ?? 0) + next / fps)} />
       <div className="space-y-2 rounded-md bg-bg-2 p-2">
         <p className="text-[11px]" data-testid="planar-track-frame-info">{t("Frame")} {frame}{trackedAt ? ` · ${Math.round(trackedAt.confidence * 100)}% · ${trackedAt.manual ? "set by hand" : trackedAt.exact ? "tracked" : "between samples"}` : ""}</p>
@@ -156,7 +156,7 @@ function PlanarTrackingControls({ clipId }: { clipId: string }) {
           </Select>
           <p className="text-[10px] text-fg-2">{modeInfo.hint}</p>
         </div>
-        <PropertySlider label="Path Smoothing" min={0} max={10} step={1} value={smoothing} onChange={setSmoothing} isDisabled={disabled || targetLocked} />
+        <PropertySlider label={t("Path Smoothing")} min={0} max={10} step={1} value={smoothing} onChange={setSmoothing} isDisabled={disabled || targetLocked} />
         <Button type="button" className="h-8 w-full text-xs" disabled={disabled || targetLocked} onClick={() => void guarded(() => applyPlanarTrack(clipId, target, { smoothing, mode }), "Could not apply the track")}>{busy ? t("Applying…") : applied && appliedMode === mode ? (mode === "corner-pin" ? t("Update Pin") : t("Update")) : modeInfo.apply}</Button>
         {applied && <Button type="button" variant="outline" className="h-[30px] w-full text-xs" disabled={disabled || targetLocked} onClick={() => void guarded(() => removePlanarTrack(target), "Could not remove the pin")}>{appliedMode === "corner-pin" ? t("Remove Pin") : t("Remove Tracking")}</Button>}
       </div>

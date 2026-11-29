@@ -65,11 +65,11 @@ export const EncoderPicker: React.FC<EncoderPickerProps> = ({ codec, width, heig
   }, [desktop, codec, width, height, frameRate]);
 
   const options: EncoderOption[] = desktop
-    ? describeEncoderOptions({ codec, platform, available: encoders, selected: value })
-    : describeBrowserEncoderOptions(web);
+    ? describeEncoderOptions({ codec, platform, available: encoders, selected: value }, t)
+    : describeBrowserEncoderOptions(web, t);
 
   if (!desktop && isVendorEncoder(value)) {
-    options.push({ choice: value, label: HARDWARE_FAMILY_LABEL[value], available: false, detail: "Choose a specific hardware encoder in the desktop app" });
+    options.push({ choice: value, label: HARDWARE_FAMILY_LABEL[value], available: false, detail: t("Choose a specific hardware encoder in the desktop app") });
   }
 
   // The choice is never changed behind the user's back. Once a probe has answered, a choice the
@@ -107,7 +107,7 @@ export const EncoderPicker: React.FC<EncoderPickerProps> = ({ codec, width, heig
       </RadioGroup>
       {blocked && selectedOption && (
         <p role="alert" data-testid="encoder-unavailable-note" className="mt-2 text-[11px] text-error">
-          {selectedOption.label} {t("is not available here:")} {selectedOption.detail}. Choose{" "}
+          {t("{encoder} is unavailable here.", { encoder: t(selectedOption.label) })} {selectedOption.detail} {t("Choose")}{" "}
           <button type="button" className="underline" onClick={() => onChange("auto")}>
             {t("Auto")}
           </button>{" "}

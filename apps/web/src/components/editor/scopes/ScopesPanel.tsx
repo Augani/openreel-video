@@ -537,14 +537,14 @@ const ScopesPanelBody: React.FC = () => {
             aria-label={t("Scope type")}
             className="h-7 w-full justify-start gap-0.5 bg-transparent p-0"
           >
-            {TABS.map((t) => (
+            {TABS.map((tab) => (
               <TabsTrigger
-                key={t.id}
-                value={t.id}
-                aria-label={`${t.name ?? t.label} scope`}
+                key={tab.id}
+                value={tab.id}
+                aria-label={t("{name} scope", { name: t(tab.name ?? tab.label) })}
                 className="h-6 rounded-[6px] px-2 py-0 text-[11px] font-medium text-fg-2 data-[state=active]:text-accent"
               >
-                {t.label}
+                {t(tab.label)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -589,7 +589,7 @@ const ScopesPanelBody: React.FC = () => {
             title={t("ACES color management is on: the scopes read the Program monitor, which shows the ACES output transform, so they measure display-referred output code values.")}
             className="rounded-[6px] bg-bg-2 px-1.5 py-0.5 text-[10px] text-fg-2"
           >
-            {t("ACES output ·")} {acesOutput === "rec709" ? "Rec.709" : t("sRGB")}
+            {t("ACES output ·")} {acesOutput === "rec709" ? t("Rec.709") : t("sRGB")}
           </span>
         ) : null}
         {ocioView ? (

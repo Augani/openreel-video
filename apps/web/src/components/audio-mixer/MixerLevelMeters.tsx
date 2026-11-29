@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import type { CSSProperties } from "react";
 import { Progress } from "@openreel/ui";
 import { meterChannelNames, type SignalLevels } from "../../services/audio-mixer-meter";
@@ -12,6 +13,7 @@ export function MixerLevelMeters({
   label: string;
   className?: string;
 }) {
+  const t = useT();
   const surround = levels.length === 6;
   const names = meterChannelNames(levels.length);
   const bars = (
@@ -41,7 +43,7 @@ export function MixerLevelMeters({
           >
             <Progress
               role="meter"
-              aria-label={`${label} ${channelName} level`}
+              aria-label={t("{label} {channelName} level", { label, channelName })}
               aria-valuemin={-60}
               aria-valuemax={12}
               aria-valuenow={db}

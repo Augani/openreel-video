@@ -16,6 +16,7 @@ export const DEFAULT_DIRS = {
   studio: ["apps/studio/src"],
   image: ["apps/image/src"],
   desktop: ["apps/desktop/src"],
+  ui: ["packages/ui/src"],
 };
 
 const ATTRIBUTES = new Set([
@@ -92,6 +93,16 @@ export function scanFile(filePath) {
   const lines = text.split("\n");
   const result = { jsxText: [], attributes: [], expressions: [], properties: [], calls: [] };
   const allowlist = loadAllowlist();
+  const translationFunctions = new Set(CALL_FNS);
+  const collectHooks = node => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        node.initializer && ts.isCallExpression(node.initializer) &&
+        node.initializer.expression.getText(sourceFile) === "useT") {
+      translationFunctions.add(node.name.text);
+    }
+    ts.forEachChild(node, collectHooks);
+  };
+  collectHooks(sourceFile);
 
   const collectDisplayStrings = (expression) => {
     const add = (literal) => {
@@ -137,7 +148,7 @@ export function scanFile(filePath) {
     } else if (ts.isJsxExpression(node)) {
       const parent = node.parent;
       if (
-        ts.isJsxElement(parent) ||
+        (ts.isJsxElement(parent) && !["style", "script", "pre", "code"].includes(parent.openingElement.tagName.getText(sourceFile))) ||
         ts.isJsxFragment(parent) ||
         (ts.isJsxAttribute(parent) && ATTRIBUTES.has(parent.name.getText(sourceFile)))
       ) {
@@ -145,7 +156,7 @@ export function scanFile(filePath) {
       }
     } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
       const fn = node.expression.text;
-      if (CALL_FNS.has(fn)) {
+      if (translationFunctions.has(fn)) {
         const index = fn === "translate" ? 1 : 0;
         const argument = node.arguments[index];
         const key = argument ? stringValue(argument) : null;

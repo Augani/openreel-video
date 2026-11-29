@@ -51,7 +51,7 @@ export function SceneTree() {
                   <span className="flex-1 truncate">{subject.name}</span>
                   <button
                     type="button"
-                    aria-label={`Toggle ${subject.name} visibility`}
+                    aria-label={t("Toggle {name} visibility", { name: subject.name })}
                     onClick={(e) => {
                       e.stopPropagation();
                       dispatch({ type: "toggleSubjectVisible", subjectId: subject.id });

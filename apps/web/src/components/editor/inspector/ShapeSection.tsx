@@ -41,7 +41,9 @@ const ColorField: React.FC<{
   value: string;
   onChange: (color: string) => void;
   showAlpha?: boolean;
-}> = ({ label, value, onChange, showAlpha = false }) => (
+}> = ({ label, value, onChange, showAlpha = false }) => {
+  const t = useT();
+  return (
   <div className="flex items-center justify-between gap-2">
     <span className="text-[12px] leading-5 text-fg-2 font-normal">
       {label}
@@ -50,12 +52,13 @@ const ColorField: React.FC<{
       <ColorSelector
         value={value}
         onChange={onChange}
-        label={`Select ${label.toLowerCase()}`}
+        label={t("Select {value}", { value: label.toLowerCase() })}
         showAlpha={showAlpha}
       />
     </div>
   </div>
 );
+};
 
 const NumberInput: React.FC<{
   label: string;
@@ -116,7 +119,7 @@ const StrokeStyleSelector: React.FC<{
       </span>
       <div className="flex gap-1">
         {styles.map((style, index) => (
-          <Button key={index} onClick={() => onChange(style.value)} type="button" aria-label={`${style.label} stroke`} aria-pressed={(style.value === undefined && value === undefined) || !!(style.value && value && style.value[0] === value[0])} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", ((style.value === undefined && value === undefined) ||
+          <Button key={index} onClick={() => onChange(style.value)} type="button" aria-label={t("{label} stroke", { label: style.label })} aria-pressed={(style.value === undefined && value === undefined) || !!(style.value && value && style.value[0] === value[0])} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", ((style.value === undefined && value === undefined) ||
               (style.value && value && style.value[0] === value[0]) ? "bg-accent text-accent-fg hover:bg-accent/90" : "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg"))}>
             {(style.preview) ? <span className="truncate">{style.preview}</span> : null}
           </Button>
@@ -275,7 +278,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             />
           ) : (
             <ColorField
-              label="Color"
+              label={t("Color")}
               value={style.fill?.color || "#3b82f6"}
               onChange={(color) =>
                 handleStyleChange({
@@ -290,7 +293,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             />
           )}
           <SliderField
-            label="Opacity"
+            label={t("Opacity")}
             value={(style.fill?.opacity ?? 1) * 100}
             onChange={(opacity) =>
               handleStyleChange({
@@ -314,7 +317,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             {t("Stroke")}
           </span>
           <ColorField
-            label="Color"
+            label={t("Color")}
             value={style.stroke?.color || "#1d4ed8"}
             onChange={(color) =>
               handleStyleChange({
@@ -328,7 +331,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             }
           />
           <NumberInput
-            label="Width"
+            label={t("Width")}
             value={style.stroke?.width ?? 0}
             onChange={(width) =>
               handleStyleChange({
@@ -368,7 +371,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
               {t("Corners")}
             </span>
             <SliderField
-              label="Radius"
+              label={t("Radius")}
               value={style.cornerRadius || 0}
               onChange={(cornerRadius) => handleStyleChange({ cornerRadius })}
               min={0}
@@ -385,7 +388,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             {t("Shadow")}
           </span>
           <ColorField
-            label="Color"
+            label={t("Color")}
             value={style.shadow?.color || "#000000"}
             onChange={(color) =>
               handleStyleChange({
@@ -400,7 +403,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             showAlpha
           />
           <NumberInput
-            label="Offset X"
+            label={t("Offset X")}
             value={style.shadow?.offsetX || 0}
             onChange={(offsetX) =>
               handleStyleChange({
@@ -417,7 +420,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             unit="px"
           />
           <NumberInput
-            label="Offset Y"
+            label={t("Offset Y")}
             value={style.shadow?.offsetY || 0}
             onChange={(offsetY) =>
               handleStyleChange({
@@ -434,7 +437,7 @@ export const ShapeSection: React.FC<ShapeSectionProps> = ({ clipId }) => {
             unit="px"
           />
           <SliderField
-            label="Blur"
+            label={t("Blur")}
             value={style.shadow?.blur || 0}
             onChange={(blur) =>
               handleStyleChange({

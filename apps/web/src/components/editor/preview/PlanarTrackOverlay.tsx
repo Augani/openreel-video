@@ -62,7 +62,7 @@ export const PlanarTrackOverlay: React.FC<{ clipId: string | null; bounds: Bound
           key={i}
           role="slider"
           tabIndex={0}
-          aria-label={`Planar track ${NAMES[i]} corner at ${Math.round(corners[i * 2])}, ${Math.round(corners[i * 2 + 1])}. Drag or use arrow keys.`}
+          aria-label={t("Planar track {value} corner at {value2}, {value3}. Drag or use arrow keys.", { value: NAMES[i], value2: Math.round(corners[i * 2]), value3: Math.round(corners[i * 2 + 1]) })}
           aria-valuenow={Math.round(corners[i * 2])}
           data-testid={`planar-track-corner-${i}`}
           className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-black/70 bg-white outline-none focus-visible:ring-2 focus-visible:ring-accent"

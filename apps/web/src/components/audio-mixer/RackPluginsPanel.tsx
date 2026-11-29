@@ -80,7 +80,7 @@ const ParameterRow = ({ target, rack, effect, parameter, disabled }: { target: s
         size="icon-sm"
         type="button"
         disabled={disabled}
-        aria-label={`Keyframe ${parameter.name}`}
+        aria-label={t("Keyframe {name}", { name: parameter.name })}
         aria-pressed={animated}
         data-testid={`rack-plugin-keyframe-${parameter.key}`}
         title={animated ? t("Animated: add or update a keyframe at the playhead") : t("Add a keyframe at the playhead")}
@@ -90,7 +90,7 @@ const ParameterRow = ({ target, rack, effect, parameter, disabled }: { target: s
         <Diamond className={cn("h-3 w-3", animated ? "fill-accent text-accent" : "text-fg-3")} />
       </Button>
       {animated && (
-        <Button variant="ghost" size="sm" type="button" disabled={disabled} className="h-6 px-1 text-[10px]" aria-label={`Clear ${parameter.name} keyframes`} onClick={() => void clearRackNativeParameterKeyframes(target, effect.id, parameter.key)}>
+        <Button variant="ghost" size="sm" type="button" disabled={disabled} className="h-6 px-1 text-[10px]" aria-label={t("Clear {name} keyframes", { name: parameter.name })} onClick={() => void clearRackNativeParameterKeyframes(target, effect.id, parameter.key)}>
           {t("Clear")}
         </Button>
       )}
@@ -145,13 +145,13 @@ const PluginCard = ({ target, rack, effect, index, count, locked, plugins, scann
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[12px] font-medium" data-testid="rack-plugin-name">{params.name}</p>
-          <p className="truncate text-[10px] text-fg-3">{params.vendor || t("Unknown vendor")} · {params.format.toUpperCase()}{latency ? ` · latency ${latency} samples (compensated)` : ""}</p>
+          <p className="truncate text-[10px] text-fg-3">{params.vendor || t("Unknown vendor")} · {params.format.toUpperCase()}{latency ? t(" · latency {latency} samples (compensated)", { latency: String(latency) }) : ""}</p>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <Button type="button" variant="ghost" size="icon-sm" className="size-5" aria-label={`Move ${params.name} earlier`} disabled={locked || index === 0} onClick={() => void moveRackNativePlugin(target, effect.id, index - 1)}>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-5" aria-label={t("Move {name} earlier", { name: params.name })} disabled={locked || index === 0} onClick={() => void moveRackNativePlugin(target, effect.id, index - 1)}>
             <ChevronUp size={11} aria-hidden />
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" className="size-5" aria-label={`Move ${params.name} later`} disabled={locked || index === count - 1} onClick={() => void moveRackNativePlugin(target, effect.id, index + 1)}>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-5" aria-label={t("Move {name} later", { name: params.name })} disabled={locked || index === count - 1} onClick={() => void moveRackNativePlugin(target, effect.id, index + 1)}>
             <ChevronDown size={11} aria-hidden />
           </Button>
           <label className="ml-1 flex items-center gap-1 text-[10px] text-fg-3">
@@ -201,7 +201,7 @@ const PluginCard = ({ target, rack, effect, index, count, locked, plugins, scann
           ))}
           {parameters && parameters.length > MAX_SHOWN_PARAMS && (
             <Button size="sm" variant="ghost" className="h-6 text-[11px]" onClick={() => setShowAll((value) => !value)}>
-              {showAll ? t("Show fewer parameters") : `Show all ${parameters.length} parameters`}
+              {showAll ? t("Show fewer parameters") : t("Show all {length} parameters", { length: String(parameters.length) })}
             </Button>
           )}
         </>
@@ -254,8 +254,15 @@ const LivePreviewControl = ({ target, rack, locked }: { target: string; rack: Au
           : !status || status.phase === "opening"
             ? t("Opening live insert…")
             : status.phase === "live"
-              ? `Live: ${status.latencyMs.toFixed(1)} ms latency, compensated on every other track. ${status.underruns === 0 ? "No dropouts." : `${status.underruns} dropout${status.underruns === 1 ? "" : "s"} (played dry, crossfaded).`}`
-              : `${status.phase === "unavailable" ? "Not live" : "Live insert stopped"}: ${status.reason ?? "the plugin host is not available"}. The rendered version plays instead.`}
+              ? <>
+                  {t("Live: {latency} ms latency, compensated on every other track.", { latency: status.latencyMs.toFixed(1) })}{" "}
+                  {status.underruns === 0
+                    ? t("No dropouts.")
+                    : t("Dropouts: {count} (played dry, crossfaded).", { count: status.underruns })}
+                </>
+              : status.phase === "unavailable"
+                ? t("Not live: {reason}. The rendered version plays instead.", { reason: status.reason ?? t("the plugin host is not available") })
+                : t("Live insert stopped: {reason}. The rendered version plays instead.", { reason: status.reason ?? t("the plugin host is not available") })}
       </p>
       {live && status && status.phase === "failed" && (
         <Button size="sm" variant="outline" className="h-6 text-[11px]" data-testid="rack-live-retry" onClick={() => retryLiveInsert(target)}>{t("Retry live")}</Button>
@@ -297,7 +304,7 @@ export default function RackPluginsPanel({ target, label }: RackPluginsPanelProp
   const bypassed = preview.bypassed[target] ?? {};
 
   return (
-    <div className="space-y-2.5" data-testid="rack-plugins-panel" aria-label={`${label} audio plugins`}>
+    <div className="space-y-2.5" data-testid="rack-plugins-panel" aria-label={t("{label} audio plugins", { label })}>
       <p className="text-[11px] leading-relaxed text-fg-3">
         {target === MASTER_RACK_TARGET
           ? t("Plugins process the whole mix (every track and bus) before the master fader and effects, and before any export loudness normalisation or true-peak limiting. They run")

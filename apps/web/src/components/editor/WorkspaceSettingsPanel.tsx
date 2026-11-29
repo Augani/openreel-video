@@ -37,6 +37,7 @@ function SettingSelect({
   onChange: (v: string) => void;
   swatch?: boolean;
 }) {
+  const t = useT();
   return (
     <label className="workspace-setting-row">
       <span>{label}</span>
@@ -49,7 +50,7 @@ function SettingSelect({
             <SelectItem key={value} value={value}>
               <span className="workspace-setting-option">
                 {swatch && <span className="workspace-setting-swatch" style={{ backgroundColor: value }} aria-hidden="true" />}
-                {label}
+                {t(label)}
               </span>
             </SelectItem>
           ))}
@@ -105,7 +106,7 @@ export function WorkspaceSettingsPanel() {
             <>
               <h3>PROJECT</h3>
               <SettingSelect
-                label="Resolution"
+                label={t("Resolution")}
                 value={`${projectSettings.width}x${projectSettings.height}`}
                 options={Array.from(
                   new Set([
@@ -124,7 +125,7 @@ export function WorkspaceSettingsPanel() {
                 }}
               />
               <SettingSelect
-                label="Frame rate"
+                label={t("Frame rate")}
                 value={String(projectSettings.frameRate)}
                 options={Array.from(
                   new Set([
@@ -142,7 +143,7 @@ export function WorkspaceSettingsPanel() {
                 }}
               />
               <SettingSelect
-                label="Aspect ratio"
+                label={t("Aspect ratio")}
                 value={String(projectSettings.width / projectSettings.height)}
                 options={[
                   [String(16 / 9), "16:9 Landscape"],
@@ -171,7 +172,7 @@ export function WorkspaceSettingsPanel() {
                 }}
               />
               <SettingSelect
-                label="Sample rate"
+                label={t("Sample rate")}
                 value={String(projectSettings.sampleRate)}
                 options={Array.from(
                   new Set([projectSettings.sampleRate, 48000, 44100, 96000]),
@@ -181,7 +182,7 @@ export function WorkspaceSettingsPanel() {
                 }}
               />
               <SettingSelect
-                label="Background"
+                label={t("Background")}
                 swatch
                 value={backgroundColor ?? "#000000"}
                 options={[
@@ -224,7 +225,7 @@ export function WorkspaceSettingsPanel() {
                 </div>
               </div>
               <label className="workspace-switch-row">
-                <span>{t("Auto-save every")} {autoSaveInterval === 1 ? t("minute") : `${autoSaveInterval} minutes`}</span>
+                <span>{t("Auto-save every")} {autoSaveInterval === 1 ? t("minute") : t("{count} minutes", { count: autoSaveInterval })}</span>
                 <Switch
                   checked={autoSave}
                   onCheckedChange={(v) => {
@@ -299,7 +300,7 @@ export function WorkspaceSettingsPanel() {
             <>
               <h3>
                 {tab === "shortcuts"
-                  ? "KEYBOARD SHORTCUTS"
+                  ? t("KEYBOARD SHORTCUTS")
                   : t("ACCOUNT & CONNECTIONS")}
               </h3>
               <p className="text-fg-3 text-xs mb-4">

@@ -211,7 +211,7 @@ export function startRecording(): boolean {
   const project = fullProject();
   const clips = listMulticamClips(project, currentMulticamSource(project)?.id);
   if (clips.length === 0) {
-    toast.warning(translateNow("Multi-camera"), "Place a multicam clip on the timeline before recording.");
+    toast.warning(translateNow("Multi-camera"), translateNow("Place a multicam clip on the timeline before recording."));
     return false;
   }
   const first = clips[0].clip;

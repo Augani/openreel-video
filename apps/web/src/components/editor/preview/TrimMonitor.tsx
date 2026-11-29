@@ -100,7 +100,7 @@ const TrimMonitorView: React.FC = () => {
   const submitOffset = (): void => {
     const frames = parseTrimOffset(offsetText);
     if (frames === null) {
-      toast.error(translateNow("Trim"), "Enter a whole number of frames, such as -3 or +5.");
+      toast.error(translateNow("Trim"), translateNow("Enter a whole number of frames, such as -3 or +5."));
       return;
     }
     const outcome = trimMonitorOffset(frames);
@@ -145,7 +145,7 @@ const TrimMonitorView: React.FC = () => {
           ))}
         </div>
         {mode === "slip" || mode === "slide" ? (
-          <div className="flex items-center gap-1" role="radiogroup" aria-label={`${TRIM_MONITOR_MODE_LABELS[mode]} target`}>
+          <div className="flex items-center gap-1" role="radiogroup" aria-label={t("{value} target", { value: TRIM_MONITOR_MODE_LABELS[mode] })}>
             {(["outgoing", "incoming"] as const).map((s) => (
               <button
                 key={s}
@@ -169,7 +169,7 @@ const TrimMonitorView: React.FC = () => {
               type="button"
               className={buttonClass}
               data-testid={`trim-monitor-step-${n}`}
-              aria-label={`Trim ${signed(n)} frame${Math.abs(n) === 1 ? "" : "s"}`}
+              aria-label={Math.abs(n) === 1 ? t("Trim {signed} frame", { signed: signed(n) }) : t("Trim {signed} frames", { signed: signed(n) })}
               onClick={() => report(trimMonitorOffset(n))}
             >
               {signed(n)}
@@ -207,7 +207,7 @@ const TrimMonitorView: React.FC = () => {
         </button>
         <span data-testid="trim-monitor-readout" role="status" aria-live="polite" className="ml-auto text-[11px] tabular-nums text-white/80">
           {formatFrameTimecode(edit.time, frameRate)} · {TRIM_MONITOR_MODE_LABELS[mode]}
-          {live !== null ? ` · ${signed(live)}f live` : lastOffset !== null ? ` · ${signed(lastOffset)}f` : ""}
+          {live !== null ? t(" · {value}f live", { value: String(signed(live)) }) : lastOffset !== null ? ` · ${signed(lastOffset)}f` : ""}
           {notice ? ` · ${notice}` : ""}
         </span>
         <button type="button" className={buttonClass} data-testid="trim-monitor-close" aria-label={t("Close Trim Monitor")} onClick={() => closeTrimMonitor()}>

@@ -174,7 +174,7 @@ export const ExportStillPanel: React.FC<ExportStillPanelProps> = ({ range, onDon
             <Input id="still-start-number" type="number" min={0} value={startNumber} onChange={(event) => setStartNumber(event.currentTarget.value)} className="h-8 text-xs" data-testid="still-start-number" />
           </div>
           <p className="col-span-2 text-[10px] leading-snug text-fg-muted" data-testid="still-summary">
-            {plan.error ? null : `${plan.frames} frame${plan.frames === 1 ? "" : "s"}, e.g. ${plan.sample}, delivered as one zip.`} {t("The zeros in braces set the padding; the number is added to the project frame index.")}
+            {plan.error ? null : t("{frames} frame{value}, e.g. {sample}, delivered as one zip.", { frames: String(plan.frames), value: String(plan.frames === 1 ? "" : "s"), sample: String(plan.sample) })} {t("The zeros in braces set the padding; the number is added to the project frame index.")}
           </p>
         </div>
       ) : (
@@ -213,7 +213,7 @@ export const ExportStillPanel: React.FC<ExportStillPanelProps> = ({ range, onDon
             </div>
           )}
           <p className="col-span-2 text-[10px] leading-snug text-fg-muted" data-testid="still-summary">
-            {plan.error ? null : `${gifSize.width} x ${gifSize.height}, ${plan.frames} frames at ${gifPlaybackFps(Math.min(50, Math.max(1, numberOrUndefined(fps) ?? 15))).toFixed(2)} fps. `}
+            {plan.error ? null : t("{width} x {height}, {frames} frames at {value} fps. ", { width: String(gifSize.width), height: String(gifSize.height), frames: String(plan.frames), value: String(gifPlaybackFps(Math.min(50, Math.max(1, numberOrUndefined(fps) ?? 15))).toFixed(2)) })}
             {t("GIF delays are whole hundredths of a second, so the real rate is rounded; frames are sampled at that rate to keep the duration true. One palette for the whole GIF.")}
           </p>
         </div>
@@ -234,7 +234,7 @@ export const ExportStillPanel: React.FC<ExportStillPanelProps> = ({ range, onDon
         <div className="space-y-1" data-testid="still-progress">
           <Progress value={Math.round((progress?.progress ?? 0) * 100)} />
           <p className="text-[10px] text-fg-muted">
-            {progress ? `${progress.phase}: frame ${progress.currentFrame} of ${progress.totalFrames}` : t("Starting...")}
+            {progress ? t("{phase}: frame {currentFrame} of {totalFrames}", { phase: String(progress.phase), currentFrame: String(progress.currentFrame), totalFrames: String(progress.totalFrames) }) : t("Starting...")}
           </p>
         </div>
       )}

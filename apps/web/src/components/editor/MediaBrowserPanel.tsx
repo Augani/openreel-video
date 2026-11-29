@@ -270,16 +270,16 @@ export function MediaBrowserPanel() {
           >
             <option value="" disabled>{t("Locations")}</option>
             {favourites.length > 0 && (
-              <optgroup label="Favourites">
+              <optgroup label={t("Favourites")}>
                 {favourites.map((f) => <option key={`f:${f.path}`} value={f.path}>{f.name}</option>)}
               </optgroup>
             )}
             {places.some((p) => p.kind === "volume") && (
-              <optgroup label="Volumes">
+              <optgroup label={t("Volumes")}>
                 {places.filter((p) => p.kind === "volume").map((p) => <option key={`v:${p.path}`} value={p.path}>{p.name}</option>)}
               </optgroup>
             )}
-            <optgroup label="Places">
+            <optgroup label={t("Places")}>
               {places.filter((p) => p.kind === "place").map((p) => <option key={`p:${p.path}`} value={p.path}>{p.name}</option>)}
             </optgroup>
           </select>
@@ -365,7 +365,7 @@ export function MediaBrowserPanel() {
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border p-2">
         <span className="min-w-0 flex-1 truncate text-[11px] text-fg-3" data-testid="media-browser-status" role="status">
-          {importing ? importMessage : selected.length ? `${selected.length} selected` : `${entries.filter((e) => e.kind !== "dir").length} items`}
+          {importing ? importMessage : selected.length ? t("{length} selected", { length: String(selected.length) }) : t("{length} items", { length: String(entries.filter((e) => e.kind !== "dir").length) })}
         </span>
         <Button
           type="button"

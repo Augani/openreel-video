@@ -88,7 +88,7 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
       <Button
         variant="ghost"
         type="button"
-        aria-label={`Select ${template.name} template`}
+        aria-label={t("Select {name} template", { name: template.name })}
         aria-pressed={isSelected}
         disabled={isApplying}
         onClick={onSelect}

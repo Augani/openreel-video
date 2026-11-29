@@ -234,7 +234,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
     try {
       const result = await measureAutoTone();
       if (!result) {
-        toast.error(translateNow("Auto Tone unavailable"), "Pause playback and make sure the Program monitor shows a frame.");
+        toast.error(translateNow("Auto Tone unavailable"), translateNow("Pause playback and make sure the Program monitor shows a frame."));
         return;
       }
       await updateColorGrading(clipId, { tone: result.tone });
@@ -292,7 +292,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
                 variant="ghost"
                 role="radio"
                 aria-checked={pipelineVersion === option.version}
-                aria-label={`${option.label} processing order`}
+                aria-label={t("{label} processing order", { label: option.label })}
                 onClick={() => handlePipelineChange(option.version)}
                 className={`h-6 rounded-[7px] border px-2 text-[10px] font-semibold ${
                   pipelineVersion === option.version
@@ -395,7 +395,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
             <div className="flex items-center gap-1.5">
               <Thermometer size={12} className="text-fg-3" />
               <PropertySlider
-                label="Temperature"
+                label={t("Temperature")}
                 value={temperatureValue}
                 onChange={handleTemperatureChange}
                 min={-100}
@@ -421,7 +421,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
             <div className="flex items-center gap-1.5">
               <Sun size={12} className="text-fg-3" />
               <PropertySlider
-                label="Tint"
+                label={t("Tint")}
                 value={tintValue}
                 onChange={handleTintChange}
                 min={-100}
@@ -507,7 +507,7 @@ export const ColorGradingSection: React.FC<ColorGradingSectionProps> = ({
         />
       </SubSection>
 
-      <SubSection title="HSL">
+      <SubSection title={t("HSL")}>
         <HSLControls
           values={hslValues}
           onChange={handleHSLValuesChange}

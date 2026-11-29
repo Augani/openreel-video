@@ -108,7 +108,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
           >
             <div className="space-y-3">
               <NumberField
-                label="Position"
+                label={t("Position")}
                 fields={[
                   {
                     axis: "X",
@@ -162,7 +162,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
                   {t("Scale")}
                 </span>
                 <InlineSlider
-                  ariaLabel="Scale"
+                  ariaLabel={t("Scale")}
                   className="flex-1"
                   value={transform.scale.x * 100}
                   min={0}
@@ -247,7 +247,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
               </div>
 
               <NumberField
-                label="Anchor Point"
+                label={t("Anchor Point")}
                 fields={[
                   {
                     axis: "X",
@@ -283,7 +283,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
                   {t("Opacity")}
                 </span>
                 <InlineSlider
-                  ariaLabel="Opacity"
+                  ariaLabel={t("Opacity")}
                   className="flex-1"
                   value={transform.opacity * 100}
                   min={0}
@@ -301,7 +301,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
                   {t("Radius")}
                 </span>
                 <InlineSlider
-                  ariaLabel="Radius"
+                  ariaLabel={t("Radius")}
                   className="flex-1"
                   value={transform.borderRadius || 0}
                   min={0}
@@ -330,7 +330,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
                         return (
                           <ShadcnButton variant="ghost" key={mode} onClick={() =>
                               handleTransformChange({ fitMode: mode })
-                            } type="button" aria-label={`Set fit mode to ${mode}`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `py-2 rounded-lg text-[12px] font-medium text-center capitalize transition-colors ${
+                            } type="button" aria-label={t("Set fit mode to {mode}", { mode })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `py-2 rounded-lg text-[12px] font-medium text-center capitalize transition-colors ${
                               activeMode === mode
                                 ? "bg-accent text-accent-fg"
                                 : "bg-bg-2 border border-border text-fg-3 hover:text-fg"
@@ -400,7 +400,7 @@ export const TransformTab: React.FC<TransformTabProps> = ({
         clipType === "svg" ||
         clipType === "sticker") && (
         <InspectorSection
-          title="3D Transforms"
+          title={t("3D Transforms")}
           sectionId="transform-3d"
           defaultOpen={false}
         >

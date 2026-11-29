@@ -162,7 +162,7 @@ function NestedControls({
             translateNow("Compound edit failed"),
             error instanceof Error
               ? error.message
-              : "The edit could not be applied.",
+              : translateNow("The edit could not be applied."),
           );
       } finally {
         busyRef.current = false;
@@ -427,7 +427,7 @@ function NestedControls({
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              aria-label={`Rename ${item.name}`}
+                              aria-label={t("Rename {name}", { name: item.name })}
                               disabled={unavailable}
                               onClick={() => {
                                 setRenaming(item.id);
@@ -440,7 +440,7 @@ function NestedControls({
                               type="button"
                               variant="ghost"
                               size="icon-sm"
-                              aria-label={`Duplicate ${item.name}`}
+                              aria-label={t("Duplicate {name}", { name: item.name })}
                               disabled={unavailable}
                               onClick={() => duplicate(item.id)}
                             >
@@ -453,7 +453,7 @@ function NestedControls({
                               aria-label={
                                 count > 0
                                   ? t("Cannot delete - has instances")
-                                  : `Delete ${item.name}`
+                                  : t("Delete {name}", { name: String(item.name) })
                               }
                               disabled={unavailable || count > 0}
                               className="text-red-400"

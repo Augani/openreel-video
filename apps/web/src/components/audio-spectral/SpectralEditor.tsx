@@ -998,7 +998,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
           {selection
             ? `${selection.shape === "rect" ? "Selection" : SHAPE_LABEL[selection.shape]} ${formatSeconds(selection.startTime)}-${formatSeconds(selection.endTime)}, ${formatHz(selection.lowHz)}-${formatHz(selection.highHz)}`
             : source
-              ? `${formatSeconds(viewport.startTime)} to ${formatSeconds(viewport.endTime)} of ${formatSeconds(source.duration)}${busy ? " (updating)" : ""}`
+              ? (busy ? t("{value} to {value2} of {value3} (updating)", { value: String(formatSeconds(viewport.startTime)), value2: String(formatSeconds(viewport.endTime)), value3: String(formatSeconds(source.duration)) }) : t("{value} to {value2} of {value3}", { value: String(formatSeconds(viewport.startTime)), value2: String(formatSeconds(viewport.endTime)), value3: String(formatSeconds(source.duration)) }))
               : ""}
         </span>
         <label className="flex shrink-0 items-center gap-1">
@@ -1067,7 +1067,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                 <Switch
                   checked={region.enabled}
                   onCheckedChange={(on) => changeRegion(region.id, (r) => ({ ...r, enabled: on }))}
-                  aria-label={`${region.enabled ? "Hide" : "Show"} edit ${describeRegion(region)}`}
+                  aria-label={region.enabled ? t("Hide edit {describeRegion}", { describeRegion: describeRegion(region) }) : t("Show edit {describeRegion}", { describeRegion: describeRegion(region) })}
                   className="workspace-switch flex-none"
                   data-testid="spectral-region-enabled"
                 />
@@ -1082,7 +1082,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                   {describeRegion(region)}
                 </button>
                 <select
-                  aria-label={`Mode of edit ${describeRegion(region)}`}
+                  aria-label={t("Mode of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                   value={region.mode}
                   onChange={(e) => {
                     const mode = e.target.value as SpectralRegionMode;
@@ -1105,7 +1105,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                     step={1}
                     defaultValue={Math.abs(region.gainDb)}
                     key={`${region.id}-${region.gainDb}`}
-                    aria-label={`Attenuation in dB of edit ${describeRegion(region)}`}
+                    aria-label={t("Attenuation in dB of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                     className="h-5 w-11 rounded border border-border bg-bg-0 px-1 text-[10px] text-fg"
                     data-testid="spectral-region-gain"
                     onBlur={(e) => {
@@ -1117,7 +1117,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                 )}
                 {stereo && (
                   <select
-                    aria-label={`Channel of edit ${describeRegion(region)}`}
+                    aria-label={t("Channel of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                     value={region.channel ?? "both"}
                     onChange={(e) => {
                       const next = e.target.value as SpectralChannel;
@@ -1146,7 +1146,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                       step={1}
                       defaultValue={region.harmonic.harmonics}
                       key={`${region.id}-h${region.harmonic.harmonics}`}
-                      aria-label={`Harmonics of edit ${describeRegion(region)}`}
+                      aria-label={t("Harmonics of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                       title={t("Harmonics (the fundamental counts as one)")}
                       className="h-5 w-10 rounded border border-border bg-bg-0 px-1 text-[10px] text-fg"
                       data-testid="spectral-region-harmonics"
@@ -1163,7 +1163,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                       step={5}
                       defaultValue={region.harmonic.bandCents}
                       key={`${region.id}-c${region.harmonic.bandCents}`}
-                      aria-label={`Bandwidth in cents of edit ${describeRegion(region)}`}
+                      aria-label={t("Bandwidth in cents of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                       title={t("Bandwidth of each harmonic, cents")}
                       className="h-5 w-11 rounded border border-border bg-bg-0 px-1 text-[10px] text-fg"
                       data-testid="spectral-region-cents"
@@ -1183,7 +1183,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                     step={1}
                     defaultValue={regionFeather(region)}
                     key={`${region.id}-f${regionFeather(region)}`}
-                    aria-label={`Feather of edit ${describeRegion(region)}`}
+                    aria-label={t("Feather of edit {describeRegion}", { describeRegion: describeRegion(region) })}
                     title={t("Soft edge in STFT cells")}
                     className="h-5 w-9 rounded border border-border bg-bg-0 px-1 text-[10px] text-fg"
                     data-testid="spectral-region-feather"
@@ -1199,7 +1199,7 @@ export const SpectralEditor: React.FC<SpectralEditorProps> = ({ clipId }) => {
                   variant="ghost"
                   size="icon-sm"
                   className="size-5 shrink-0 text-fg-muted hover:text-status-error"
-                  aria-label={`Delete edit ${describeRegion(region)}`}
+                  aria-label={t("Delete edit {describeRegion}", { describeRegion: describeRegion(region) })}
                   data-testid="spectral-region-delete"
                   onClick={() => {
                     if (selected) setSelectedId(null);

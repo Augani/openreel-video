@@ -201,7 +201,7 @@ export const RecipesTab: React.FC = () => {
     if (!selectedClip || !selectedTargetType) {
       toast.warning(
         translateNow("Select a clip"),
-        "Recipes apply to one selected video or image clip.",
+        translateNow("Recipes apply to one selected video or image clip."),
       );
       return;
     }
@@ -218,14 +218,14 @@ export const RecipesTab: React.FC = () => {
       if (!applicationId) {
         toast.error(
           translateNow("Could not apply recipe"),
-          "This recipe could not be applied to the current clip.",
+          translateNow("This recipe could not be applied to the current clip."),
         );
         return;
       }
 
       toast.success(
         translateNow("Recipe applied"),
-        `${template.name} was added to ${selectedMedia?.name || "the selected clip"}.`,
+        translateNow("{name} was added to {value}.", { name: String(template.name), value: String(selectedMedia?.name || "the selected clip") }),
       );
     } finally {
       setApplyingTemplateId(null);
@@ -286,7 +286,7 @@ export const RecipesTab: React.FC = () => {
 
       <div className="px-4 py-3 border-b border-border/50 bg-background-secondary">
         <div className="flex flex-wrap gap-1.5">
-          <Button variant="ghost" type="button" aria-label="ALL" onClick={() => setSelectedCategory("all")} role="checkbox" aria-checked={selectedCategory === "all"} data-selected={(selectedCategory === "all") ? "true" : undefined} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (selectedCategory === "all" ? "border-status-success/25 bg-status-success/10 text-fg hover:bg-status-success/15" : "border-transparent bg-bg-2 text-fg hover:bg-bg-3"), (selectedCategory === "all") && "border-accent bg-selected shadow-[0_0_0_1px_var(--accent)]", "p-1", `px-3 py-1.5 text-[10px] font-bold rounded-full transition-colors ${
+          <Button variant="ghost" type="button" aria-label={t("ALL")} onClick={() => setSelectedCategory("all")} role="checkbox" aria-checked={selectedCategory === "all"} data-selected={(selectedCategory === "all") ? "true" : undefined} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (selectedCategory === "all" ? "border-status-success/25 bg-status-success/10 text-fg hover:bg-status-success/15" : "border-transparent bg-bg-2 text-fg hover:bg-bg-3"), (selectedCategory === "all") && "border-accent bg-selected shadow-[0_0_0_1px_var(--accent)]", "p-1", `px-3 py-1.5 text-[10px] font-bold rounded-full transition-colors ${
               selectedCategory === "all"
                 ? "bg-text-primary text-black"
                 : "bg-background-tertiary text-text-muted hover:text-text-primary hover:bg-background-elevated border border-border/50"

@@ -265,7 +265,7 @@ const PropertySelector: React.FC<{
                   <Button variant="ghost" key={prop.id} onClick={() => {
                       onSelect(prop.id);
                       setIsOpen(false);
-                    }} type="button" aria-pressed={selectedProperty === prop.id} aria-label={`Select ${prop.label}`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (selectedProperty === prop.id ? "" : "border-transparent bg-transparent hover:bg-bg-2"), "p-2", "w-full")}>
+                    }} type="button" aria-pressed={selectedProperty === prop.id} aria-label={t("Select {label}", { label: prop.label })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (selectedProperty === prop.id ? "" : "border-transparent bg-transparent hover:bg-bg-2"), "p-2", "w-full")}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] leading-5 text-fg font-normal">
                         {t(prop.label)}
@@ -371,7 +371,7 @@ const EasingSelector: React.FC<{
                 <Button variant="ghost" key={easing} onClick={() => {
                     onChange(easing);
                     setIsOpen(false);
-                  }} type="button" aria-pressed={value === easing} aria-label={`Use ${formatEasingLabel(easing)} easing`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (value === easing ? "" : "border-transparent bg-transparent hover:bg-bg-2"), "p-2")}>
+                  }} type="button" aria-pressed={value === easing} aria-label={t("Use {easingLabel} easing", { easingLabel: formatEasingLabel(easing) })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", (value === easing ? "" : "border-transparent bg-transparent hover:bg-bg-2"), "p-2")}>
                   <div className="flex items-center gap-2">
                     <EasingCurvePreview easing={easing} size={14} />
                     <span className="text-[12px] leading-5 text-fg font-normal">
@@ -670,8 +670,8 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
               <Plus size={12} aria-hidden />
             )}</span>
           <span className="truncate">{hasKeyframeAtPlayhead
-              ? `Keyframe exists at ${localTime.toFixed(2)}s`
-              : `Add Keyframe at ${localTime.toFixed(2)}s`}</span>
+              ? t("Keyframe exists at {value}s", { value: String(localTime.toFixed(2)) })
+              : t("Add Keyframe at {value}s", { value: String(localTime.toFixed(2)) })}</span>
         </Button>
       )}
 

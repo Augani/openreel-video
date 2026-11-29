@@ -44,7 +44,7 @@ export async function setClipsTimeInterpolation(clipIds: readonly string[], mode
     await session.commitTransaction(transaction, "Set time interpolation");
     return true;
   } catch (error) {
-    toast.error(translateNow("Time interpolation failed"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Time interpolation failed"), error instanceof Error ? error.message : translateNow("Please try again."));
     return false;
   }
 }

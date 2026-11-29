@@ -617,7 +617,7 @@ function AssetsPanel() {
               key={asset.id}
               onClick={() => handleAddToCanvas(asset)}
               className="group relative aspect-square rounded-lg bg-muted overflow-hidden hover:ring-2 hover:ring-primary transition-all"
-              title={`Add "${asset.name}" to canvas`}
+              title={t("Add \"{name}\" to canvas", { name: asset.name })}
             >
               <img
                 src={asset.thumbnailUrl}
@@ -946,7 +946,7 @@ function ElementsPanel() {
                         : 'bg-muted/30 border-transparent cursor-not-allowed opacity-50'
                     }`}
                     disabled={!isShape}
-                    title={isShape ? `Add ${item.label}` : `${item.label} (coming soon)`}
+                    title={isShape ? t("Add {label}", { label: String(item.label) }) : t("{label} (coming soon)", { label: String(item.label) })}
                   >
                     <Icon size={20} className="text-muted-foreground mb-0.5" />
                     <span className="text-[9px] text-muted-foreground truncate max-w-full px-1">
@@ -1085,7 +1085,7 @@ function UploadsPanel() {
                 key={asset.id}
                 onClick={() => handleAddToCanvas(asset.id)}
                 className="group relative aspect-square rounded-md bg-muted overflow-hidden hover:ring-2 hover:ring-primary transition-all"
-                title={`Add "${asset.name}" to canvas`}
+                title={t("Add \"{name}\" to canvas", { name: asset.name })}
               >
                 <img
                   src={asset.thumbnailUrl}

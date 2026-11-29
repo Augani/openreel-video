@@ -226,7 +226,7 @@ export const HSLControls: React.FC<HSLControlsProps> = ({
       {/* HSL Sliders */}
       <div className="space-y-3">
         <HSLSlider
-          label="Hue"
+          label={t("Hue")}
           value={currentHue}
           onChange={handleHueChange}
           min={-180}
@@ -235,7 +235,7 @@ export const HSLControls: React.FC<HSLControlsProps> = ({
           color={activeColor.color}
         />
         <HSLSlider
-          label="Saturation"
+          label={t("Saturation")}
           value={currentSaturation}
           onChange={handleSaturationChange}
           min={-100}
@@ -244,7 +244,7 @@ export const HSLControls: React.FC<HSLControlsProps> = ({
           color={activeColor.color}
         />
         <HSLSlider
-          label="Luminance"
+          label={t("Luminance")}
           value={currentLuminance}
           onChange={handleLuminanceChange}
           min={-100}

@@ -54,20 +54,20 @@ export function PublishDialog({
         </div>
 
         <div className="flex flex-col gap-3 text-xs text-zinc-300">
-          <Field label="Kind"><span className="capitalize">{input.kind}</span></Field>
-          <Field label="Visibility">
+          <Field label={t("Kind")}><span className="capitalize">{input.kind}</span></Field>
+          <Field label={t("Visibility")}>
             <select value={visibility} onChange={(e) => setVisibility(e.target.value as "public" | "unlisted")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1">
               <option value="public">{t("Public")}</option>
               <option value="unlisted">{t("Unlisted")}</option>
             </select>
           </Field>
-          <Field label="Description">
+          <Field label={t("Description")}>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="w-full resize-none rounded border border-zinc-800 bg-zinc-900 px-2 py-1" />
           </Field>
-          <Field label="Tags (comma-separated)">
+          <Field label={t("Tags (comma-separated)")}>
             <input value={tags} onChange={(e) => setTags(e.target.value)} className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1" />
           </Field>
-          <Field label="License">
+          <Field label={t("License")}>
             <select value={license} onChange={(e) => setLicense(e.target.value)} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1">
               <option>MIT</option>
               <option>CC-BY-4.0</option>

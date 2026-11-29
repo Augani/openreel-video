@@ -191,7 +191,7 @@ export const ProxyIngestPanel: React.FC = () => {
 
   const create = (batchProfile?: DesktopProxyProfile | null) => {
     const result = queueProxies(createTargets.map((row) => row.item.id), quality, true, batchProfile);
-    if (!result.queued.length) toast.info(translateNow("No proxies to create"), result.skipped[0]?.reason ?? "Every video already has a proxy.");
+    if (!result.queued.length) toast.info(translateNow("No proxies to create"), result.skipped[0]?.reason ?? translateNow("Every video already has a proxy."));
   };
 
   const retryFailed = async () => {
@@ -200,7 +200,7 @@ export const ProxyIngestPanel: React.FC = () => {
       // Rows that failed before a restart have no job left; rebuild them from their media.
       const rest = rows.filter((row) => row.state === "failed" && !useDesktopIngestStore.getState().jobs[row.item.id]).map((row) => row.item.id);
       if (rest.length) queueProxies(rest, quality, true);
-      if (!count && !rest.length) toast.info(translateNow("Nothing to retry"), "No proxy has failed.");
+      if (!count && !rest.length) toast.info(translateNow("Nothing to retry"), translateNow("No proxy has failed."));
     } else {
       queueProxies(rows.filter((row) => row.state === "failed").map((row) => row.item.id), quality, true);
     }
@@ -216,7 +216,7 @@ export const ProxyIngestPanel: React.FC = () => {
     if (!file) return;
     if (kind === "full") {
       const result = await replaceMediaAsset(id, file);
-      if (!result.success) toast.error(translateNow("Could not relink"), result.error?.message ?? "Check that the file can be decoded.");
+      if (!result.success) toast.error(translateNow("Could not relink"), result.error?.message ?? translateNow("Check that the file can be decoded."));
     } else {
       await attachProxyBlobs([{ mediaId: id, blob: file, name: file.name }]);
     }
@@ -391,7 +391,7 @@ export const ProxyIngestPanel: React.FC = () => {
                 aria-label={t("Proxy name pattern")}
                 data-testid="proxy-pattern"
                 className="mt-1 h-8 w-full min-w-0 rounded border border-border bg-bg-1 px-2 text-[11px] text-fg-2"
-                placeholder="{name}_proxy  (blank: _proxy, -prx, _lowres)"
+                placeholder={t("{name}_proxy  (blank: _proxy, -prx, _lowres)")}
                 value={pattern}
                 onChange={(event) => setPattern(event.target.value)}
                 maxLength={120}
@@ -402,7 +402,7 @@ export const ProxyIngestPanel: React.FC = () => {
           {desktop && lastRelink?.kind === "proxy" && (
             <div className="min-w-0 space-y-1 rounded border border-border bg-bg-1 p-1.5" data-testid="attach-report">
               <div className="text-fg-2">
-                {lastRelink.linked.length} {t("attached")}{lastRelink.mismatched.length ? ` · ${lastRelink.mismatched.length} mismatched` : ""}{lastRelink.ambiguous.length ? ` · ${lastRelink.ambiguous.length} ambiguous` : ""}{lastRelink.notFound.length ? ` · ${lastRelink.notFound.length} not found` : ""}
+                {lastRelink.linked.length} {t("attached")}{lastRelink.mismatched.length ? t(" · {length} mismatched", { length: String(lastRelink.mismatched.length) }) : ""}{lastRelink.ambiguous.length ? t(" · {length} ambiguous", { length: String(lastRelink.ambiguous.length) }) : ""}{lastRelink.notFound.length ? t(" · {length} not found", { length: String(lastRelink.notFound.length) }) : ""}
               </div>
               {lastRelink.mismatched.map((entry) => (
                 <p key={`${entry.name}:${entry.file}`} className="break-words text-status-warning" data-testid="attach-mismatch"><strong>{entry.name}</strong> / {entry.file}: {entry.reasons.join(" ")}</p>
@@ -421,11 +421,11 @@ export const ProxyIngestPanel: React.FC = () => {
                       <span className="min-w-0 flex-1 truncate text-fg-2" title={name}>{t("Copy:")} {name}</span>
                       <span className="shrink-0 text-fg-muted">{job.status === "running" ? `${Math.round(job.progress * 100)}%` : job.status === "failed" ? t("Failed") : t("Waiting")}</span>
                     </div>
-                    {job.status === "running" && <Progress aria-label={`Copy progress for ${name}`} value={job.progress * 100} className="mt-1 h-1.5" />}
+                    {job.status === "running" && <Progress aria-label={t("Copy progress for {name}", { name })} value={job.progress * 100} className="mt-1 h-1.5" />}
                     {job.error && <p className="mt-1 break-words text-status-warning">{job.error}</p>}
                     <div className="mt-1 flex gap-1">
                       {job.status === "failed" && <Button type="button" variant="secondary" className={smallButton} onClick={() => void retryFailedDesktopProxies()}>{t("Retry")}</Button>}
-                      <Button type="button" variant="secondary" className={smallButton} onClick={() => cancelDesktopCopy(job.mediaId)} aria-label={`Cancel copy of ${name}`}>{t("Cancel")}</Button>
+                      <Button type="button" variant="secondary" className={smallButton} onClick={() => cancelDesktopCopy(job.mediaId)} aria-label={t("Cancel copy of {name}", { name })}>{t("Cancel")}</Button>
                     </div>
                   </li>
                 );
@@ -434,14 +434,16 @@ export const ProxyIngestPanel: React.FC = () => {
           )}
           {desktop && lastCopy && (lastCopy.copied.length > 0 || lastCopy.skipped.length > 0) && copyJobList.length === 0 && (
             <div className="min-w-0 space-y-1 rounded border border-border bg-bg-1 p-1.5" data-testid="copy-report">
-              <div className="text-fg-2">{lastCopy.copied.length} {t("copied")}{lastCopy.copied[0] ? ` and verified (${describeChecksum(lastCopy.copied[0].algorithm)})` : ""}{lastCopy.skipped.length ? ` · ${lastCopy.skipped.length} not copied` : ""}</div>
+              <div className="text-fg-2">{lastCopy.copied.length} {t("copied")}{lastCopy.copied[0] ? t(" and verified ({value})", { value: String(describeChecksum(lastCopy.copied[0].algorithm)) }) : ""}{lastCopy.skipped.length ? t(" · {length} not copied", { length: String(lastCopy.skipped.length) }) : ""}</div>
               {lastCopy.copied.slice(0, 8).map((entry) => <p key={entry.mediaId} className="break-all font-mono text-[10px] text-fg-muted" title={entry.path}>{entry.name} {entry.checksum.slice(0, 16)}</p>)}
               {lastCopy.skipped.map((entry) => <p key={entry.name} className="break-words text-status-warning">{entry.name}: {entry.reason}</p>)}
             </div>
           )}
           {desktop && offlineCount > 0 && (
             <div className="flex min-w-0 items-center gap-1.5 rounded border border-yellow-500/40 bg-yellow-500/5 p-1.5" data-testid="offline-media-row">
-              <span className="min-w-0 flex-1 text-yellow-500">{offlineCount} {t("media file")}{offlineCount === 1 ? t(" is") : t("s are")} {t("offline")}</span>
+              <span className="min-w-0 flex-1 text-yellow-500">{offlineCount === 1
+                ? t("1 media file is offline")
+                : t("{count} media files are offline", { count: offlineCount })}</span>
               <Button type="button" variant="secondary" className={smallButton} onClick={() => void relinkFromFolder("full")} aria-label={t("Reconnect full resolution from a folder")}>{t("Reconnect full resolution…")}</Button>
             </div>
           )}
@@ -458,8 +460,8 @@ export const ProxyIngestPanel: React.FC = () => {
                   </div>
                   {state === "building" && (
                     <div className="mt-1 flex items-center gap-1.5">
-                      <Progress aria-label={`Proxy progress for ${item.name}`} value={progress * 100} className="h-1.5 min-w-0 flex-1" />
-                      <Button type="button" variant="secondary" className={smallButton} onClick={() => cancelJob(item.id)} aria-label={`Cancel proxy for ${item.name}`}>{t("Cancel")}</Button>
+                      <Progress aria-label={t("Proxy progress for {name}", { name: item.name })} value={progress * 100} className="h-1.5 min-w-0 flex-1" />
+                      <Button type="button" variant="secondary" className={smallButton} onClick={() => cancelJob(item.id)} aria-label={t("Cancel proxy for {name}", { name: item.name })}>{t("Cancel")}</Button>
                     </div>
                   )}
                   {external && state === "ready" && <p className="mt-1 break-words text-fg-muted">{t("The proxy file is on disk for other editing tools. This player cannot decode ProRes, so preview uses the original.")}</p>}

@@ -69,7 +69,7 @@ export function AutoCaptionControlsPanel({ controls }: { controls: AutoCaptionCo
         {workerState === "idle" && (
           <Button onClick={handlePrepareModel} type="button" aria-label={(`Download ${WHISPER_MODELS[selectedModel].shortLabel}`).trim() || undefined} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg w-full justify-center">
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">{<Download size={13} aria-hidden />}</span>
-            <span className="truncate">{`Download ${WHISPER_MODELS[selectedModel].shortLabel}`}</span>
+            <span className="truncate">{t("Download {shortLabel}", { shortLabel: WHISPER_MODELS[selectedModel].shortLabel })}</span>
           </Button>
         )}
         <span className="text-fg-2 font-normal block text-[9px] leading-relaxed"
@@ -150,7 +150,7 @@ export function AutoCaptionControlsPanel({ controls }: { controls: AutoCaptionCo
             <Button variant="ghost" size="sm" aria-label={t("Next transcript page")} disabled={visibleSegmentPage === segmentPageCount} onClick={() => setSegmentPage(visibleSegmentPage + 1)}>{t("Next")}</Button>
           </div>}
           <Button onClick={handleAddToTimeline} type="button" aria-label={(isAdding ? "Adding captions…" : `Add ${segments.length} as Editable Text`).trim() || undefined} disabled={(isAdding || mutationBlocked)} className="inline-flex min-w-0 items-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 text-[12px] bg-accent text-accent-fg hover:bg-accent/90 w-full justify-center">
-            <span className="truncate">{isAdding ? t("Adding captions…") : `Add ${segments.length} as Editable Text`}</span>
+            <span className="truncate">{isAdding ? t("Adding captions…") : t("Add {length} as Editable Text", { length: String(segments.length) })}</span>
           </Button>
         </div>
       )}

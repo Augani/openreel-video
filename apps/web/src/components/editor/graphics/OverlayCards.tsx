@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import React, { useMemo, useState } from "react";
 import { Button } from "@openreel/ui";
 import { useProjectStore } from "../../../stores/project-store";
@@ -27,6 +28,7 @@ const OverlayCard: React.FC<{
   sequence: { width: number; height: number };
   onApply: (id: string) => void;
 }> = ({ id, name, sequence, onApply }) => {
+  const t = useT();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const def = useMemo<PreviewEffectDef>(
@@ -43,7 +45,7 @@ const OverlayCard: React.FC<{
     <Button
       variant="ghost"
       data-overlay-card={id}
-      aria-label={`${name}. Click to add over the selected clip.`}
+      aria-label={t("{name}. Click to add over the selected clip.", { name })}
       onClick={() => onApply(id)}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}

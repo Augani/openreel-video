@@ -97,7 +97,7 @@ export const BlendingSection: React.FC<BlendingSectionProps> = ({ clipId }) => {
             {t("Blend Opacity")}
           </span>
           <InlineSlider
-            ariaLabel="Blend opacity"
+            ariaLabel={t("Blend opacity")}
             className="flex-1"
             value={blendOpacity}
             min={0}

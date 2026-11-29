@@ -122,7 +122,7 @@ const LooksAndLuts: React.FC<Props> = ({ clipId }) => {
         void updateColorGrading(clipId, { lut });
       } else {
         void removeClipLut(clipId).then((removed) => {
-          if (!removed) toast.error(translateNow("LUT could not be removed"), "Unlock the clip's track and try again.");
+          if (!removed) toast.error(translateNow("LUT could not be removed"), translateNow("Unlock the clip's track and try again."));
         });
       }
     },
@@ -180,14 +180,14 @@ const LooksAndLuts: React.FC<Props> = ({ clipId }) => {
       setLookName("");
       toast.success(translateNow("Look saved"), look.name);
     } catch (error) {
-      toast.error(translateNow("Look not saved"), error instanceof Error ? error.message : "Unknown error");
+      toast.error(translateNow("Look not saved"), error instanceof Error ? error.message : translateNow("Unknown error"));
     }
   }, [clipId, lookName]);
 
   const applyLook = useCallback(
     async (look: SavedLook) => {
       const changed = await applyLookToClips(look, targetClipIds(clipId));
-      toast.success(translateNow("Look applied"), `${look.name} on ${changed.length} clip(s)`);
+      toast.success(translateNow("Look applied"), translateNow("{name} on {length} clip(s)", { name: String(look.name), length: String(changed.length) }));
     },
     [clipId],
   );
@@ -228,7 +228,7 @@ const LooksAndLuts: React.FC<Props> = ({ clipId }) => {
         {luts.length > 0 ? (
           <div data-testid="lut-strength">
             <PropertySlider
-              label="LUT strength"
+              label={t("LUT strength")}
               min={0}
               max={100}
               step={1}
@@ -251,15 +251,15 @@ const LooksAndLuts: React.FC<Props> = ({ clipId }) => {
                 before={before}
                 label={l.name}
                 detail={l.kind === "1d" ? `1D curve, ${l.size} points` : `3D LUT, ${l.size}³`}
-                ariaLabel={`Apply ${l.name} as creative LUT`}
+                ariaLabel={t("Apply {name} as creative LUT", { name: l.name })}
                 applied={sameLut(grading.lut as LUTData | undefined, l.lut as unknown as LUTData)}
                 onApply={() => void applyLut(l, "creative")}
                 actions={
                   <>
-                    <button type="button" className={lookIconButton} title={`Use ${l.name} as the Input LUT (camera log to working space)`} aria-label={`Apply ${l.name} as input LUT`} onClick={() => void applyLut(l, "input")}>
+                    <button type="button" className={lookIconButton} title={t("Use {name} as the Input LUT (camera log to working space)", { name: l.name })} aria-label={t("Apply {name} as input LUT", { name: l.name })} onClick={() => void applyLut(l, "input")}>
                       {t("Input")}
                     </button>
-                    <button type="button" className={lookIconButton} title={`Delete ${l.name} from the library`} aria-label={`Delete ${l.name} from library`} onClick={() => void useColorLibraryStore.getState().removeLut(l.id)}>
+                    <button type="button" className={lookIconButton} title={t("Delete {name} from the library", { name: l.name })} aria-label={t("Delete {name} from library", { name: l.name })} onClick={() => void useColorLibraryStore.getState().removeLut(l.id)}>
                       <Trash2 size={11} aria-hidden />
                     </button>
                   </>
@@ -307,10 +307,10 @@ const LooksAndLuts: React.FC<Props> = ({ clipId }) => {
                 before={before}
                 label={l.name}
                 detail="Saved look"
-                ariaLabel={`Apply look ${l.name} to selected clips`}
+                ariaLabel={t("Apply look {name} to selected clips", { name: l.name })}
                 onApply={() => void applyLook(l)}
                 actions={
-                  <button type="button" className={lookIconButton} title={`Delete look ${l.name}`} aria-label={`Delete look ${l.name}`} onClick={() => void useColorLibraryStore.getState().removeLook(l.id)}>
+                  <button type="button" className={lookIconButton} title={t("Delete look {name}", { name: l.name })} aria-label={t("Delete look {name}", { name: l.name })} onClick={() => void useColorLibraryStore.getState().removeLook(l.id)}>
                     <Trash2 size={11} aria-hidden />
                   </button>
                 }

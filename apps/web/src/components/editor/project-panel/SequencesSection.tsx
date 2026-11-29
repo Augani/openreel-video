@@ -29,6 +29,7 @@ import { SEQUENCE_IDS_MIME } from "./dnd";
 import type { ProjectPanelData } from "./useProjectPanelData";
 
 const RowNameEditor: React.FC<{ sequence: Sequence; onDone: () => void }> = ({ sequence, onDone }) => {
+  const t = useT();
   const [value, setValue] = useState(sequence.name);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -46,7 +47,7 @@ const RowNameEditor: React.FC<{ sequence: Sequence; onDone: () => void }> = ({ s
     <input
       ref={ref}
       data-testid="sequence-row-input"
-      aria-label={`Rename sequence ${sequence.name}`}
+      aria-label={t("Rename sequence {name}", { name: sequence.name })}
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onClick={(event) => event.stopPropagation()}
@@ -142,7 +143,7 @@ export const SequencesSection: React.FC<{ data: ProjectPanelData; trailing?: Rea
                       data-testid="sequence-row"
                       data-sequence-id={sequence.id}
                       data-active={active}
-                      aria-label={`Sequence ${sequence.name}`}
+                      aria-label={t("Sequence {name}", { name: sequence.name })}
                       onDragStart={(event) => {
                         event.dataTransfer.setData(SEQUENCE_IDS_MIME, JSON.stringify([sequence.id]));
                         event.dataTransfer.setData("application/json", JSON.stringify({ sequenceId: sequence.id }));
@@ -171,7 +172,7 @@ export const SequencesSection: React.FC<{ data: ProjectPanelData; trailing?: Rea
                       )}
                       <span className="shrink-0 font-mono text-[10px] text-fg-muted">{formatFrameTimecode(duration, sequence.id === project.activeSequenceId ? settings.frameRate : sequence.settings.frameRate)}</span>
                       {instances > 0 && (
-                        <span className="shrink-0 rounded-[3px] bg-bg-3 px-1 text-[9.5px] text-fg-3" title={`Nested ${instances} time${instances === 1 ? "" : "s"}`}>
+                        <span className="shrink-0 rounded-[3px] bg-bg-3 px-1 text-[9.5px] text-fg-3" title={instances === 1 ? t("Nested {instances} time", { instances }) : t("Nested {instances} times", { instances })}>
                           ×{instances}
                         </span>
                       )}

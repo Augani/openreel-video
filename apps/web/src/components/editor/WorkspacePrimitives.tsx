@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import { useCallback, useEffect, useRef } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@openreel/ui";
 
@@ -12,6 +13,7 @@ export function WorkspaceTabs<T extends string>({
   options: readonly { value: T; label: React.ReactNode }[];
   label: string;
 }) {
+  const t = useT();
   const prefix = `workspace-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   const host = useRef<HTMLDivElement>(null);
   // A strip wider than its panel fades at the clipped edge, so a cut-off tab reads as "more this way", never as a broken label.
@@ -47,7 +49,7 @@ export function WorkspaceTabs<T extends string>({
     >
       <TabsList
         className="workspace-panel-tabs w-full justify-start rounded-none"
-        aria-label={label}
+        aria-label={t(label)}
         layoutId={label}
       >
         {options.map((option) => (
@@ -57,7 +59,7 @@ export function WorkspaceTabs<T extends string>({
             id={`${prefix}-tab-${option.value}`}
             aria-controls={`${prefix}-panel`}
           >
-            {/* i18n-ignore */}{option.label}
+            {typeof option.label === "string" ? t(option.label) : option.label}
           </TabsTrigger>
         ))}
       </TabsList>

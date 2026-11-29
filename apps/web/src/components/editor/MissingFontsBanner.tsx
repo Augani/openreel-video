@@ -55,7 +55,7 @@ export function MissingFontsBanner() {
         {missing.map((font) => (
           <li key={font.family}>
             <span className="font-medium text-fg">{font.family}</span> {t("in")} {font.usages.slice(0, 3).join(", ")}
-            {font.usages.length > 3 ? ` and ${font.usages.length - 3} more` : ""}{t("; falls back to")} {font.fallback}.
+            {font.usages.length > 3 ? t(" and {value} more", { value: String(font.usages.length - 3) }) : ""}{t("; falls back to")} {font.fallback}.
           </li>
         ))}
       </ul>

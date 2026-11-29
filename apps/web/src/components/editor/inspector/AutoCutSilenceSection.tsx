@@ -119,7 +119,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
       if (result.silentRegions.length === 0) {
         toast.info(
           translateNow("No Silence Detected"),
-          "No silent sections found with current settings. Try lowering the threshold.",
+          translateNow("No silent sections found with current settings. Try lowering the threshold."),
         );
       }
     } catch (error) {
@@ -132,7 +132,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
       console.error("Silence analysis failed:", error);
       toast.error(
         translateNow("Analysis Failed"),
-        error instanceof Error ? error.message : "Unknown error",
+        error instanceof Error ? error.message : translateNow("Unknown error"),
       );
     } finally {
       setIsAnalyzing(false);
@@ -178,7 +178,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
         });
         toast.success(
           translateNow("Silence Removed"),
-          `Removed ${analysisResult.silentRegions.length} silent section${analysisResult.silentRegions.length > 1 ? "s" : ""}`,
+          (analysisResult.silentRegions.length > 1 ? translateNow("Removed {length} silent sections", { length: String(analysisResult.silentRegions.length) }) : translateNow("Removed {length} silent section", { length: String(analysisResult.silentRegions.length) })),
         );
         setAnalysisResult(null);
       } else {
@@ -188,7 +188,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
           progress: 0,
           message: result.error ?? "Cut failed",
         });
-        toast.error(translateNow("Cut Failed"), result.error ?? "Unknown error");
+        toast.error(translateNow("Cut Failed"), result.error ?? translateNow("Unknown error"));
       }
     } catch (error) {
       onActivity?.({
@@ -200,7 +200,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
       console.error("Cut silence failed:", error);
       toast.error(
         translateNow("Cut Failed"),
-        error instanceof Error ? error.message : "Unknown error",
+        error instanceof Error ? error.message : translateNow("Unknown error"),
       );
     } finally {
       setIsCutting(false);
@@ -215,18 +215,18 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
     <div className="space-y-3">
       <div className="space-y-3">
         <SilenceSlider
-          label="Silence Threshold"
+          label={t("Silence Threshold")}
           min={-80}
           max={-20}
           step={1}
           value={settings.threshold}
           onChange={(threshold) => updateSettings({ threshold })}
           unit=" dB"
-          description="Lower values detect more silence"
+          description={t("Lower values detect more silence")}
         />
 
         <SilenceSlider
-          label="Min Duration"
+          label={t("Min Duration")}
           min={0.1}
           max={2.0}
           step={0.1}
@@ -235,12 +235,12 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
             updateSettings({ minSilenceDuration })
           }
           unit="s"
-          description="Minimum silence length to detect"
+          description={t("Minimum silence length to detect")}
         />
 
         <div className="grid grid-cols-2 gap-2">
           <SilenceSlider
-            label="Pad Before"
+            label={t("Pad Before")}
             min={0}
             max={2}
             step={0.05}
@@ -249,7 +249,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
             unit="s"
           />
           <SilenceSlider
-            label="Pad After"
+            label={t("Pad After")}
             min={0}
             max={2}
             step={0.05}
@@ -338,7 +338,7 @@ export const AutoCutSilenceSection: React.FC<AutoCutSilenceSectionProps> = ({
                 )}</span>
               <span className="truncate">{isCutting
                   ? t("Cutting...")
-                  : `Cut ${analysisResult.silentRegions.length}`}</span>
+                  : t("Cut {length}", { length: String(analysisResult.silentRegions.length) })}</span>
             </Button>
           )}
         </div>

@@ -375,14 +375,14 @@ function SearchEffectsContent({ query, setQuery, category, setCategory, inputRef
   return <>
     <DialogHeader className="relative shrink-0 border-b border-border p-4 pr-14 text-left">
       <DialogTitle className="flex items-center gap-2 text-base"><Search size={18} className="text-primary" aria-hidden />{t("Search Effects")}</DialogTitle>
-      <DialogDescription>{selectedClipType ? `Find tools for the selected ${selectedClipType} clip.` : t("Find effects and tools across the inspector.")}</DialogDescription>
+      <DialogDescription>{selectedClipType ? t("Find tools for the selected {selectedClipType} clip.", { selectedClipType: String(selectedClipType) }) : t("Find effects and tools across the inspector.")}</DialogDescription>
       <DialogClose asChild><Button variant="ghost" size="icon-sm" aria-label={t("Close dialog")} className="absolute right-3 top-3"><X size={16} aria-hidden /></Button></DialogClose>
     </DialogHeader>
     <div className="min-w-0 shrink-0 space-y-3 p-4 pb-3">
       <div className="flex min-w-0 items-center gap-2">
         <div className="relative min-w-0 flex-1"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden />
           <Input ref={inputRef} aria-label={t("Search effects")} aria-controls={listId} type="text" value={query}
-            onChange={event => setQuery(event.target.value)} placeholder={selectedClipType ? `Search effects for ${selectedClipType} clip...` : t("Search all effects and tools...")}
+            onChange={event => setQuery(event.target.value)} placeholder={selectedClipType ? t("Search effects for {selectedClipType} clip...", { selectedClipType: String(selectedClipType) }) : t("Search all effects and tools...")}
             className="min-w-0 pl-9" onKeyDown={event => {
               if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -407,7 +407,7 @@ function SearchEffectsContent({ query, setQuery, category, setCategory, inputRef
         {filteredEffects.length === 0 ? <div role="status" className="space-y-2 py-10 text-center"><Search size={32} className="mx-auto text-fg-muted opacity-50" aria-hidden /><p className="text-sm font-semibold">{t("No effects found")}</p><p className="text-xs text-fg-2">{t("Try a different search term or category.")}</p></div>
           : filteredEffects.map((effect, index) => { const Icon = effect.icon; const highlighted = activeIndex === index; return <div key={effect.id} role="listitem">
             <Button variant="ghost" onClick={() => handleSelect(effect)} onFocus={() => setSelectedIndex(index)} type="button" data-search-result={index}
-              aria-label={`Open ${effect.name}`} aria-current={highlighted ? "true" : undefined}
+              aria-label={t("Open {name}", { name: effect.name })} aria-current={highlighted ? "true" : undefined}
               className={cn("h-auto w-full min-w-0 justify-start whitespace-normal rounded-[7px] border p-3 text-left", highlighted ? "border-primary bg-bg-2" : "border-border bg-bg-1 hover:bg-bg-2")}>
               <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg", highlighted ? "bg-primary text-primary-foreground" : "bg-bg-2 text-fg-2")}><Icon size={16} aria-hidden /></span>
               <span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2"><span className={cn("truncate text-xs font-bold", highlighted ? "text-accent" : "text-fg")}>{effect.name}</span>

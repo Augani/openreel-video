@@ -227,7 +227,7 @@ export default function DropClips({ onSubmit, onBack, progress, error }: DropCli
                 <span className="shrink-0 text-xs text-fg-3">{formatBytes(file.size)}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${file.name}`}
+                  aria-label={t("Remove {name}", { name: file.name })}
                   disabled={busy}
                   className="grid h-6 w-6 shrink-0 place-items-center rounded text-fg-3 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                   onClick={() => setFiles((c) => c.filter((f) => f !== file))}

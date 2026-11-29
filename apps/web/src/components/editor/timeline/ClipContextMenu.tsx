@@ -214,7 +214,7 @@ export function ClipContextMenu({
     // One sync-lock aware ripple: a linked partner and every other sync-locked
     // track close the same gap, or the edit is blocked and says which track.
     const result = await closeGapBeforeClip(clip.id);
-    if (!result.success) toast.warning(translateNow("Close gap"), result.error?.message ?? "The gap could not be closed.");
+    if (!result.success) toast.warning(translateNow("Close gap"), result.error?.message ?? translateNow("The gap could not be closed."));
     onClose?.();
   };
 
@@ -320,7 +320,7 @@ export function ClipContextMenu({
           />
         </ContextMenuSubContent>
       </ContextMenuSub>
-      {(isVideo || isAudio) && <ContextMenuItem data-testid="clip-make-subclip" onSelect={() => { void makeSubclipFromClip(clip.id).then((outcome) => { if (!outcome.success) toast.warning(translateNow("Make Subclip"), outcome.message); else toast.info(translateNow("Make Subclip"), outcome.message); }); onClose?.(); }}><Scissors size={14} aria-hidden />{t("Make Subclip")}</ContextMenuItem>}
+      {(isVideo || isAudio) && <ContextMenuItem data-testid="clip-make-subclip" onSelect={() => { void makeSubclipFromClip(clip.id).then((outcome) => { if (!outcome.success) toast.warning(t("Make Subclip"), outcome.message); else toast.info(t("Make Subclip"), outcome.message); }); onClose?.(); }}><Scissors size={14} aria-hidden />{t("Make Subclip")}</ContextMenuItem>}
       {(isVideo || isImage || isAudio) && <>
         <ContextMenuSeparator />
         <ContextMenuLabel className="text-xs">{isAudio ? t("Audio") : t("Effects")}</ContextMenuLabel>
@@ -367,7 +367,7 @@ export function ClipContextMenu({
                   if (!canAct(true)) return;
                   const targets = clipLabelTargets(clip.id);
                   onClose?.();
-                  tagAudioType(targets, type).catch((error: unknown) => toast.warning(translateNow("Set Audio Type"), error instanceof Error ? error.message : "The audio type could not be set."));
+                  tagAudioType(targets, type).catch((error: unknown) => toast.warning(t("Set Audio Type"), error instanceof Error ? error.message : t("The audio type could not be set.")));
                 }}
               >
                 {t(AUDIO_TYPE_LABELS[type])}{clip.audioType === type ? " ✓" : ""}
@@ -381,7 +381,7 @@ export function ClipContextMenu({
                 if (!canAct(true)) return;
                 const targets = clipLabelTargets(clip.id);
                 onClose?.();
-                clearEssentialSound(targets).catch((error: unknown) => toast.warning(translateNow("Clear Audio Type"), error instanceof Error ? error.message : "The audio type could not be cleared."));
+                clearEssentialSound(targets).catch((error: unknown) => toast.warning(t("Clear Audio Type"), error instanceof Error ? error.message : t("The audio type could not be cleared.")));
               }}
             >
               {t("Clear Audio Type")}

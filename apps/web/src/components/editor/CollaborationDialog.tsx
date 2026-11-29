@@ -17,8 +17,8 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center gap-2" data-testid={`collab-invite-${label.toLowerCase()}`}>
       <span className="w-14 shrink-0 text-xs text-fg-2">{label}</span>
-      <Input aria-label={`${label} invite link`} readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
-      <Button type="button" size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(translateNow("Invite link copied")), () => toast.error(translateNow("Could not copy the link")))}>{t("Copy")}</Button>
+      <Input aria-label={t("{label} invite link", { label })} readOnly value={value} onFocus={(event) => event.currentTarget.select()} />
+      <Button type="button" size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(t("Invite link copied")), () => toast.error(t("Could not copy the link")))}>{t("Copy")}</Button>
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function CollaborationDialog() {
     try {
       const who = await ensureName();
       await (await session()).startCollab({ name: who, server });
-      toast.success(translateNow("Collaboration started"), "Share an invite link to bring people in.");
+      toast.success(translateNow("Collaboration started"), translateNow("Share an invite link to bring people in."));
     } catch (e) {
       useCollabStore.getState().setError(e instanceof Error ? e.message : "Could not start collaborating.");
     } finally {
@@ -128,7 +128,7 @@ export function CollaborationDialog() {
 
   const leave = async () => {
     (await session()).leaveCollab();
-    toast.success(translateNow("Left the session"), "You keep your copy of the project.");
+    toast.success(translateNow("Left the session"), translateNow("You keep your copy of the project."));
   };
 
   return (
@@ -153,8 +153,8 @@ export function CollaborationDialog() {
             {sessionInfo.invites && (
               <section aria-label={t("Invite people")} className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-2">{t("Invite people")}</h3>
-                <CopyField label="Editor" value={sessionInfo.invites.editor} />
-                <CopyField label="Viewer" value={sessionInfo.invites.viewer} />
+                <CopyField label={t("Editor")} value={sessionInfo.invites.editor} />
+                <CopyField label={t("Viewer")} value={sessionInfo.invites.viewer} />
                 <p className="text-xs text-fg-muted">{t("Anyone with a link can join, so share it only with people you trust. The key lives after the # and is never sent to a web server.")}</p>
               </section>
             )}

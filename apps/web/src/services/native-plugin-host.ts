@@ -119,7 +119,7 @@ export async function addNativePluginToClip(clipId: string, plugin: NativePlugin
   const effectId = `native-plugin-${crypto.randomUUID()}`;
   const action = planAddNativePluginAction(clip, plugin, { actionId: crypto.randomUUID(), effectId });
   if (!action) {
-    toast.warning(translateNow("Plugins"), "This clip already has the maximum number of plugins.");
+    toast.warning(translateNow("Plugins"), translateNow("This clip already has the maximum number of plugins."));
     return null;
   }
   await run(action);
@@ -203,7 +203,7 @@ export async function addNativePluginToRack(target: string, plugin: NativePlugin
   const effectId = `native-plugin-${crypto.randomUUID()}`;
   const action = planAddRackPlugin(owner, plugin, { actionId: crypto.randomUUID(), effectId });
   if (!action) {
-    toast.warning(translateNow("Plugins"), "This track, bus or master already has the maximum number of plugins.");
+    toast.warning(translateNow("Plugins"), translateNow("This track, bus or master already has the maximum number of plugins."));
     return null;
   }
   await run(action);
@@ -281,7 +281,7 @@ function listenForUiEvents(): void {
     }
     if (event.type === "closed" || event.type === "error") {
       uiSessions.delete(event.sessionId);
-      if (event.type === "error") toast.warning(translateNow("Plugin window"), event.message ?? "The plugin window stopped.");
+      if (event.type === "error") toast.warning(translateNow("Plugin window"), event.message ?? translateNow("The plugin window stopped."));
     }
   });
 }

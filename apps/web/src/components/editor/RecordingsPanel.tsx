@@ -77,7 +77,7 @@ export function RecordingsPanel({
               <Button
                 variant="secondary"
                 size="icon-sm"
-                aria-label={`Add ${takeLabel(item.name)} to timeline`}
+                aria-label={t("Add {takeLabel} to timeline", { takeLabel: takeLabel(item.name) })}
                 title={t("Add to timeline")}
                 onClick={() => onAddToTimeline(item)}
               >

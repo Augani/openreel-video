@@ -207,7 +207,7 @@ export const KeyButton: React.FC<{
       size="icon-sm"
       type="button"
       disabled={disabled}
-      aria-label={`Keyframe ${paramKey}`}
+      aria-label={t("Keyframe {paramKey}", { paramKey })}
       aria-pressed={animated}
       title={animated ? t("Animated: add or update a keyframe at the playhead") : t("Add a keyframe at the playhead")}
       className="h-6 w-6 shrink-0 self-end"
@@ -250,7 +250,7 @@ const SecondaryCard: React.FC<{
       <div className="min-w-0 flex-1">
         <PropertySlider
           label={spec.label}
-          ariaLabel={`Secondary ${index + 1} ${spec.key}`}
+          ariaLabel={t("Secondary {value} {key}", { value: index + 1, key: spec.key })}
           isDisabled={locked}
           value={num(spec.key)}
           onChange={(v) => update({ [spec.key]: v })}
@@ -290,7 +290,7 @@ const SecondaryCard: React.FC<{
             size="icon-sm"
             type="button"
             className="h-6 w-6"
-            aria-label={`Reset secondary ${index + 1}`}
+            aria-label={t("Reset secondary {value}", { value: index + 1 })}
             title={t("Reset to defaults")}
             disabled={disabled}
             onClick={() => update({ ...PRO_EFFECT_DEFAULTS[TYPE] })}
@@ -298,7 +298,7 @@ const SecondaryCard: React.FC<{
             <RotateCcw className="h-3 w-3" />
           </Button>
           <Switch
-            aria-label={`Enable secondary ${index + 1}`}
+            aria-label={t("Enable secondary {value}", { value: index + 1 })}
             checked={effect.enabled !== false}
             disabled={disabled}
             onCheckedChange={(checked) =>
@@ -310,7 +310,7 @@ const SecondaryCard: React.FC<{
             size="icon-sm"
             type="button"
             className="h-6 w-6"
-            aria-label={`Remove secondary ${index + 1}`}
+            aria-label={t("Remove secondary {value}", { value: index + 1 })}
             title={t("Remove secondary")}
             disabled={disabled}
             onClick={() => {
@@ -343,10 +343,10 @@ const SecondaryCard: React.FC<{
               aria-pressed={eyedropper === mode}
               aria-label={
                 mode === "set"
-                  ? `Eyedropper ${index + 1}`
+                  ? t("Eyedropper {value}", { value: String(index + 1) })
                   : mode === "add"
-                    ? `Eyedropper add ${index + 1}`
-                    : `Eyedropper subtract ${index + 1}`
+                    ? t("Eyedropper add {value}", { value: String(index + 1) })
+                    : t("Eyedropper subtract {value}", { value: String(index + 1) })
               }
               title={title}
               onClick={() => arm(mode)}
@@ -360,14 +360,14 @@ const SecondaryCard: React.FC<{
             ) : (
               <EyeOff className="h-3 w-3 text-accent" aria-hidden />
             )}
-            <div role="group" aria-label={`Show mask ${index + 1}`} className="flex overflow-hidden rounded-[6px] border border-border">
+            <div role="group" aria-label={t("Show mask {value}", { value: index + 1 })} className="flex overflow-hidden rounded-[6px] border border-border">
               {MATTE_VIEWS.map((view) => (
                 <button
                   key={view.value}
                   type="button"
                   disabled={locked}
                   aria-pressed={matteView === view.value}
-                  aria-label={`Show mask ${view.label} ${index + 1}`}
+                  aria-label={t("Show mask {label} {value}", { label: view.label, value: index + 1 })}
                   className={cn(
                     "px-1.5 py-1 text-[9px] font-medium transition-colors disabled:opacity-50",
                     matteView === view.value ? "bg-accent text-white" : "bg-bg-1 text-fg-2 hover:bg-bg-3",
@@ -401,7 +401,7 @@ const SecondaryCard: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] text-fg-2">{t("Invert matte")}</span>
           <Switch
-            aria-label={`Invert matte ${index + 1}`}
+            aria-label={t("Invert matte {value}", { value: index + 1 })}
             checked={values.invert === true}
             disabled={locked}
             onCheckedChange={(checked) => update({ invert: checked })}
@@ -422,7 +422,7 @@ const SecondaryCard: React.FC<{
 
       <div className={BLOCK}>
         <span className={BLOCK_TITLE}>{t("Limit to shape")}</span>
-        <div role="group" aria-label={`Limit shape ${index + 1}`} className="flex overflow-hidden rounded-[6px] border border-border">
+        <div role="group" aria-label={t("Limit shape {value}", { value: index + 1 })} className="flex overflow-hidden rounded-[6px] border border-border">
           {MASK_SHAPES.map((shape) => (
             <button
               key={shape.value}
@@ -445,7 +445,7 @@ const SecondaryCard: React.FC<{
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] text-fg-2">{t("Invert shape")}</span>
               <Switch
-                aria-label={`Invert shape ${index + 1}`}
+                aria-label={t("Invert shape {value}", { value: index + 1 })}
                 checked={values.maskInvert === true}
                 disabled={locked}
                 onCheckedChange={(checked) => update({ maskInvert: checked })}

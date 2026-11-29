@@ -955,7 +955,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
           moveLinkedCaptions(useProjectStore.getState(), sourceClip, newStartTime);
         }
       }).catch((error: unknown) => {
-        toast.error(translateNow("Move failed"), error instanceof Error ? error.message : "Please try again.");
+        toast.error(translateNow("Move failed"), error instanceof Error ? error.message : translateNow("Please try again."));
       });
       return moveQueue.current;
     },
@@ -1021,7 +1021,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
   const trimQueue = useRef(Promise.resolve());
   const handleTrimClip = useCallback((clipId: string, edge: "left" | "right", newTime: number) => {
     trimQueue.current = trimQueue.current.then(() => trimLinkedTimelineClips(clipId, edge, newTime))
-      .catch((error: unknown) => { toast.error(translateNow("Trim failed"), error instanceof Error ? error.message : "Please try again."); });
+      .catch((error: unknown) => { toast.error(translateNow("Trim failed"), error instanceof Error ? error.message : translateNow("Please try again.")); });
     return trimQueue.current;
   }, []);
 
@@ -1187,7 +1187,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
               {pendingTrackDelete ? (
                 <div
                   role="alertdialog"
-                  aria-label={`Delete ${pendingTrackDelete.name}`}
+                  aria-label={t("Delete {name}", { name: pendingTrackDelete.name })}
                   className="border-b border-danger/30 bg-danger/10 px-3 py-2.5"
                 >
                   <p className="text-[11px] font-semibold text-danger">
@@ -1284,7 +1284,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                           {renamingTrackId === track.id ? (
                             <Input
                               autoFocus
-                              aria-label={`Rename ${name}`}
+                              aria-label={t("Rename {name}", { name })}
                               value={trackNameDraft}
                               onChange={(event) =>
                                 setTrackNameDraft(event.currentTarget.value)
@@ -1310,20 +1310,20 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                             </span>
                           )}
                           <div data-track-layer-actions className="flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                            {phone && track.clips.some(clip => clip.keyframes?.length) && <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={expandedTracks.has(track.id)} onClick={() => useTimelineStore.getState().toggleTrackExpanded(track.id)} type="button" aria-label={`${expandedTracks.has(track.id) ? "Collapse" : "Expand"} keyframes for ${name}`} title={`${expandedTracks.has(track.id) ? "Collapse" : "Expand"} keyframes for ${name}`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                            {phone && track.clips.some(clip => clip.keyframes?.length) && <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={expandedTracks.has(track.id)} onClick={() => useTimelineStore.getState().toggleTrackExpanded(track.id)} type="button" aria-label={expandedTracks.has(track.id) ? t("Collapse keyframes for {name}", { name }) : t("Expand keyframes for {name}", { name })} title={expandedTracks.has(track.id) ? t("Collapse keyframes for {name}", { name }) : t("Expand keyframes for {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<ChevronDown size={12} aria-hidden />}
                             </ShadcnButton>}
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => startTrackRename(track.id, name)} type="button" aria-label={`Rename ${name}`} title={`Rename ${name}`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => startTrackRename(track.id, name)} type="button" aria-label={t("Rename {name}", { name })} title={t("Rename {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<Pencil size={12} aria-hidden />}
                             </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => void duplicateTrack(track.id)} type="button" aria-label={`Duplicate ${name}`} title={`Duplicate ${name}`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => void duplicateTrack(track.id)} type="button" aria-label={t("Duplicate {name}", { name })} title={t("Duplicate {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<Copy size={12} aria-hidden />}
                             </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => setPendingTrackDeleteId(track.id)} type="button" aria-label={`Delete ${name}`} title={`Delete ${name}`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => setPendingTrackDeleteId(track.id)} type="button" aria-label={t("Delete {name}", { name })} title={t("Delete {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<Trash2 size={12} aria-hidden />}
                             </ShadcnButton>
                             {isVisual ? (
-                              <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.hidden} onClick={() => void hideTrack(track.id, !track.hidden)} type="button" aria-label={`Hide ${name}`} title={`Hide ${name}`} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.hidden ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
+                              <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.hidden} onClick={() => void hideTrack(track.id, !track.hidden)} type="button" aria-label={t("Hide {name}", { name })} title={t("Hide {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.hidden ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
                                 {track.hidden ? (
                                     <EyeOff size={12} aria-hidden />
                                   ) : (
@@ -1333,7 +1333,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                             ) : null}
                             {isAudio ? (
                               <>
-                                <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.muted} onClick={() => void muteTrack(track.id, !track.muted)} type="button" aria-label={`Mute ${name}`} title={`Mute ${name}`} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.muted ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
+                                <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.muted} onClick={() => void muteTrack(track.id, !track.muted)} type="button" aria-label={t("Mute {name}", { name })} title={t("Mute {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.muted ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
                                   {track.muted ? (
                                       <VolumeX size={12} aria-hidden />
                                     ) : (
@@ -1342,7 +1342,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                                 </ShadcnButton>
                                 <ShadcnButton variant="ghost" size="sm"
                                   type="button"
-                                  aria-label={`Solo ${name}`}
+                                  aria-label={t("Solo {name}", { name })}
                                   aria-pressed={track.solo}
                                   onClick={() => void soloTrack(track.id, !track.solo)}
                                   className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1 text-[10px] font-black transition-colors ${
@@ -1355,7 +1355,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                                 </ShadcnButton>
                                 <ShadcnButton variant="ghost" size="sm"
                                   type="button"
-                                  aria-label={`Solo safe ${name}`}
+                                  aria-label={t("Solo safe {name}", { name })}
                                   title={t("Solo safe: stays audible when other tracks are soloed")}
                                   aria-pressed={!!track.soloSafe}
                                   onClick={() => void setTrackSoloSafe(track.id, !track.soloSafe)}
@@ -1369,7 +1369,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                                 </ShadcnButton>
                               </>
                             ) : null}
-                            <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.locked} onClick={() => void lockTrack(track.id, !track.locked)} type="button" aria-label={`Lock ${name}`} title={`Lock ${name}`} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.locked ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
+                            <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.locked} onClick={() => void lockTrack(track.id, !track.locked)} type="button" aria-label={t("Lock {name}", { name })} title={t("Lock {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.locked ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
                               {track.locked ? (
                                   <Unlock size={12} aria-hidden />
                                 ) : (
@@ -1378,13 +1378,13 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                             </ShadcnButton>
                             <ShadcnButton variant="ghost" size="icon-sm" onClick={() =>
                                 index > 0 && reorderTrack(track.id, index - 1)
-                              } type="button" aria-label={`Move ${name} up`} title={`Move ${name} up`} disabled={(index === 0)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                              } type="button" aria-label={t("Move {name} up", { name })} title={t("Move {name} up", { name })} disabled={(index === 0)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<ChevronUp size={12} aria-hidden />}
                             </ShadcnButton>
                             <ShadcnButton variant="ghost" size="icon-sm" onClick={() =>
                                 index < tracks.length - 1 &&
                                 reorderTrack(track.id, index + 1)
-                              } type="button" aria-label={`Move ${name} down`} title={`Move ${name} down`} disabled={(index === tracks.length - 1)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+                              } type="button" aria-label={t("Move {name} down", { name })} title={t("Move {name} down", { name })} disabled={(index === tracks.length - 1)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
                               {<ChevronDown size={12} aria-hidden />}
                             </ShadcnButton>
                           </div>
@@ -1407,7 +1407,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
             </TLTool>
             <Slider
               aria-label={t("Advanced timeline zoom")}
-              aria-valuetext={`${Math.round(pixelsPerSecond)} pixels per second`}
+              aria-valuetext={t("{value} pixels per second", { value: Math.round(pixelsPerSecond) })}
               min={ZOOM_PRESETS.MIN}
               max={ZOOM_PRESETS.MAX}
               step={1}
@@ -1717,7 +1717,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                             t.clips.some(c => c.mediaId === newItem.id)
                           );
                         if (track) {
-                          toast.success(translateNow("Added to {name}", { name: track.name }), file.name);
+                          toast.success(t("Added to {name}", { name: track.name }), file.name);
                         }
                       }
                     }

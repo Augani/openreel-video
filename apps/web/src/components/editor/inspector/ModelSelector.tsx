@@ -69,7 +69,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
           </span>
           <div className="flex flex-wrap gap-1.5">
             {favoriteModels.map((fav) => (
-              <Button variant="ghost" key={fav.modelId} onClick={() => setElevenLabsModel(fav.modelId)} type="button" aria-label={`Select ${fav.name}`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] transition-colors ${
+              <Button variant="ghost" key={fav.modelId} onClick={() => setElevenLabsModel(fav.modelId)} type="button" aria-label={t("Select {name}", { name: fav.name })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] transition-colors ${
                   elevenLabsModel === fav.modelId
                     ? "bg-primary text-white font-medium"
                     : "bg-bg-2 text-fg-2 hover:text-fg border border-border"
@@ -117,7 +117,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                         ? "bg-primary/10 border-l-2 border-primary"
                         : "hover:bg-bg-2 border-l-2 border-transparent"
                     }`), "relative w-fit max-w-full")}>
-                  <Button variant="ghost" type="button" aria-label={`Select ${model.name}`} onClick={() => { setElevenLabsModel(model.model_id); setShowAllModels(false); }} className="absolute -inset-y-px -left-0.5 -right-px h-[calc(100%+2px)] w-[calc(100%+3px)] rounded-[inherit] bg-transparent p-0 hover:bg-transparent" />
+                  <Button variant="ghost" type="button" aria-label={t("Select {name}", { name: model.name })} onClick={() => { setElevenLabsModel(model.model_id); setShowAllModels(false); }} className="absolute -inset-y-px -left-0.5 -right-px h-[calc(100%+2px)] w-[calc(100%+3px)] rounded-[inherit] bg-transparent p-0 hover:bg-transparent" />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-fg text-[10px] font-medium truncate">
@@ -130,7 +130,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                             ? model.description.slice(0, 80) + "..."
                             : t(model.description)
                           : ""}
-                        {langCount > 0 && ` · ${langCount} languages`}
+                        {langCount > 0 && t(" · {langCount} languages", { langCount: String(langCount) })}
                       </span>
                     </div>
 

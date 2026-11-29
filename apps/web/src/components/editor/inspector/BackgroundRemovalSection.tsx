@@ -126,14 +126,14 @@ export const BackgroundRemovalSection: React.FC<
       completeTask(taskId);
       toast.success(
         translateNow("Background Removal Ready"),
-        "Effect will be applied during playback",
+        translateNow("Effect will be applied during playback"),
       );
     } catch (error) {
       failTask(
         taskId,
         error instanceof Error ? error.message : "Unknown error",
       );
-      toast.error(translateNow("Processing Failed"), "Could not enable background removal");
+      toast.error(translateNow("Processing Failed"), translateNow("Could not enable background removal"));
     } finally {
       setIsProcessing(false);
     }
@@ -180,7 +180,7 @@ export const BackgroundRemovalSection: React.FC<
               {BACKGROUND_MODES.map((mode) => {
                 const ModeIcon = mode.icon;
                 return (
-                  <Button variant="ghost" key={mode.value} onClick={() => updateSettings({ mode: mode.value })} type="button" aria-label={`${mode.label} background mode`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex flex-col items-center gap-1 rounded p-2 transition-colors ${
+                  <Button variant="ghost" key={mode.value} onClick={() => updateSettings({ mode: mode.value })} type="button" aria-label={t("{label} background mode", { label: mode.label })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `flex flex-col items-center gap-1 rounded p-2 transition-colors ${
                       settings.mode === mode.value
                         ? "bg-primary/20 border border-primary"
                         : "bg-bg-1 hover:bg-background-primary border border-transparent"
@@ -197,7 +197,7 @@ export const BackgroundRemovalSection: React.FC<
 
           {settings.mode === "blur" && (
             <PropertySlider
-              label="Blur Amount"
+              label={t("Blur Amount")}
               min={0}
               max={50}
               step={1}
@@ -214,7 +214,7 @@ export const BackgroundRemovalSection: React.FC<
               </span>
               <div className="grid grid-cols-8 gap-1 mb-2">
                 {PRESET_COLORS.map((color) => (
-                  <Button variant="ghost" key={color} onClick={() => updateSettings({ backgroundColor: color })} style={{ backgroundColor: color }} type="button" aria-label={`Use ${color} background color`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `w-6 h-6 rounded border-2 transition-all ${
+                  <Button variant="ghost" key={color} onClick={() => updateSettings({ backgroundColor: color })} style={{ backgroundColor: color }} type="button" aria-label={t("Use {color} background color", { color })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `w-6 h-6 rounded border-2 transition-all ${
                       settings.backgroundColor === color
                         ? "border-primary scale-110"
                         : "border-transparent hover:scale-105"
@@ -224,7 +224,7 @@ export const BackgroundRemovalSection: React.FC<
               <ColorSelector
                 value={settings.backgroundColor}
                 onChange={(value) => updateSettings({ backgroundColor: value })}
-                label="Select replacement background color"
+                label={t("Select replacement background color")}
               />
             </div>
           )}
@@ -263,7 +263,7 @@ export const BackgroundRemovalSection: React.FC<
           )}
 
           <PropertySlider
-            label="Edge Smoothing"
+            label={t("Edge Smoothing")}
             min={0}
             max={10}
             step={1}
@@ -273,7 +273,7 @@ export const BackgroundRemovalSection: React.FC<
           />
 
           <PropertySlider
-            label="Detection Threshold"
+            label={t("Detection Threshold")}
             min={0}
             max={100}
             step={1}

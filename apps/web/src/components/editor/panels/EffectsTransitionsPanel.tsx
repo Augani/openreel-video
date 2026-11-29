@@ -1077,7 +1077,7 @@ const EffectCard: React.FC<{
           e.preventDefault();
           onApply();
         }
-      }} onMouseEnter={() => setIsHover(true)} onMouseLeave={() => setIsHover(false)} onFocus={(e) => setIsFocus(isKeyboardFocus(e.currentTarget))} onBlur={() => setIsFocus(false)} type="button" aria-label={`${def.label}. Drag onto a clip to apply, or double-click to apply to selected clip.`} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-border bg-bg-1 hover:bg-bg-2 p-0 workspace-catalog-card group relative flex flex-col items-stretch text-left cursor-grab active:cursor-grabbing">
+      }} onMouseEnter={() => setIsHover(true)} onMouseLeave={() => setIsHover(false)} onFocus={(e) => setIsFocus(isKeyboardFocus(e.currentTarget))} onBlur={() => setIsFocus(false)} type="button" aria-label={t("{label}. Drag onto a clip to apply, or double-click to apply to selected clip.", { label: def.label })} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-border bg-bg-1 hover:bg-bg-2 p-0 workspace-catalog-card group relative flex flex-col items-stretch text-left cursor-grab active:cursor-grabbing">
       <div
         data-effect-preview={def.id ?? def.type}
         className="relative aspect-video bg-bg-3 overflow-hidden"
@@ -1138,7 +1138,7 @@ const TransitionCard: React.FC<{
           onSelect();
           onApply();
         }
-      }} onMouseEnter={() => setIsHover(true)} onMouseLeave={() => setIsHover(false)} onFocus={(e) => setIsFocus(isKeyboardFocus(e.currentTarget))} onBlur={() => setIsFocus(false)} type="button" aria-label={`${def.label}. Drag onto a clip edge, or double-click to apply to the selected cut.`} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-border bg-bg-1 hover:bg-bg-2 p-0 workspace-catalog-card group relative flex flex-col items-stretch text-left cursor-grab active:cursor-grabbing">
+      }} onMouseEnter={() => setIsHover(true)} onMouseLeave={() => setIsHover(false)} onFocus={(e) => setIsFocus(isKeyboardFocus(e.currentTarget))} onBlur={() => setIsFocus(false)} type="button" aria-label={t("{label}. Drag onto a clip edge, or double-click to apply to the selected cut.", { label: def.label })} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-border bg-bg-1 hover:bg-bg-2 p-0 workspace-catalog-card group relative flex flex-col items-stretch text-left cursor-grab active:cursor-grabbing">
       <div className="workspace-transition-tile relative aspect-video overflow-hidden">
         <EffectLivePreview def={previewDef} active={isHover || isFocus} />
         {used && <span className="workspace-transition-used" aria-label={t("Used in timeline")} />}
@@ -1217,7 +1217,7 @@ export const EffectsPanel: React.FC = () => {
       if (selectedIds.length === 0) {
         toast.warning(
           translateNow("No clip selected"),
-          "Drag the effect onto a clip in the timeline, or select a clip and double-click.",
+          translateNow("Drag the effect onto a clip in the timeline, or select a clip and double-click."),
         );
         return;
       }
@@ -1227,7 +1227,7 @@ export const EffectsPanel: React.FC = () => {
           !track.locked && track.clips.some(clip => clip.id === id &&
             project.mediaLibrary.items.some(media => media.id === clip.mediaId && media.type === "video"))));
         if (!target || !(await applyEditorEffectToClip(target, { effectType: "stabilize" }))) {
-          toast.warning(translateNow("Select a video clip"), "Choose an unlocked video clip to adjust stabilization.");
+          toast.warning(translateNow("Select a video clip"), translateNow("Choose an unlocked video clip to adjust stabilization."));
         }
         return;
       }
@@ -1244,18 +1244,18 @@ export const EffectsPanel: React.FC = () => {
       if (appliedCount === 0) {
         toast.error(
           translateNow("Effect could not be applied"),
-          "The selected layers did not accept this effect.",
+          translateNow("The selected layers did not accept this effect."),
         );
         return;
       }
       toast.success(
         translateNow("Effect applied"),
-        `${def.label} added to ${appliedCount} clip${appliedCount > 1 ? "s" : ""}`,
+        (appliedCount > 1 ? translateNow("{label} added to {appliedCount} clips", { label: String(def.label), appliedCount: String(appliedCount) }) : translateNow("{label} added to {appliedCount} clip", { label: String(def.label), appliedCount: String(appliedCount) })),
       );
       if (appliedCount < selectedIds.length) {
         toast.warning(
           translateNow("Some layers were skipped"),
-          `${selectedIds.length - appliedCount} selected layer${selectedIds.length - appliedCount > 1 ? "s" : ""} could not accept the effect.`,
+          (selectedIds.length - appliedCount > 1 ? translateNow("{value} selected layers could not accept the effect.", { value: String(selectedIds.length - appliedCount) }) : translateNow("{value} selected layer could not accept the effect.", { value: String(selectedIds.length - appliedCount) })),
         );
       }
     },
@@ -1369,8 +1369,8 @@ export const EffectsPanel: React.FC = () => {
                           !(await setClipLutEnabled(selectedClip.id, enabled))
                         )
                           toast.error(
-                            translateNow("LUT could not be changed"),
-                            "Unlock the clip's track and try again.",
+                            t("LUT could not be changed"),
+                            t("Unlock the clip's track and try again."),
                           );
                       }}
                     />
@@ -1378,14 +1378,14 @@ export const EffectsPanel: React.FC = () => {
                 )}
                 {applied.map((effect) => (
                   <label key={effect.id}>
-                    <Button variant="ghost" aria-label={`Edit ${appliedEffectName(effect)}`} className="workspace-applied-effect-name"
+                    <Button variant="ghost" aria-label={t("Edit {appliedEffectName}", { appliedEffectName: appliedEffectName(effect) })} className="workspace-applied-effect-name"
                       onClick={() => useInspectorNavigationStore.getState().requestSection("video-effects", selectedClip.id)}>
                       <span aria-hidden="true" className="workspace-effect-grip">⋮⋮</span>
                       <span>{appliedEffectName(effect)}</span>
                     </Button>
                     <small>{appliedEffectValue(effect)}</small>
                     <Switch
-                      aria-label={`Enable ${effect.type}`}
+                      aria-label={t("Enable {type}", { type: effect.type })}
                       checked={effect.enabled}
                       onCheckedChange={(enabled) => {
                         void useProjectStore
@@ -1522,8 +1522,8 @@ const PresetLibraryFile: React.FC<{ hasPresets: boolean }> = ({ hasPresets }) =>
           event.target.value = "";
           if (!file) return;
           const outcome = await getGlobalTransitionPresets().importJson(await file.text());
-          if (outcome.ok) toast.success(translateNow("Preset library"), outcome.message);
-          else toast.error(translateNow("Preset library"), outcome.error);
+          if (outcome.ok) toast.success(t("Preset library"), outcome.message);
+          else toast.error(t("Preset library"), outcome.error);
         }}
       />
     </>
@@ -1612,7 +1612,7 @@ export const TransitionsPanel: React.FC = () => {
       if (selectedCount === 0) {
         toast.warning(
           translateNow("No clip selected"),
-          "Select a clip or two adjacent clips, then double-click the transition.",
+          translateNow("Select a clip or two adjacent clips, then double-click the transition."),
         );
         return;
       }
@@ -1660,7 +1660,7 @@ export const TransitionsPanel: React.FC = () => {
       if (!clipA) {
         toast.warning(
           translateNow("No compatible cut"),
-          "The selected clips must be adjacent on the same timeline track.",
+          translateNow("The selected clips must be adjacent on the same timeline track."),
         );
         return;
       }
@@ -1687,18 +1687,18 @@ export const TransitionsPanel: React.FC = () => {
         toast.error(
           translateNow("Transition failed"),
           result.error ??
-            "Could not create this transition at the selected cut.",
+            translateNow("Could not create this transition at the selected cut."),
         );
         return;
       }
       const transition = bridge.getTransition(result.transitionId);
       if (!transition || !(await addClipTransition(transition))) {
-        toast.error(translateNow("Transition failed"), "Could not save the transition.");
+        toast.error(translateNow("Transition failed"), translateNow("Could not save the transition."));
         return;
       }
       toast.success(
         translateNow("Transition applied"),
-        `${def.label} added to the selected cut.`,
+        translateNow("{label} added to the selected cut.", { label: String(def.label) }),
       );
     },
     [addClipTransition, getSelectedClipIds, duration],
@@ -1768,8 +1768,8 @@ export const TransitionsPanel: React.FC = () => {
           })}
         </div>
       <TransitionDurationField
-        label="Default duration"
-        ariaLabel="Default transition duration"
+        label={t("Default duration")}
+        ariaLabel={t("Default transition duration")}
         className="workspace-transition-library-duration"
         value={duration}
         frameRate={frameRate}
@@ -1839,7 +1839,7 @@ export const TransitionsPanel: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Set ${selectedTransition.label} as default transition`}
+            aria-label={t("Set {label} as default transition", { label: selectedTransition.label })}
             onClick={async () => {
               const { setDefaultTransition } = await import("../../../services/transition-presets");
               const outcome = await setDefaultTransition(
@@ -1848,8 +1848,8 @@ export const TransitionsPanel: React.FC = () => {
                   : { type: selectedTransition.type, duration: selectedTransition.duration ?? duration, params: selectedTransition.params ?? {}, label: selectedTransition.label },
                 selectedTransition.scope ?? "project",
               );
-              if (outcome.ok) toast.success(translateNow("Default transition"), outcome.message);
-              else toast.error(translateNow("Default transition"), outcome.error);
+              if (outcome.ok) toast.success(t("Default transition"), outcome.message);
+              else toast.error(t("Default transition"), outcome.error);
             }}
           >
             {t("Set as default")}
@@ -1858,7 +1858,7 @@ export const TransitionsPanel: React.FC = () => {
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Delete preset ${selectedTransition.label}`}
+              aria-label={t("Delete preset {label}", { label: selectedTransition.label })}
               onClick={async () => {
                 const { deleteTransitionPreset } = await import("../../../services/transition-presets");
                 const outcome =
@@ -1867,8 +1867,8 @@ export const TransitionsPanel: React.FC = () => {
                     : await deleteTransitionPreset(selectedTransition.presetId!);
                 if (outcome.ok) {
                   setSelectedTransition(TRANSITIONS[0]);
-                  toast.success(translateNow("Preset deleted"), outcome.message);
-                } else toast.error(translateNow("Preset"), outcome.error);
+                  toast.success(t("Preset deleted"), outcome.message);
+                } else toast.error(t("Preset"), outcome.error);
               }}
             >
               {t("Delete preset")}
@@ -1930,18 +1930,18 @@ export const TransitionsPanel: React.FC = () => {
               if (!isCurrent()) return;
               if (count)
                 toast.success(
-                  translateNow("Transitions applied"),
-                  `${selectedTransition.label} added to ${count} cuts.`,
+                  t("Transitions applied"),
+                  t("{label} added to {count} cuts.", { label: String(selectedTransition.label), count: String(count) }),
                 );
               else
                 toast.info(
-                  translateNow("No compatible cuts"),
-                  "Place adjacent video or image clips on an unlocked track.",
+                  t("No compatible cuts"),
+                  t("Place adjacent video or image clips on an unlocked track."),
                 );
             } catch (e) {
               toast.error(
-                translateNow("Could not apply transitions"),
-                e instanceof Error ? e.message : "Try again.",
+                t("Could not apply transitions"),
+                e instanceof Error ? e.message : t("Try again."),
               );
             } finally {
               owner.actionHistory.endGroup();
@@ -1950,7 +1950,7 @@ export const TransitionsPanel: React.FC = () => {
             }
           }}
         >
-          {`Apply ${selectedTransition.label} to ${eligibleCutCount === 1 ? "the cut" : `all ${eligibleCutCount ? `${eligibleCutCount} ` : ""}cuts`}`}
+          {t("Apply {label} to {value}", { label: selectedTransition.label, value: eligibleCutCount === 1 ? t("the cut") : `all ${eligibleCutCount ? `${eligibleCutCount} ` : ""}cuts` })}
         </Button>
       </div>
     </div>

@@ -237,7 +237,7 @@ export const Toolbar: React.FC = () => {
       if (!screenBlob || screenBlob.size === 0) {
         toast.error(
           translateNow("Recording failed"),
-          "No video data was captured. Please try again.",
+          translateNow("No video data was captured. Please try again."),
         );
         return;
       }

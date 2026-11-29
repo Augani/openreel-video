@@ -253,7 +253,7 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
           ref={clipRef}
           role="button"
           tabIndex={0}
-          aria-label={`Select text clip ${textClip.text || "Text"}`}
+          aria-label={t("Select text clip {value}", { value: textClip.text || "Text" })}
           aria-pressed={isSelected}
           data-locked={locked}
           onClick={handleClick}
@@ -285,7 +285,7 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
             transition: isInteracting ? 'none' : 'opacity 150ms, box-shadow 150ms',
           }}
         >
-          {isSelected && !locked && <TimelineTouchMoveHandle label={`Move ${textClip.text || "Text"}`} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
+          {isSelected && !locked && <TimelineTouchMoveHandle label={t("Move {value}", { value: textClip.text || "Text" })} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
           <div
             data-timeline-trim="left"
             aria-label={t("Trim start")}

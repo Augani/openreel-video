@@ -24,11 +24,12 @@ const IntensitySlider: React.FC<{
   value: number;
   onChange: (value: number) => void;
 }> = ({ value, onChange }) => {
+  const t = useT();
   const percentage = Math.round(value * 100);
 
   return (
     <PropertySlider
-      label="Intensity"
+      label={t("Intensity")}
       min={0}
       max={100}
       step={1}
@@ -227,7 +228,7 @@ export const LUTLoader: React.FC<LUTLoaderProps> = ({
         type="file"
         accept={".cube,.3dl"}
         className="hidden"
-        aria-label={`Load ${slotPrefix}LUT file`}
+        aria-label={t("Load {slotPrefix}LUT file", { slotPrefix })}
         onChange={(event) => {
           void handleFileSelect(event);
           event.currentTarget.value = "";
@@ -236,13 +237,13 @@ export const LUTLoader: React.FC<LUTLoaderProps> = ({
 
       {/* Load button or loaded LUT info */}
       {!lutData ? (
-        <Button onClick={handleLoadClick} type="button" aria-label={isLoading ? t("Loading...") : `Load ${slotPrefix}LUT (.cube, .3dl)`} disabled={(isLoading)} className="min-w-0 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none h-7 px-2.5 hover:bg-bg-3 w-full py-2 bg-bg-2 border border-border rounded-lg text-[10px] text-fg-2 hover:text-fg hover:border-text-secondary transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+        <Button onClick={handleLoadClick} type="button" aria-label={isLoading ? t("Loading...") : t("Load {slotPrefix}LUT (.cube, .3dl)", { slotPrefix: String(slotPrefix) })} disabled={(isLoading)} className="min-w-0 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none h-7 px-2.5 hover:bg-bg-3 w-full py-2 bg-bg-2 border border-border rounded-lg text-[10px] text-fg-2 hover:text-fg hover:border-text-secondary transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">{isLoading ? (
               <div className="w-3 h-3 border border-text-muted border-t-transparent rounded-full animate-spin" />
             ) : (
               <Upload size={12} />
             )}</span>
-          <span className="truncate">{isLoading ? t("Loading...") : `Load ${slotPrefix}LUT (.cube, .3dl)`}</span>
+          <span className="truncate">{isLoading ? t("Loading...") : t("Load {slotPrefix}LUT (.cube, .3dl)", { slotPrefix: String(slotPrefix) })}</span>
         </Button>
       ) : (
         <div className="space-y-2">
@@ -256,7 +257,7 @@ export const LUTLoader: React.FC<LUTLoaderProps> = ({
                 {lutData.size}x{lutData.size}x{lutData.size} LUT
               </span>
             </div>
-            <Button variant="ghost" size="icon-sm" onClick={handleRemoveLUT} type="button" aria-label={`Remove ${slotPrefix}LUT`} title={`Remove ${slotPrefix}LUT`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 p-1 text-fg-3 hover:text-fg transition-colors">
+            <Button variant="ghost" size="icon-sm" onClick={handleRemoveLUT} type="button" aria-label={t("Remove {slotPrefix}LUT", { slotPrefix })} title={t("Remove {slotPrefix}LUT", { slotPrefix })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 p-1 text-fg-3 hover:text-fg transition-colors">
               {<X size={14} />}
             </Button>
           </Card>
@@ -270,7 +271,7 @@ export const LUTLoader: React.FC<LUTLoaderProps> = ({
           <label className="block space-y-1">
             <span className="text-[10px] text-fg-2">{t("LUT colour space (HDR projects)")}</span>
             <select
-              aria-label={`${slotPrefix}LUT colour space`}
+              aria-label={t("{slotPrefix}LUT colour space", { slotPrefix })}
               value={lutData.space ?? "srgb"}
               onChange={(event) => handleSpaceChange(event.target.value as NonNullable<LUTData["space"]>)}
               className="h-7 w-full rounded-[6px] border border-border bg-bg-1 px-1.5 text-[11px] text-fg"
@@ -285,7 +286,7 @@ export const LUTLoader: React.FC<LUTLoaderProps> = ({
           </label>
 
           {/* Load different LUT button */}
-          <Button onClick={handleLoadClick} type="button" aria-label={`Load Different ${slotPrefix}LUT`} disabled={(isLoading)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 bg-transparent hover:bg-bg-2 w-full py-1.5 text-[10px] text-fg-3 hover:text-fg-2 transition-colors">
+          <Button onClick={handleLoadClick} type="button" aria-label={t("Load Different {slotPrefix}LUT", { slotPrefix })} disabled={(isLoading)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 bg-transparent hover:bg-bg-2 w-full py-1.5 text-[10px] text-fg-3 hover:text-fg-2 transition-colors">
             <span className="truncate">{t("Load Different LUT")}</span>
           </Button>
         </div>

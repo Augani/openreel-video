@@ -78,7 +78,7 @@ export const MatchColorPopover: React.FC<MatchColorPopoverProps> = ({ clipId }) 
         sampleTime(target, playhead),
       );
       if (!measured) {
-        toast.error(translateNow("Could not match color"), "Pause playback and make sure both clips have a visible frame.");
+        toast.error(translateNow("Could not match color"), translateNow("Pause playback and make sure both clips have a visible frame."));
         return;
       }
       measurement.current = measured;
@@ -134,8 +134,8 @@ export const MatchColorPopover: React.FC<MatchColorPopoverProps> = ({ clipId }) 
           </select>
         </label>
         <PropertySlider
-          label="Intensity"
-          ariaLabel="Match intensity"
+          label={t("Intensity")}
+          ariaLabel={t("Match intensity")}
           value={intensity}
           min={0}
           max={1}

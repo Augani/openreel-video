@@ -71,7 +71,7 @@ export function ExportDolbyOptions({ audio, onChange, surround }: ExportDolbyOpt
           max={DIALNORM_MAX}
           step={1}
           className="h-8 text-xs"
-          placeholder={`Auto (${DEFAULT_DIALNORM})`}
+          placeholder={t("Auto ({DEFAULT_DIALNORM})", { DEFAULT_DIALNORM })}
           value={audio.dialnorm ?? ""}
           onChange={(event) => {
             const raw = event.target.value.trim();

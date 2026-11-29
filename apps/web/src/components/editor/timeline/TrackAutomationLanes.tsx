@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   TRACK_LANE_RANGE,
@@ -57,6 +58,7 @@ interface LaneProps {
 type Drag = { index: number; x: number; y: number; moved: boolean; inserted: boolean };
 
 function AutomationLaneImpl({ track, lane, pixelsPerSecond, width, locked, onCommit }: LaneProps) {
+  const t = useT();
   const stored = track.automation?.[lane];
   const [draft, setDraftState] = useState<AutomationPoint[] | null>(null);
   const draftRef = useRef<AutomationPoint[] | null>(null);
@@ -170,7 +172,7 @@ function AutomationLaneImpl({ track, lane, pixelsPerSecond, width, locked, onCom
       data-automation-lane={lane}
       data-automation-track={track.id}
       role="group"
-      aria-label={`${track.name} ${LANE_LABEL[lane]} automation`}
+      aria-label={t("{name} {value} automation", { name: track.name, value: LANE_LABEL[lane] })}
       className="relative border-b border-border/50 bg-background-secondary/10 text-fg-muted"
       style={{ height, width, cursor: locked ? "not-allowed" : "crosshair", touchAction: "none" }}
       onPointerDown={pressSurface}
@@ -201,7 +203,7 @@ function AutomationLaneImpl({ track, lane, pixelsPerSecond, width, locked, onCom
               strokeWidth={1.6}
               vectorEffect="non-scaling-stroke"
             >
-              <title>{`${p.time.toFixed(2)} s, ${formatLaneValue(lane, p.value)}. Drag to move, double-click or Alt-click to delete`}</title>
+              <title>{t("{value} s, {laneValue}. Drag to move, double-click or Alt-click to delete", { value: p.time.toFixed(2), laneValue: formatLaneValue(lane, p.value) })}</title>
             </circle>
             <circle
               data-automation-hit={index}

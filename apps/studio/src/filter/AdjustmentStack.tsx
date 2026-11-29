@@ -46,7 +46,7 @@ export function AdjustmentStack({
           >
             <Icon name="layers" size={12} />
             <button type="button" onClick={() => onSelect(a.id)} className="flex-1 truncate text-left">{a.name}</button>
-            <button type="button" onClick={() => onRemove(a.id)} aria-label={`Remove ${a.name}`} className="text-zinc-600 hover:text-red-400">
+            <button type="button" onClick={() => onRemove(a.id)} aria-label={t("Remove {name}", { name: a.name })} className="text-zinc-600 hover:text-red-400">
               <Icon name="x" size={12} />
             </button>
           </div>

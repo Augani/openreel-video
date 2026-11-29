@@ -21,7 +21,6 @@ import {
 } from "../../../services/plugin-service";
 import { toast } from "../../../stores/notification-store";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 
 interface Report {
   readonly kind: "success" | "error";
@@ -67,7 +66,7 @@ function PluginRow({ plugin }: { plugin: LoadedPlugin }) {
             >
               {health.state === "failed"
                 ? `${health.tripped ? "Bypassed after repeated failures" : "Last frame failed"}: ${health.error ?? "unknown error"}`
-                : `Shader error, using the CPU fallback: ${health.gpuError ?? ""}`}
+                : t("Shader error, using the CPU fallback: {value}", { value: String(health.gpuError ?? "") })}
             </p>
           ) : null}
         </div>
@@ -81,14 +80,14 @@ function PluginRow({ plugin }: { plugin: LoadedPlugin }) {
             variant="secondary"
             size="sm"
             disabled={busy}
-            aria-label={`Uninstall ${manifest.name}`}
+            aria-label={t("Uninstall {name}", { name: manifest.name })}
             onClick={async () => {
               setBusy(true);
               try {
                 await uninstallPlugin(manifest.id);
-                toast.success(translateNow("Plugin uninstalled"), `${manifest.name} was removed. Effects that use it are kept and will render again once it is reinstalled.`);
+                toast.success(t("Plugin uninstalled"), t("{name} was removed. Effects that use it are kept and will render again once it is reinstalled.", { name: String(manifest.name) }));
               } catch (error) {
-                toast.error(translateNow("Could not uninstall"), error instanceof Error ? error.message : String(error));
+                toast.error(t("Could not uninstall"), error instanceof Error ? error.message : String(error));
               } finally {
                 setBusy(false);
               }

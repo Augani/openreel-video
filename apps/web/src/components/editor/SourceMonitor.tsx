@@ -32,7 +32,6 @@ import { MonitorTabs } from "./MonitorTabs";
 import { SourcePatch } from "./SourcePatch";
 import { useSourceVrViewStore } from "../../stores/vr-view-store";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 
 // The Source monitor VR view loads the first time it is switched on for a VR clip.
 const SourceVrOverlay = React.lazy(() => import("./preview/SourceVrOverlay").then((m) => ({ default: m.SourceVrOverlay })));
@@ -76,7 +75,7 @@ function SourceHistory({ current }: { current: MediaItem | undefined }) {
             data-testid="source-history-item"
             onSelect={() => {
               const outcome = openInSourceMonitor(item.id);
-              if (!outcome.success) toast.warning(translateNow("Source monitor"), outcome.message ?? "");
+              if (!outcome.success) toast.warning(t("Source monitor"), outcome.message ?? "");
             }}
             className={item.id === current?.id ? "font-medium text-accent" : undefined}
           >
@@ -442,7 +441,7 @@ export function SourceMonitor() {
           </Button>
           <Button type="button" variant="ghost" size="sm" data-testid="reverse-match-frame" title={t("Reverse Match Frame (Shift+F)")} onMouseDown={noFocusSteal} disabled={!media} onClick={() => runWithToast("Reverse match frame", reverseMatchFrame)}>{t("Find in sequence")}</Button>
           <span className="font-mono text-[11px] tabular-nums text-fg-3" data-testid="source-duration">
-            {media ? `Dur ${tc(rangeLength)}` : ""}
+            {media ? t("Dur {value}", { value: String(tc(rangeLength)) }) : ""}
           </span>
         </div>
       </div>
@@ -503,7 +502,7 @@ export function SourceMonitor() {
             playsInline
             draggable
             onDragStart={onDragStart("both")}
-            aria-label={`Source frame ${tc(position)}`}
+            aria-label={t("Source frame {tc}", { tc: tc(position) })}
             data-testid="source-video"
             className="max-h-full max-w-full bg-black object-contain"
           />
@@ -542,7 +541,7 @@ export function SourceMonitor() {
               key={m.id}
               type="button"
               data-testid="source-marker-tick"
-              aria-label={`Go to marker ${m.label}`}
+              aria-label={t("Go to marker {label}", { label: m.label })}
               title={m.label}
               onMouseDown={noFocusSteal}
               onClick={() => seekSource(m.time)}
@@ -634,7 +633,7 @@ export function SourceMonitor() {
                   onMouseDown={noFocusSteal}
                   onClick={() =>
                     void makeSubclipFromSource({ restrictTrims: restrictSubclip }).then((outcome) =>
-                      outcome.success ? toast.info(translateNow("Make Subclip"), outcome.message) : toast.warning(translateNow("Make Subclip"), outcome.message),
+                      outcome.success ? toast.info(t("Make Subclip"), outcome.message) : toast.warning(t("Make Subclip"), outcome.message),
                     )
                   }
                 >

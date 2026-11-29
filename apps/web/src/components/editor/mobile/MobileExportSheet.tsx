@@ -91,7 +91,7 @@ export function MobileExportSheet({ open, onOpenChange, settings, onSettingsChan
           <Button className="mobile-export-primary" disabled={disabled} onClick={onExport}>{checking ? t("Checking encoder…") : delivery === "file" ? t("Choose a file location") : t("Save to device")}</Button>
           {onAddToQueue && <Button variant="secondary" className="mobile-export-queue" disabled={disabled} onClick={onAddToQueue}>{t("Add to queue")}</Button>}
           <div className="mobile-export-share"><span>{t("Share to")}</span><div>
-            {shares.map(share => <Popover key={share.label}><PopoverTrigger asChild><Button variant="ghost" className="mobile-export-share-target" aria-label={`Export for ${share.label}`}><span>{share.glyph}</span><span>{t(share.label)}</span></Button></PopoverTrigger>
+            {shares.map(share => <Popover key={share.label}><PopoverTrigger asChild><Button variant="ghost" className="mobile-export-share-target" aria-label={t("Export for {label}", { label: share.label })}><span>{share.glyph}</span><span>{t(share.label)}</span></Button></PopoverTrigger>
               <PopoverContent className="mobile-export-share-options" collisionPadding={16}>
                 <strong>{t("Export for")} {t(share.label)}</strong><p>{t("Save the video, then upload it in")} {t(share.label)}. Your current canvas and framing are preserved.</p>
                 <Button disabled={disabled} onClick={onExport}>{t("Export current settings")}</Button>

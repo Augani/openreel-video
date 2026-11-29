@@ -192,7 +192,7 @@ export default function ConnectModel({ onContinue, onLearn, onLater }: ConnectMo
               <span className="text-xs text-fg-3">
                 {local
                   ? ollama.status === "found"
-                    ? `Detected · ${ollama.models.length} ${ollama.models.length === 1 ? "model" : "models"}`
+                    ? (ollama.models.length === 1 ? t("Detected · {length} model", { length: String(ollama.models.length) }) : t("Detected · {length} models", { length: String(ollama.models.length) }))
                     : ollama.status === "checking"
                       ? t("Looking for Ollama…")
                       : c.subtitle

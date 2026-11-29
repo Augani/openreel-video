@@ -155,7 +155,7 @@ export function CaptionQcPanel() {
           </p>
         ) : !visible.length ? (
           <p className="px-3 py-6 text-center text-[11px] text-fg-3" data-testid="caption-qc-clear">
-            {report.issues.length ? t("No errors.") : `All ${report.cueCount} captions pass.`}
+            {report.issues.length ? t("No errors.") : t("All {cueCount} captions pass.", { cueCount: String(report.cueCount) })}
           </p>
         ) : (
           <ul className="m-0 list-none p-1" aria-label={t("Caption issues")}>

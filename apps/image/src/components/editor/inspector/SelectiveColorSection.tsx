@@ -149,10 +149,10 @@ export function SelectiveColorSection({ layer }: Props) {
           </div>
 
           <div className="space-y-2">
-            <ColorSlider label="Cyan" value={currentRange.cyan} onChange={(v) => handleValueChange('cyan', v)} />
-            <ColorSlider label="Magenta" value={currentRange.magenta} onChange={(v) => handleValueChange('magenta', v)} />
-            <ColorSlider label="Yellow" value={currentRange.yellow} onChange={(v) => handleValueChange('yellow', v)} />
-            <ColorSlider label="Black" value={currentRange.black} onChange={(v) => handleValueChange('black', v)} />
+            <ColorSlider label={t("Cyan")} value={currentRange.cyan} onChange={(v) => handleValueChange('cyan', v)} />
+            <ColorSlider label={t("Magenta")} value={currentRange.magenta} onChange={(v) => handleValueChange('magenta', v)} />
+            <ColorSlider label={t("Yellow")} value={currentRange.yellow} onChange={(v) => handleValueChange('yellow', v)} />
+            <ColorSlider label={t("Black")} value={currentRange.black} onChange={(v) => handleValueChange('black', v)} />
           </div>
 
           <div className="flex gap-1 pt-1">

@@ -269,7 +269,7 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
           ref={clipRef}
           role="button"
           tabIndex={0}
-          aria-label={`Select ${shapeLabel} clip`}
+          aria-label={t("Select {shapeLabel} clip", { shapeLabel })}
           aria-pressed={isSelected}
           data-locked={locked}
           onClick={handleClick}
@@ -300,7 +300,7 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
             transition: isInteracting ? 'none' : 'opacity 150ms, box-shadow 150ms',
           }}
         >
-          {isSelected && !locked && <TimelineTouchMoveHandle label="Move graphic" onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
+          {isSelected && !locked && <TimelineTouchMoveHandle label={t("Move graphic")} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
           <div
             data-timeline-trim="left"
             aria-label={t("Trim start")}

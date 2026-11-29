@@ -415,7 +415,7 @@ export function MarkersPanel() {
                           variant="ghost"
                           size="icon-sm"
                           className="h-6 w-6"
-                          aria-label={`Delete marker ${marker.label || "Untitled"}`}
+                          aria-label={t("Delete marker {value}", { value: marker.label || "Untitled" })}
                           onClick={(event) => {
                             event.stopPropagation();
                             void removeMarker(marker.id);

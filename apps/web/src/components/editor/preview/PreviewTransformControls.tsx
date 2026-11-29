@@ -30,8 +30,8 @@ export function PreviewTransformControls({ kind, aspectLocked, onToggleAspect, o
   return <>
     {showBorder && <div className="workspace-transform-border absolute inset-0 pointer-events-none" />}
     <Button variant="ghost" size="icon"
-      aria-label={`Move selected ${kind}`}
-      title={`Drag to move ${kind}`}
+      aria-label={t("Move selected {kind}", { kind })}
+      title={t("Drag to move {kind}", { kind })}
       className="workspace-transform-move absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-8 w-8 rounded-full p-0 cursor-move pointer-events-auto"
       style={moveStyle}
       onMouseDown={onMove}
@@ -49,8 +49,8 @@ export function PreviewTransformControls({ kind, aspectLocked, onToggleAspect, o
       // control returns keyboard users to the canvas; inspector size fields
       // retain precise keyboard resizing without eight extra tab stops.
       tabIndex={-1}
-      aria-label={`Resize ${kind} from ${handle.label}`}
-      title={`Drag to resize from ${handle.label}`}
+      aria-label={t("Resize {kind} from {label}", { kind, label: handle.label })}
+      title={t("Drag to resize from {label}", { label: handle.label })}
       data-resize-handle={handle.position}
       className={`workspace-transform-resize absolute -translate-x-1/2 -translate-y-1/2 p-0 pointer-events-auto ${handle.className}`}
       onMouseDown={event => onResize(event, handle.position)}

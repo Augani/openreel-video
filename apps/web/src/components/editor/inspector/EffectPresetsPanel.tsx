@@ -84,13 +84,13 @@ export const EffectPresetsPanel: React.FC<{
         ) : (
           <ul className="space-y-1">
             {presets.map((preset) => (
-              <li key={preset.id} className="flex items-center gap-1" aria-label={`Preset ${preset.name}`}>
-                <span className="min-w-0 flex-1 truncate text-[11px]" title={`${preset.effects.length} effects, ${preset.keyframes.length} keyframes, ${preset.timing} timing`}>{preset.name}</span>
-                <Button type="button" variant="outline" size="sm" className="h-6 px-1.5 text-[10px]" aria-label={`Apply preset ${preset.name}`} disabled={disabled}
+              <li key={preset.id} className="flex items-center gap-1" aria-label={t("Preset {name}", { name: preset.name })}>
+                <span className="min-w-0 flex-1 truncate text-[11px]" title={t("{length} effects, {length2} keyframes, {timing} timing", { length: preset.effects.length, length2: preset.keyframes.length, timing: preset.timing })}>{preset.name}</span>
+                <Button type="button" variant="outline" size="sm" className="h-6 px-1.5 text-[10px]" aria-label={t("Apply preset {name}", { name: preset.name })} disabled={disabled}
                   onClick={() => void applyEffectPresetToClip(clipId, preset.id, "append").then(report)}>{t("Apply")}</Button>
-                <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" aria-label={`Replace effects with preset ${preset.name}`} disabled={disabled}
+                <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" aria-label={t("Replace effects with preset {name}", { name: preset.name })} disabled={disabled}
                   onClick={() => void applyEffectPresetToClip(clipId, preset.id, "replace").then(report)}>{t("Replace")}</Button>
-                <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 hover:text-red-400" aria-label={`Delete preset ${preset.name}`}
+                <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 hover:text-red-400" aria-label={t("Delete preset {name}", { name: preset.name })}
                   onClick={() => void deleteEffectPreset(preset.id).then(report)}><Trash2 size={12} aria-hidden /></Button>
               </li>
             ))}

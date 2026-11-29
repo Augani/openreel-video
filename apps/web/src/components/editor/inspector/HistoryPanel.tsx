@@ -142,17 +142,17 @@ export const HistoryPanel: React.FC = () => {
           </span>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={handleUndo} type="button" aria-label={`Undo (${undoCount})`} title={`Undo (${undoCount})`} disabled={(!canUndo())} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+          <Button variant="ghost" size="icon-sm" onClick={handleUndo} type="button" aria-label={t("Undo ({undoCount})", { undoCount })} title={t("Undo ({undoCount})", { undoCount })} disabled={(!canUndo())} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
             {<Undo2 size={14} aria-hidden />}
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={handleRedo} type="button" aria-label={`Redo (${redoCount})`} title={`Redo (${redoCount})`} disabled={(!canRedo())} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
+          <Button variant="ghost" size="icon-sm" onClick={handleRedo} type="button" aria-label={t("Redo ({redoCount})", { redoCount })} title={t("Redo ({redoCount})", { redoCount })} disabled={(!canRedo())} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
             {<Redo2 size={14} aria-hidden />}
           </Button>
         </div>
       </div>
 
       <div className="border-b border-border">
-        <Button variant="ghost" onClick={() => setShowSnapshots(!showSnapshots)} type="button" aria-label={`${showSnapshots ? "Hide" : "Show"} snapshots`} className="group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-2 w-full">
+        <Button variant="ghost" onClick={() => setShowSnapshots(!showSnapshots)} type="button" aria-label={showSnapshots ? t("Hide snapshots") : t("Show snapshots")} className="group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-2 w-full">
           <div className="flex items-center gap-2">
             {showSnapshots ? (
               <ChevronDown size={12} aria-hidden />
@@ -188,7 +188,7 @@ export const HistoryPanel: React.FC = () => {
                     </span>
                   </div>
                 </div>
-                <Button variant="ghost" size="icon-sm" onClick={() => handleDeleteSnapshot(snapshot.id)} type="button" aria-label={`Delete snapshot ${snapshot.name}`} title={`Delete snapshot ${snapshot.name}`} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 text-fg-3 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all">
+                <Button variant="ghost" size="icon-sm" onClick={() => handleDeleteSnapshot(snapshot.id)} type="button" aria-label={t("Delete snapshot {name}", { name: snapshot.name })} title={t("Delete snapshot {name}", { name: snapshot.name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 text-fg-3 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all">
                   {<Trash2 size={10} aria-hidden />}
                 </Button>
               </Card>

@@ -125,7 +125,7 @@ function SpeakerLabel({ name, color, onRename }: { name?: string; color?: string
   return editing ? (
     <Input
       autoFocus
-      aria-label={`Rename speaker ${name}`}
+      aria-label={t("Rename speaker {name}", { name })}
       value={draft}
       onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={commit}
@@ -143,7 +143,7 @@ function SpeakerLabel({ name, color, onRename }: { name?: string; color?: string
     <button
       type="button"
       title={t("Rename speaker")}
-      aria-label={`Speaker ${name}. Click to rename`}
+      aria-label={t("Speaker {name}. Click to rename", { name })}
       onClick={() => setEditing(true)}
       className="flex select-none items-center gap-1 rounded px-1 text-[11px] font-semibold text-accent hover:bg-bg-3"
       style={color ? { color } : undefined}
@@ -214,7 +214,7 @@ function SpeakerRow({
     <li className="flex items-center gap-1.5">
       <input
         type="color"
-        aria-label={`Colour for ${profile.name}`}
+        aria-label={t("Colour for {name}", { name: profile.name })}
         title={t("Speaker and caption colour")}
         value={/^#[0-9a-f]{6}$/i.test(profile.color) ? profile.color : "#ffffff"}
         onChange={(e) => void updateSpeakerProfile(profile.name, { color: e.currentTarget.value }).then(report)}
@@ -224,7 +224,7 @@ function SpeakerRow({
         <SpeakerLabel name={profile.name} onRename={onRename} />
       </span>
       <select
-        aria-label={`Caption position for ${profile.name}`}
+        aria-label={t("Caption position for {name}", { name: profile.name })}
         title={t("Where this speaker's captions sit")}
         value={profile.position ?? POSITION_AUTO}
         onChange={(e) => {
@@ -242,7 +242,7 @@ function SpeakerRow({
       </select>
       {others.length > 0 && (
         <select
-          aria-label={`Merge ${profile.name} into another speaker`}
+          aria-label={t("Merge {name} into another speaker", { name: profile.name })}
           title={t("Merge this speaker into another (one undo step)")}
           value=""
           onChange={(e) => {
@@ -459,7 +459,7 @@ export function TranscriptPanel() {
 
   const report = (label: string, outcome: { success: boolean; message?: string; removed?: number }) => {
     if (outcome.success)
-      toast.success(label, outcome.removed !== undefined ? `Removed ${seconds(outcome.removed)}` : undefined);
+      toast.success(label, outcome.removed !== undefined ? translateNow("Removed {value}", { value: String(seconds(outcome.removed)) }) : undefined);
     else toast.error(translateNow("{label} failed", { label }), outcome.message);
   };
 
@@ -687,7 +687,7 @@ export function TranscriptPanel() {
             disabled={!selectedRange}
             onClick={deleteSelection}
           >
-            {t("Delete")}{selectedCount ? ` ${selectedCount} word${selectedCount === 1 ? "" : "s"}` : ""}
+            {t("Delete")}{selectedCount ? (selectedCount === 1 ? t(" {selectedCount} word", { selectedCount: String(selectedCount) }) : t(" {selectedCount} words", { selectedCount: String(selectedCount) })) : ""}
           </Button>
         </div>
 
@@ -720,7 +720,7 @@ export function TranscriptPanel() {
                 {fillers.map((f) => (
                   <li key={f.wordStart} className="flex items-center gap-2 text-[11px] text-fg-2">
                     <Checkbox
-                      aria-label={`Remove "${f.text}" at ${seconds(f.start)}`}
+                      aria-label={t("Remove \"{text}\" at {seconds}", { text: f.text, seconds: seconds(f.start) })}
                       className="size-3.5"
                       checked={!skipped.has(f.wordStart)}
                       onCheckedChange={(on) =>
@@ -775,7 +775,7 @@ export function TranscriptPanel() {
             </label>
             <p className="text-[11px] text-fg-3" aria-live="polite">
               {pauses.length
-                ? `${pauses.length} pause${pauses.length === 1 ? "" : "s"}, ${seconds(pauseTotal)} would be removed (0.20s of breathing room is kept).`
+                ? t("{length} pause{value}, {value2} would be removed (0.20s of breathing room is kept).", { length: String(pauses.length), value: String(pauses.length === 1 ? "" : "s"), value2: String(seconds(pauseTotal)) })
                 : t("No pauses that long.")}
             </p>
             <Button type="button" className="h-7 w-full text-[11px]" disabled={!pauses.length} onClick={applyPauses}>
@@ -892,7 +892,7 @@ export function TranscriptPanel() {
               checked={!trackHidden}
               onCheckedChange={(visible) => {
                 void setCaptionTrackInPicture(activeTrack, visible).then((o) => {
-                  if (!o.success) toast.error(translateNow("Could not change the picture"), o.message);
+                  if (!o.success) toast.error(t("Could not change the picture"), o.message);
                 });
               }}
             />

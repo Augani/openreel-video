@@ -411,7 +411,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
             <Button
               variant="ghost"
               className="h-auto min-w-0 flex-1 justify-start gap-1.5 p-0 text-[11px] font-medium hover:bg-transparent"
-              aria-label={`${open ? "Collapse" : "Expand"} noise reduction`}
+              aria-label={open ? t("Collapse noise reduction") : t("Expand noise reduction")}
             >
               <ChevronDown
                 className={`size-3 shrink-0 transition-transform ${open ? "" : "-rotate-90"}`}
@@ -463,7 +463,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
                 >
                   <RadioGroupItem
                     value={preset.id}
-                    aria-label={`Use ${preset.label} noise reduction`}
+                    aria-label={t("Use {label} noise reduction", { label: preset.label })}
                     className="mt-0.5 shrink-0"
                     onClick={() => {
                       if (activePreset.id === preset.id) void learn(preset.id);
@@ -553,7 +553,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
               </p>
             </div>
             <PropertySlider
-              label="Threshold"
+              label={t("Threshold")}
               value={config.threshold}
               min={-80}
               max={0}
@@ -562,7 +562,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
               isDisabled={busy}
             />
             <PropertySlider
-              label="Reduction"
+              label={t("Reduction")}
               value={config.reduction * 100}
               min={0}
               max={100}
@@ -571,7 +571,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
               isDisabled={busy}
             />
             <PropertySlider
-              label="Attack"
+              label={t("Attack")}
               value={config.attack ?? 10}
               min={0}
               max={100}
@@ -580,7 +580,7 @@ function NoiseReductionControls({ scope }: { scope: NoiseReductionScope }) {
               isDisabled={busy}
             />
             <PropertySlider
-              label="Release"
+              label={t("Release")}
               value={config.release ?? 100}
               min={0}
               max={500}

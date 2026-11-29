@@ -26,7 +26,7 @@ export async function copyText(value: string, label: string): Promise<boolean> {
     toast.success(translateNow("{label} copied", { label }));
     return true;
   } catch {
-    toast.error(translateNow("Copy failed"), "Clipboard is unavailable.");
+    toast.error(translateNow("Copy failed"), translateNow("Clipboard is unavailable."));
     return false;
   }
 }
@@ -159,8 +159,8 @@ export const ConnectSnippets: React.FC<ConnectSnippetsProps> = ({ status, onRetr
           <button
             type="button"
             onClick={() => void onCopy(tab)}
-            aria-label={`Copy ${active.label.toLowerCase()}`}
-            title={`Copy ${active.label.toLowerCase()}`}
+            aria-label={t("Copy {value}", { value: active.label.toLowerCase() })}
+            title={t("Copy {value}", { value: active.label.toLowerCase() })}
             className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-fg-2 outline-none transition-colors hover:bg-bg-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
           >
             {copied === tab ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}

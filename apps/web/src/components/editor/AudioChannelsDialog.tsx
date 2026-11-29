@@ -108,7 +108,7 @@ export function AudioChannelsDialog() {
       const map = isIdentityChannelMap(draft, sourceChannels) && !overridesPreset ? null : draft;
       const result = await setClipChannelMap(targets.map(({ clip }) => clip.id), map);
       if (result.success) close();
-      else toast.error(translateNow("Audio channels not changed"), result.error?.message ?? "The clips could not be updated.");
+      else toast.error(translateNow("Audio channels not changed"), result.error?.message ?? translateNow("The clips could not be updated."));
     } finally {
       setBusy(false);
     }
@@ -119,7 +119,7 @@ export function AudioChannelsDialog() {
     try {
       const result = await splitClipToMono(first.clip.id);
       if (result.success) close();
-      else toast.error(translateNow("Could not split to mono"), result.error?.message ?? "The clip could not be split.");
+      else toast.error(translateNow("Could not split to mono"), result.error?.message ?? translateNow("The clip could not be split."));
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export function AudioChannelsDialog() {
       <DialogContent className="w-[calc(100vw-32px)] max-w-lg gap-4" data-testid="audio-channels-dialog">
         <DialogHeader>
           <DialogTitle>{t("Modify clip: Audio channels")}</DialogTitle>
-          <DialogDescription className="truncate">{title}{targets.length === 1 ? ` · ${sourceChannels}-channel source` : ` · up to ${sourceChannels} source channels`}</DialogDescription>
+          <DialogDescription className="truncate">{title}{targets.length === 1 ? t(" · {sourceChannels}-channel source", { sourceChannels: String(sourceChannels) }) : t(" · up to {sourceChannels} source channels", { sourceChannels: String(sourceChannels) })}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">
@@ -186,7 +186,7 @@ export function AudioChannelsDialog() {
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        aria-label={`${outputNames[output]} plays ${column.key === MIX_CHANNELS ? "a mix of all source channels" : column.key === SILENT_CHANNEL ? "nothing" : `source ${column.label}`}`}
+                        aria-label={t("{value} plays {value2}", { value: outputNames[output], value2: column.key === MIX_CHANNELS ? t("a mix of all source channels") : column.key === SILENT_CHANNEL ? "nothing" : `source ${column.label}` })}
                         data-testid={`audio-channels-cell-${output}-${column.key === MIX_CHANNELS ? "mix" : column.key === SILENT_CHANNEL ? "off" : column.key}`}
                         onClick={() => setOutput(output, column.key)}
                         className={cn("h-5 w-5 rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary", selected ? "border-primary bg-primary" : "border-border bg-transparent hover:border-fg-2")}

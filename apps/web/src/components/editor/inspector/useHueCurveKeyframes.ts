@@ -99,7 +99,7 @@ export function useHueCurveKeyframes(
         if (after === before) continue;
         const animatedCurve = hueCurveHasKeyframes(keyframes, kind);
         if (animatedCurve && after.length !== before.length) {
-          toast.warning(translateNow("Hue curve is keyframed"), "Remove this curve's keyframes before adding or removing points.");
+          toast.warning(translateNow("Hue curve is keyframed"), translateNow("Remove this curve's keyframes before adding or removing points."));
           continue;
         }
         const storedPoints = normalizeHueCurvePoints(stored[kind]);

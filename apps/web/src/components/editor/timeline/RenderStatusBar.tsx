@@ -183,7 +183,7 @@ export const RenderCacheControls = React.memo(function RenderCacheControls() {
         aria-label={t("Delete render files")}
         title={
           snapshot.frameCount > 0
-            ? `Delete render files (${formatBytes(snapshot.bytes)} cached)`
+            ? t("Delete render files ({value} cached)", { value: String(formatBytes(snapshot.bytes)) })
             : t("Delete render files")
         }
         disabled={snapshot.frameCount === 0 && !rendering}

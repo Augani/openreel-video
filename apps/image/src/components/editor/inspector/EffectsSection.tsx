@@ -87,7 +87,7 @@ export function EffectsSection({ layer }: Props) {
       <div>
         <EffectHeader
           icon={Droplets}
-          label="Drop Shadow"
+          label={t("Drop Shadow")}
           enabled={layer.shadow.enabled}
           isOpen={openSection === 'shadow'}
           onToggle={() => toggleSection('shadow')}
@@ -167,7 +167,7 @@ export function EffectsSection({ layer }: Props) {
       <div>
         <EffectHeader
           icon={CircleDot}
-          label="Inner Shadow"
+          label={t("Inner Shadow")}
           enabled={layer.innerShadow?.enabled ?? false}
           isOpen={openSection === 'innerShadow'}
           onToggle={() => toggleSection('innerShadow')}
@@ -247,7 +247,7 @@ export function EffectsSection({ layer }: Props) {
       <div>
         <EffectHeader
           icon={Pencil}
-          label="Stroke"
+          label={t("Stroke")}
           enabled={layer.stroke.enabled}
           isOpen={openSection === 'stroke'}
           onToggle={() => toggleSection('stroke')}
@@ -316,7 +316,7 @@ export function EffectsSection({ layer }: Props) {
       <div>
         <EffectHeader
           icon={Sparkles}
-          label="Outer Glow"
+          label={t("Outer Glow")}
           enabled={layer.glow.enabled}
           isOpen={openSection === 'glow'}
           onToggle={() => toggleSection('glow')}

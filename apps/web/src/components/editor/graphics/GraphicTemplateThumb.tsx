@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   expandGraphicInstance,
@@ -123,6 +124,7 @@ export function templateCaption(template: GraphicTemplate): string {
 }
 
 export const GraphicTemplateThumb: React.FC<{ template: GraphicTemplate; className?: string; /** Full-width cards render at a higher stored width so text stays crisp. */ wide?: boolean }> = ({ template, className, wide }) => {
+  const localizeText = useT();
   const ref = useRef<HTMLCanvasElement>(null);
   const width = useProjectStore((state) => state.project.settings.width);
   const height = useProjectStore((state) => state.project.settings.height);
@@ -198,7 +200,7 @@ export const GraphicTemplateThumb: React.FC<{ template: GraphicTemplate; classNa
       height={frame.height}
       style={{ aspectRatio: `${displayLayoutWidth(frame.width, frame.pixelAspect)} / ${frame.height}` }}
       role="img"
-      aria-label={`${template.name} preview`}
+      aria-label={localizeText("{name} preview", { name: template.name })}
       className={className ?? "block w-full rounded-[3px] bg-black/40"}
     />
   );

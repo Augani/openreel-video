@@ -171,14 +171,14 @@ export function ShaderPreviewBrowser({
         placeholder={
           sample === "effect" ? t("Search effects") : t("Search materials")
         }
-        aria-label={`Search ${label.toLowerCase()}`}
+        aria-label={t("Search {value}", { value: label.toLowerCase() })}
         className="h-8 w-full rounded-[7px] border border-border bg-bg-2 px-2.5 py-0 text-xs text-fg outline-none transition-colors placeholder:text-fg-4 focus:border-accent md:text-xs"
       />
       {collections.length > 2 ? (
         <div
           className="flex gap-1 overflow-x-auto pb-0.5"
           role="group"
-          aria-label={`${label} collections`}
+          aria-label={t("{label} collections", { label })}
         >
           {collections.map((entry) => {
             const count =

@@ -58,7 +58,6 @@ import {
 } from "../../../services/clip-recipes";
 import { toast } from "../../../stores/notification-store";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 const recipes = [
   {
     id: "silence",
@@ -325,21 +324,21 @@ export function WorkspaceRecipesPanel() {
                             );
                             if (!selectedClip) {
                               toast.warning(
-                                translateNow("Select a clip"),
-                                "Choose the clip that should receive this recipe.",
+                                t("Select a clip"),
+                                t("Choose the clip that should receive this recipe."),
                               );
                               return;
                             }
                             setApplying(true);
                             try {
                               await applyClipRecipe(recipe, selectedClip.id);
-                              toast.success(translateNow("Recipe applied"), recipe.name);
+                              toast.success(t("Recipe applied"), recipe.name);
                             } catch (error) {
                               toast.error(
-                                translateNow("Recipe could not be applied"),
+                                t("Recipe could not be applied"),
                                 error instanceof Error
                                   ? error.message
-                                  : "Try again.",
+                                  : t("Try again."),
                               );
                             } finally {
                               setApplying(false);
@@ -385,8 +384,8 @@ export function WorkspaceRecipesPanel() {
                               data-testid="silence-preview"
                             >
                               {silenceCount === 0
-                                ? `No pauses found in ${silenceClipName}`
-                                : `${silenceCount} ${silenceCount === 1 ? "silence" : "silences"} found in ${silenceClipName}`}
+                                ? t("No pauses found in {silenceClipName}", { silenceClipName: String(silenceClipName) })
+                                : t("{silenceCount} {value} found in {silenceClipName}", { silenceCount: String(silenceCount), value: String(silenceCount === 1 ? "silence" : "silences"), silenceClipName: String(silenceClipName) })}
                             </p>
                           )}
                         </div>

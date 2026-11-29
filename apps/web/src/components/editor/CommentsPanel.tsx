@@ -70,7 +70,7 @@ function CommentCard({ marker, fps, selected }: { marker: Marker; fps: number; s
           type="button"
           className="rounded bg-bg-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
           data-testid="comment-timecode"
-          aria-label={`Go to ${formatFrameTimecode(marker.time, fps)}`}
+          aria-label={t("Go to {frameTimecode}", { frameTimecode: formatFrameTimecode(marker.time, fps) })}
           onClick={() => {
             setSelectedId(marker.id);
             seekToMarker(marker);
@@ -176,7 +176,7 @@ function CommentCard({ marker, fps, selected }: { marker: Marker; fps: number; s
           variant="ghost"
           size="icon-sm"
           className="ml-auto h-6 w-6"
-          aria-label={`Delete comment at ${formatFrameTimecode(marker.time, fps)}`}
+          aria-label={t("Delete comment at {frameTimecode}", { frameTimecode: formatFrameTimecode(marker.time, fps) })}
           onClick={() => void deleteComment(marker.id)}
         >
           <Trash2 size={12} aria-hidden />

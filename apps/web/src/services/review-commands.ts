@@ -180,7 +180,7 @@ export function buildReviewExport(kind: ReviewExportKind): MarkerExportFile {
 
 export function exportReviewComments(kind: ReviewExportKind): MarkerExportFile | null {
   if (reviewComments(markers()).length === 0) {
-    toast.info(translateNow("No comments to export"), "Add a comment at the playhead first.");
+    toast.info(translateNow("No comments to export"), translateNow("Add a comment at the playhead first."));
     return null;
   }
   const file = buildReviewExport(kind);
@@ -225,7 +225,7 @@ export async function importReviewCsvText(text: string): Promise<{ added: number
   const parsed = parseReviewCsv(text, fps);
   const added = await addImportedComments(parsed);
   if (added === 0) {
-    toast.warning(translateNow("No comments imported"), parsed.skipped[0]?.reason ?? "The file has no comment rows.");
+    toast.warning(translateNow("No comments imported"), parsed.skipped[0]?.reason ?? translateNow("The file has no comment rows."));
   } else if (parsed.skipped.length > 0) {
     toast.warning(translateNow("Imported {count} comments", { count: added }), translateNow("{count} rows were skipped (row {row}: {reason}).", { count: parsed.skipped.length, row: parsed.skipped[0].row, reason: parsed.skipped[0].reason }));
   } else {

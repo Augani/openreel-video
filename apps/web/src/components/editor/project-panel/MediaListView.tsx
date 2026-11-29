@@ -48,6 +48,7 @@ function EditableText({
   field: EditableTextColumn;
   value: string;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const done = useRef(false);
@@ -55,7 +56,7 @@ function EditableText({
     return (
       <span
         className="block min-h-[18px] truncate"
-        title={value || `Double-click to add a ${field}`}
+        title={value || t("Double-click to add a {field}", { field: String(field) })}
         onDoubleClick={(event) => {
           event.stopPropagation();
           done.current = false;
@@ -75,7 +76,7 @@ function EditableText({
   return (
     <input
       autoFocus
-      aria-label={`${field} for ${item.name}`}
+      aria-label={t("{field} for {name}", { field, name: item.name })}
       data-testid={`edit-${field}`}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
@@ -250,7 +251,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
           <input
             type="checkbox"
             data-testid="good-take-toggle"
-            aria-label={`Good take: ${item.name}`}
+            aria-label={t("Good take: {name}", { name: item.name })}
             checked={!!item.goodTake}
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
@@ -323,7 +324,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
                   role="row"
                   aria-rowindex={index + 2}
                   aria-selected={isSelected}
-                  aria-label={`Select media ${item.name}`}
+                  aria-label={t("Select media {name}", { name: item.name })}
                   tabIndex={0}
                   draggable
                   data-testid="media-row"

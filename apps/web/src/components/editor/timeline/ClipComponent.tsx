@@ -468,7 +468,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
 
       const bridge = getTransitionBridge();
       if (!bridge.isInitialized()) {
-        toast.error(translateNow("Transition engine not ready"), "Try again in a moment.");
+        toast.error(translateNow("Transition engine not ready"), translateNow("Try again in a moment."));
         return;
       }
       const defaultParams = {
@@ -497,10 +497,10 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           projectState.addClipTransition(transition);
           toast.success(
             transition.edge === "in"
-              ? "Intro transition applied"
+              ? translateNow("Intro transition applied")
               : transition.edge === "out"
-                ? "Outro transition applied"
-                : "Transition applied",
+                ? translateNow("Outro transition applied")
+                : translateNow("Transition applied"),
             `${transitionType} • ${transition.duration.toFixed(1)}s`,
           );
           return;
@@ -508,7 +508,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       }
       toast.error(
         translateNow("Transition failed"),
-        result.error || "Could not create transition",
+        result.error || translateNow("Could not create transition"),
       );
     },
     [clip.id],
@@ -557,16 +557,16 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       if (effectType) {
         const result = await applyEditorEffectToClip(clip.id, { effectType, effectParams: effectPayload?.effectParams });
         if (effectType === "stabilize") {
-          if (!result) toast.warning(translateNow("Stabilization unavailable"), "Select an unlocked video clip to configure stabilization.");
+          if (!result) toast.warning(translateNow("Stabilization unavailable"), translateNow("Select an unlocked video clip to configure stabilization."));
           return;
         }
         if (result) {
-          toast.success(translateNow("Effect applied"), `${effectType} added`);
+          toast.success(translateNow("Effect applied"), translateNow("{effectType} added", { effectType: String(effectType) }));
           // Auto-select the clip so the user sees the new effect in
           // the inspector.
           useUIStore.getState().select({ id: clip.id, type: "clip" });
         } else {
-          toast.error(translateNow("Effect failed"), "Could not apply effect");
+          toast.error(translateNow("Effect failed"), translateNow("Could not apply effect"));
         }
         return;
       }
@@ -1031,7 +1031,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           ref={clipRef}
           role="button"
           tabIndex={track.locked ? -1 : 0}
-          aria-label={`Select clip ${clipName}`}
+          aria-label={t("Select clip {clipName}", { clipName })}
           aria-pressed={isSelected}
           onClick={handleClick}
           onDoubleClick={isCompoundClip ? (event) => { event.stopPropagation(); void openNestClip(clip.id); } : undefined}
@@ -1088,7 +1088,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             pointerEvents: 'auto',
           }}
         >
-      {isSelected && !track.locked && <TimelineTouchMoveHandle label={`Move ${clipName}`} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
+      {isSelected && !track.locked && <TimelineTouchMoveHandle label={t("Move {clipName}", { clipName })} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}
       <RemoteClipSelection clipId={clip.id} />
       {isSelected && <span className="mobile-clip-duration">{clip.duration.toFixed(1)}s</span>}
       {clip.groupId && (
@@ -1228,7 +1228,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           <span
             data-testid="clip-audio-type-chip"
             data-audio-type={clip.audioType}
-            title={`Audio type: ${AUDIO_TYPE_LABELS[clip.audioType]}`}
+            title={t("Audio type: {value}", { value: AUDIO_TYPE_LABELS[clip.audioType] })}
             className="ml-1 inline-block rounded-[3px] bg-black/45 px-1 align-middle text-[8px] font-bold uppercase leading-[12px] tracking-wide text-white/90"
           >
             {AUDIO_TYPE_LABELS[clip.audioType]}
@@ -1301,7 +1301,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
         <>
           <div
             data-timeline-trim="left"
-            aria-label={`Trim start of ${clipName}`}
+            aria-label={t("Trim start of {clipName}", { clipName })}
             onPointerDown={(event) => touchGesture.start(event, handleTrimMouseDown("left"))}
             onMouseDown={handleTrimMouseDown("left")}
             data-edit-point-selected={editPointEdge === "left" ? editPointKind : undefined}
@@ -1318,7 +1318,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           </div>
           <div
             data-timeline-trim="right"
-            aria-label={`Trim end of ${clipName}`}
+            aria-label={t("Trim end of {clipName}", { clipName })}
             onPointerDown={(event) => touchGesture.start(event, handleTrimMouseDown("right"))}
             onMouseDown={handleTrimMouseDown("right")}
             data-edit-point-selected={editPointEdge === "right" ? editPointKind : undefined}
@@ -1434,7 +1434,7 @@ function moveSelectionBatch(
       useProjectStore.getState().updateOverlayClipTiming(move.clipId, { startTime: move.startTime });
     }
   }).catch((error: unknown) => {
-    toast.error(translateNow("Move failed"), error instanceof Error ? error.message : "Please try again.");
+    toast.error(translateNow("Move failed"), error instanceof Error ? error.message : translateNow("Please try again."));
   });
   batchQueue = run;
   return run;

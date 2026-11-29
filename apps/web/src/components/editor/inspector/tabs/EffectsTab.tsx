@@ -30,7 +30,6 @@ import {
 import { toast } from "../../../../stores/notification-store";
 import { ParticleEffectsSectionWrapper } from "./ParticleEffectsSectionWrapper";
 import { useT } from "@openreel/i18n/react";
-import { translateNow } from "@openreel/i18n/translate";
 
 interface EffectsTabClip {
   duration: number;
@@ -112,7 +111,7 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
     <>
       {showVideoControls && selectedTimelineClip && (appliedEditingTemplates.length > 0 || (selectedTimelineClip.effects && selectedTimelineClip.effects.length > 0)) && (
         <InspectorSection
-          title={`Applied (${appliedEditingTemplates.length + (selectedTimelineClip.effects?.filter((e: { metadata?: { templateSource?: unknown } }) => !e.metadata?.templateSource).length || 0)})`}
+          title={t("Applied ({value})", { value: appliedEditingTemplates.length + (selectedTimelineClip.effects?.filter((e: { metadata?: { templateSource?: unknown } }) => !e.metadata?.templateSource).length || 0) })}
           sectionId="applied-effects"
           defaultOpen={true}
         >
@@ -163,7 +162,7 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
                             application.applicationId,
                           );
                           if (!removed) {
-                            toast.error(translateNow("Could not remove recipe"), "The recipe could not be removed from this clip.");
+                            toast.error(t("Could not remove recipe"), t("The recipe could not be removed from this clip."));
                             return;
                           }
                           setRecipeControlValues((current) => {

@@ -111,9 +111,9 @@ const Panel: React.FC<FilterLooksPanelProps> = ({ clipId, embedded = false, comp
       try {
         const result = await applyFilterPreset(project.id, targetClipId, preset);
         setSelection({ ...result, scope });
-        toast.success(translateNow("Filter Applied"), `${preset.name} preset applied`);
+        toast.success(translateNow("Filter Applied"), translateNow("{name} preset applied", { name: String(preset.name) }));
       } catch (error) {
-        toast.error(translateNow("Filter not applied"), error instanceof Error ? error.message : "Please try again.");
+        toast.error(translateNow("Filter not applied"), error instanceof Error ? error.message : translateNow("Please try again."));
       } finally {
         changingPreset.current = false;
         setBusy(false);
@@ -131,7 +131,7 @@ const Panel: React.FC<FilterLooksPanelProps> = ({ clipId, embedded = false, comp
       setSelection(null);
       toast.info(translateNow("Effects Cleared"));
     } catch (error) {
-      toast.error(translateNow("Effects not removed"), error instanceof Error ? error.message : "Please try again.");
+      toast.error(translateNow("Effects not removed"), error instanceof Error ? error.message : translateNow("Please try again."));
     } finally {
       changingPreset.current = false;
       setBusy(false);
@@ -144,7 +144,7 @@ const Panel: React.FC<FilterLooksPanelProps> = ({ clipId, embedded = false, comp
       try {
         await setFilterPresetIntensity(project.id, targetClipId, applied, value);
       } catch (error) {
-        toast.error(translateNow("Filter intensity not changed"), error instanceof Error ? error.message : "Please try again.");
+        toast.error(translateNow("Filter intensity not changed"), error instanceof Error ? error.message : translateNow("Please try again."));
       }
     },
     [targetClipId, project.id, applied],
@@ -212,7 +212,7 @@ const Panel: React.FC<FilterLooksPanelProps> = ({ clipId, embedded = false, comp
             before={before}
             label={preset.name}
             detail={presetSummary(preset)}
-            ariaLabel={`Apply ${preset.name} filter preset`}
+            ariaLabel={t("Apply {name} filter preset", { name: preset.name })}
             applied={applied?.presetId === preset.id}
             disabled={busy || !!targetTrack?.locked}
             onApply={() => void handleApplyPreset(preset)}
@@ -223,7 +223,7 @@ const Panel: React.FC<FilterLooksPanelProps> = ({ clipId, embedded = false, comp
       {applied && (
         <Card className="min-w-0 space-y-3 rounded-[7px] border border-transparent bg-bg-2 p-3 text-fg shadow-none">
           <PropertySlider
-            label="Intensity"
+            label={t("Intensity")}
             min={0}
             max={100}
             step={1}

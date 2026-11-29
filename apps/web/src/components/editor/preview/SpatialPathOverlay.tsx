@@ -117,7 +117,7 @@ export const SpatialPathOverlay: React.FC<{ clipId: string | null; bounds: Bound
                   <rect
                     data-testid={`spatial-handle-${vertex.index}-${which}`}
                     role="slider" tabIndex={0}
-                    aria-label={`Path handle ${which} of keyframe ${vertex.index + 1}. Drag to shape the motion path.`}
+                    aria-label={t("Path handle {which} of keyframe {value}. Drag to shape the motion path.", { which, value: vertex.index + 1 })}
                     aria-valuenow={Math.round(Math.hypot(tangent.x, tangent.y))}
                     x={h.x - 5} y={h.y - 5} width={10} height={10} fill="#fff" stroke="#000" strokeOpacity={0.7}
                     className="pointer-events-auto cursor-crosshair" style={{ touchAction: "none" }}
@@ -132,7 +132,7 @@ export const SpatialPathOverlay: React.FC<{ clipId: string | null; bounds: Bound
                 <circle
                   data-testid={`spatial-vertex-${vertex.index}`} data-spatial-mode={vertex.mode}
                   role="slider" tabIndex={0}
-                  aria-label={`Path point ${vertex.index + 1} (${SPATIAL_INTERPOLATION_LABELS[vertex.mode]}). Drag to move, right-click for the interpolation type.`}
+                  aria-label={t("Path point {value} ({value2}). Drag to move, right-click for the interpolation type.", { value: vertex.index + 1, value2: SPATIAL_INTERPOLATION_LABELS[vertex.mode] })}
                   aria-valuenow={Math.round(vertex.point.x)}
                   cx={at.x} cy={at.y} r={6} fill="#22d3ee" stroke="#000" strokeOpacity={0.7} strokeWidth={1.5}
                   className="pointer-events-auto cursor-move" style={{ touchAction: "none" }}

@@ -159,10 +159,10 @@ export function WorkspaceGraphicsPanel({
       });
       if (revision !== brandRevision.current || !stillEditable || !edit.isCurrent()) return;
       if (edit.commit({ fontFamily: brandFont, color: colors[0] })) {
-        toast.success(translateNow("Brand applied"), `${targets.length} ${targets.length === 1 ? "title" : "titles"} updated. Locked tracks are unchanged.`);
+        toast.success(translateNow("Brand applied"), (targets.length === 1 ? translateNow("{length} title updated. Locked tracks are unchanged.", { length: String(targets.length) }) : translateNow("{length} titles updated. Locked tracks are unchanged.", { length: String(targets.length) })));
       }
     } catch {
-      if (revision === brandRevision.current && edit.isCurrent()) toast.error(translateNow("Font unavailable"), "Choose another brand font or import it in advanced text settings.");
+      if (revision === brandRevision.current && edit.isCurrent()) toast.error(translateNow("Font unavailable"), translateNow("Choose another brand font or import it in advanced text settings."));
     } finally {
       edit.cancel();
       if (applyRequest.current === request) {
@@ -217,12 +217,12 @@ export function WorkspaceGraphicsPanel({
     if (!target) {
       toast.warning(
         translateNow("Select a video or image"),
-        "Overlays are placed over the selected clip.",
+        translateNow("Overlays are placed over the selected clip."),
       );
       return;
     }
     if (!state.applyEditingTemplate(id, target.id))
-      toast.error(translateNow("Could not add overlay"), "Try selecting a different clip.");
+      toast.error(translateNow("Could not add overlay"), translateNow("Try selecting a different clip."));
   };
   return (
     <div className="workspace-graphics-panel flex flex-col min-h-0 h-full">
@@ -274,7 +274,7 @@ export function WorkspaceGraphicsPanel({
                 {colors.map((color, i) => (
                   <ColorPicker
                     key={i}
-                    label={`Brand color ${i + 1}`}
+                    label={t("Brand color {value}", { value: i + 1 })}
                     value={color}
                     onChange={(next) => {
                       const updated = colors.map((c, j) =>
@@ -309,7 +309,7 @@ export function WorkspaceGraphicsPanel({
                   <p className="workspace-brand-fonts">
                     {targets.length === 0
                       ? t("Add a title to the timeline, then restyle it with your title font and first color.")
-                      : `Restyles ${targets.length} ${targets.length === 1 ? "title" : "titles"} with ${brandFont} and ${colors[0]}. Locked tracks are skipped.`}
+                      : t("Restyles {length} {value} with {brandFont} and {value2}. Locked tracks are skipped.", { length: String(targets.length), value: String(targets.length === 1 ? "title" : "titles"), brandFont: String(brandFont), value2: String(colors[0]) })}
                   </p>
                   <Button className="workspace-apply-brand" aria-label={t("Apply brand to all titles")} aria-busy={applyingBrand} disabled={applyingBrand || targets.length === 0} onClick={() => { void applyBrand(); }}>
                     {applyingBrand ? t("Applying brand…") : t("Apply brand to all titles")}

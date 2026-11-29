@@ -102,7 +102,7 @@ export function SourceTranscriptPanel() {
         if (!outcome.success) return void toast.warning(translateNow("Transcript selection"), outcome.message);
         setSelection({ mediaId: id, first, last });
       } catch (error) {
-        toast.warning(translateNow("Transcript selection"), error instanceof Error ? error.message : "That selection cannot be marked.");
+        toast.warning(translateNow("Transcript selection"), error instanceof Error ? error.message : translateNow("That selection cannot be marked."));
       }
     },
     [transcript, media?.metadata.duration],
@@ -133,7 +133,7 @@ export function SourceTranscriptPanel() {
   const importFile = async (file: File) => {
     if (!media) return;
     const { cues, errors } = cuesFromTranscriptText(await file.text(), `imp-${media.id.slice(0, 6)}`);
-    if (!cues.length) return void toast.warning(translateNow("Import transcript"), errors[0] ?? "No transcript was found in that file.");
+    if (!cues.length) return void toast.warning(translateNow("Import transcript"), errors[0] ?? translateNow("No transcript was found in that file."));
     await getSourceTranscriptStore().getState().adopt(media, cues, "import");
   };
 

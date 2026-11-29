@@ -160,7 +160,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
 
   const handleRemoveGaps = async () => {
     const result = await consolidateTrack(track.id);
-    if (!result.success) toast.warning(translateNow("Remove Gaps"), result.error?.message ?? "The gaps could not be removed.");
+    if (!result.success) toast.warning(translateNow("Remove Gaps"), result.error?.message ?? translateNow("The gaps could not be removed."));
   };
 
   const startRename = () => {
@@ -233,7 +233,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
       <div
         data-timeline-track-header
         role="group"
-        aria-label={`${track.name || trackInfo.label} track`}
+        aria-label={t("{value} track", { value: track.name || trackInfo.label })}
         tabIndex={isRenaming ? -1 : 0}
         data-header-audio={track.type === "audio" ? "true" : undefined}
         data-audio-divider={audioDivider ? "true" : undefined}
@@ -255,7 +255,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
               type="button"
               className="workspace-track-badge"
               data-track-targeted={isTargeted ? "true" : undefined}
-              aria-label={`Track target ${track.name || trackInfo.label}`}
+              aria-label={t("Track target {value}", { value: track.name || trackInfo.label })}
               aria-pressed={isTargeted}
               title={isTargeted ? t("Track targeted: Extract, Lift, Add Edit and Paste act on it. Click to untarget (Shift+T)") : t("Target this track for Extract, Lift, Add Edit and Paste (Shift+T)")}
               onClick={(e) => {
@@ -294,7 +294,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
               <span
                 className="block truncate text-[10px] leading-tight text-fg-muted"
                 data-testid={`track-output-badge-${track.id}`}
-                title={`Output: ${outputBus?.name ?? "Master"}${sendCount ? `, ${sendCount} send${sendCount === 1 ? "" : "s"}` : ""}`}
+                title={(sendCount ? (sendCount === 1 ? t("Output: {value}, {sendCount} send", { value: outputBus?.name ?? "Master", sendCount: String(sendCount) }) : t("Output: {value}, {sendCount} sends", { value: outputBus?.name ?? "Master", sendCount: String(sendCount) })) : t("Output: {value}", { value: outputBus?.name ?? "Master" }))}
               >
                 {"\u2192 "}{outputBus?.name ?? t("Master")}{sendCount ? ` +${sendCount}` : ""}
               </span>
@@ -302,7 +302,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
           </div>
 
           {compact && <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Options for ${track.name || trackInfo.label}`}><MoreHorizontal size={18} aria-hidden /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t("Options for {value}", { value: track.name || trackInfo.label })}><MoreHorizontal size={18} aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent side="right" align="start" className="w-[220px] [&_[role=menuitem]]:gap-2 [&_[role=menuitem]]:text-xs" onCloseAutoFocus={event => { if (renameSession.current) event.preventDefault(); }}>
               {targetKind && <DropdownMenuItem onSelect={toggleTarget}>{t(isTarget ? "Clear source patch" : "Patch source to this track")}</DropdownMenuItem>}
               {targetKind && <DropdownMenuItem onSelect={() => toggleTrackTargeted(track.id)}>{t(isTargeted ? "Untarget track" : "Target track")}</DropdownMenuItem>}
@@ -332,8 +332,8 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
                     type="button"
                     data-track-target={patchedChannel >= 0 ? "true" : undefined}
                     data-source-patch-channel={patchedChannel >= 0 ? patchedChannel : undefined}
-                    aria-label={`Source patch ${track.name}`}
-                    title={patchedChannel >= 0 ? `Source ${patchLabel(patchedChannel)} is patched to this track` : t("Patch a source audio channel (A1..An) to this track")}
+                    aria-label={t("Source patch {name}", { name: track.name })}
+                    title={patchedChannel >= 0 ? t("Source {value} is patched to this track", { value: String(patchLabel(patchedChannel)) }) : t("Patch a source audio channel (A1..An) to this track")}
                     className={`flex h-[18px] min-w-[18px] items-center justify-center rounded px-1 py-0 text-[9px] leading-[1.4] font-black transition-colors ${
                       patchedChannel >= 0 ? "bg-accent text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg-2"
                     }`}
@@ -362,9 +362,11 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
               <Button variant="ghost" size="sm"
                 type="button"
                 data-track-target={isTarget ? "true" : undefined}
-                aria-label={isTarget ? `Untarget ${track.name}` : `Target ${track.name}`}
+                aria-label={isTarget ? t("Untarget {name}", { name: String(track.name) }) : t("Target {name}", { name: String(track.name) })}
                 aria-pressed={isTarget}
-                title={isTarget ? t("Source patch: the Source monitor's ") + targetKind + t(" goes to this track. Click to clear") : t("Patch the Source monitor's ") + targetKind + t(" to this track")}
+                title={targetKind === "audio"
+                  ? (isTarget ? t("Source monitor audio goes to this track. Click to clear.") : t("Patch source audio to this track"))
+                  : (isTarget ? t("Source monitor video goes to this track. Click to clear.") : t("Patch source video to this track"))}
                 className={`flex h-[18px] min-w-[18px] items-center justify-center rounded px-1 py-0 text-[9px] leading-[1.4] font-black transition-colors ${
                   isTarget ? "bg-accent text-accent-fg" : "text-fg-muted hover:bg-hover hover:text-fg-2"
                 }`}
@@ -393,7 +395,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
               <>
                 <Button variant="ghost" size="sm"
                   type="button"
-                  aria-label={track.muted ? `Unmute ${track.name}` : `Mute ${track.name}`}
+                  aria-label={track.muted ? t("Unmute {name}", { name: String(track.name) }) : t("Mute {name}", { name: String(track.name) })}
                   aria-pressed={track.muted}
                   title={track.muted ? t("Unmute track") : t("Mute track")}
                   className={`h-auto w-auto p-0 text-xs font-normal leading-[1.4] transition-colors ${
@@ -408,7 +410,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
                 </Button>
                 <Button variant="ghost" size="sm"
                   type="button"
-                  aria-label={track.solo ? `Clear solo ${track.name}` : `Solo ${track.name}`}
+                  aria-label={track.solo ? t("Clear solo {name}", { name: String(track.name) }) : t("Solo {name}", { name: String(track.name) })}
                   aria-pressed={track.solo}
                   title={track.solo ? t("Clear solo") : t("Solo track")}
                   className={`flex h-[18px] min-w-[18px] items-center justify-center rounded px-1 py-0 text-[9px] leading-[1.4] font-black transition-colors ${
@@ -428,7 +430,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
             <Button variant="ghost" size="sm"
               type="button"
               data-sync-lock={syncLocked ? "on" : "off"}
-              aria-label={`Sync lock ${track.name}`}
+              aria-label={t("Sync lock {name}", { name: track.name })}
               aria-pressed={syncLocked}
               title={syncLocked ? t("Sync Lock on: ripple edits keep this track in sync. Click to turn off (Shift+Y)") : t("Sync Lock off: ripple edits leave this track in place. Click to turn on (Shift+Y)")}
               className={`h-auto w-auto p-0 text-xs font-normal leading-[1.4] transition-colors ${

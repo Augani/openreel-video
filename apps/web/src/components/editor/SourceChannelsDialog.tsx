@@ -93,7 +93,7 @@ export function SourceChannelsDialog() {
     try {
       const result = await setMediaChannelLayout(targets.map((item) => item.id), single ? draft : (preset ?? "file"));
       if (result.success) close();
-      else toast.error(translateNow("Audio channels not changed"), result.error?.message ?? "The items could not be updated.");
+      else toast.error(translateNow("Audio channels not changed"), result.error?.message ?? translateNow("The items could not be updated."));
     } finally {
       setBusy(false);
     }
@@ -122,8 +122,8 @@ export function SourceChannelsDialog() {
           <p className="text-[11px] text-fg-muted" data-testid="source-channels-summary">
             {single
               ? shownPreset === null
-                ? `Custom: ${draft.length} audio clip${draft.length === 1 ? "" : "s"}`
-                : `${draft.length} audio clip${draft.length === 1 ? "" : "s"} on Insert / Overwrite`
+                ? (draft.length === 1 ? t("Custom: {length} audio clip", { length: String(draft.length) }) : t("Custom: {length} audio clips", { length: String(draft.length) }))
+                : (draft.length === 1 ? t("{length} audio clip on Insert / Overwrite", { length: String(draft.length) }) : t("{length} audio clips on Insert / Overwrite", { length: String(draft.length) }))
               : t("Use file keeps mono, stereo and 5.1 streams as one clip; wider files get one mono clip per channel.")}
           </p>
         </div>
@@ -135,27 +135,27 @@ export function SourceChannelsDialog() {
               <div key={index} className="space-y-1.5 rounded-md border border-border bg-bg-2 p-2" data-testid={`source-channels-group-${index}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-8 text-xs font-bold">{patchLabel(index)}</span>
-                  <ToggleGroup type="single" value={group.map.format} onValueChange={(value) => { if (value) update(index, withFormat(group, value as ClipChannelFormat)); }} aria-label={`${patchLabel(index)} clip channel format`}>
+                  <ToggleGroup type="single" value={group.map.format} onValueChange={(value) => { if (value) update(index, withFormat(group, value as ClipChannelFormat)); }} aria-label={t("{patchLabel} clip channel format", { patchLabel: patchLabel(index) })}>
                     {CLIP_CHANNEL_FORMATS.map((format) => (
                       <ToggleGroupItem key={format} value={format} data-testid={`source-channels-format-${index}-${format}`} className="h-7 px-2 text-[11px]">{format === "mono" ? t("Mono") : format === "stereo" ? t("Stereo") : "5.1"}</ToggleGroupItem>
                     ))}
                   </ToggleGroup>
                   {shape.streams > 1 && (
                     <Select value={String(group.stream)} onValueChange={(value) => update(index, { ...group, stream: Number(value) })}>
-                      <SelectTrigger aria-label={`${patchLabel(index)} audio stream`} data-testid={`source-channels-stream-${index}`} className="h-7 w-[104px] px-2 text-[11px]"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={t("{patchLabel} audio stream", { patchLabel: patchLabel(index) })} data-testid={`source-channels-stream-${index}`} className="h-7 w-[104px] px-2 text-[11px]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {Array.from({ length: shape.streams }, (_, stream) => <SelectItem key={stream} value={String(stream)}>{t("Stream")} {stream + 1}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 px-2 text-[11px]" disabled={draft.length <= 1} aria-label={`Remove ${patchLabel(index)}`} data-testid={`source-channels-remove-${index}`} onClick={() => setDraft((groups) => groups.filter((_, i) => i !== index))}>{t("Remove")}</Button>
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 px-2 text-[11px]" disabled={draft.length <= 1} aria-label={t("Remove {patchLabel}", { patchLabel: patchLabel(index) })} data-testid={`source-channels-remove-${index}`} onClick={() => setDraft((groups) => groups.filter((_, i) => i !== index))}>{t("Remove")}</Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {group.map.sources.map((entry, output) => (
                     <label key={output} className="flex items-center gap-1.5 text-[11px] text-fg-2">
                       <span className="min-w-[28px]">{FORMAT_CHANNEL_NAMES[group.map.format][output]}</span>
                       <Select value={String(entry)} onValueChange={(value) => setOutput(index, output, Number(value))}>
-                        <SelectTrigger aria-label={`${patchLabel(index)} ${FORMAT_CHANNEL_NAMES[group.map.format][output]} plays`} data-testid={`source-channels-source-${index}-${output}`} className="h-7 w-[84px] px-2 text-[11px]"><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label={t("{patchLabel} {value} plays", { patchLabel: patchLabel(index), value: FORMAT_CHANNEL_NAMES[group.map.format][output] })} data-testid={`source-channels-source-${index}-${output}`} className="h-7 w-[84px] px-2 text-[11px]"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {channelOptions.map((channel) => <SelectItem key={channel} value={String(channel)}>{t("Ch")} {channel + 1}</SelectItem>)}
                           <SelectItem value={MIX}>{t("Mix")}</SelectItem>

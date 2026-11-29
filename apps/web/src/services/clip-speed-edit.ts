@@ -58,7 +58,7 @@ export async function editClipSpeed(projectId: string, clipId: string, changes: 
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Please try again.";
-    toast.error(translateNow("Speed edit failed"), message.includes("project changed while") ? "The project changed before the speed edit finished. Please try again." : message);
+    toast.error(translateNow("Speed edit failed"), message.includes("project changed while") ? translateNow("The project changed before the speed edit finished. Please try again.") : message);
     return false;
   }
 }

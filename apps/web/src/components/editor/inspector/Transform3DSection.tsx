@@ -74,7 +74,7 @@ export const Transform3DSection: React.FC<Transform3DSectionProps> = ({
     <div className="space-y-3">
       <PropertySlider
         isDisabled={locked}
-        label="Rotation X"
+        label={t("Rotation X")}
         value={rotate3d.x}
         onChange={handleRotateXChange}
         min={-360}
@@ -85,7 +85,7 @@ export const Transform3DSection: React.FC<Transform3DSectionProps> = ({
 
       <PropertySlider
         isDisabled={locked}
-        label="Rotation Y"
+        label={t("Rotation Y")}
         value={rotate3d.y}
         onChange={handleRotateYChange}
         min={-360}
@@ -96,7 +96,7 @@ export const Transform3DSection: React.FC<Transform3DSectionProps> = ({
 
       <PropertySlider
         isDisabled={locked}
-        label="Rotation Z"
+        label={t("Rotation Z")}
         value={rotate3d.z}
         onChange={handleRotateZChange}
         min={-360}
@@ -107,7 +107,7 @@ export const Transform3DSection: React.FC<Transform3DSectionProps> = ({
 
       <PropertySlider
         isDisabled={locked}
-        label="Perspective"
+        label={t("Perspective")}
         value={perspective}
         onChange={handlePerspectiveChange}
         min={100}

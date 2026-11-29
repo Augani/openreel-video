@@ -65,7 +65,7 @@ export function EditorActionRail() {
         <Button
           variant="ghost"
           size="icon"
-          aria-label={label}
+          aria-label={t(label)}
           aria-pressed={active}
           className={`workspace-rail-button ${active ? "is-active" : ""}`}
           onClick={onClick}
@@ -73,7 +73,7 @@ export function EditorActionRail() {
           {icon}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side="right">{t(label)}</TooltipContent>
     </Tooltip>
   );
   return (

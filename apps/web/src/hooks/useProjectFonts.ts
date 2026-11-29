@@ -16,7 +16,7 @@ export function useProjectFonts(project: Pick<Project, "textClips" | "timeline" 
     Promise.all(requests.map((font) => ensureFontFamily(font.family, font.weight, font.sample))).then(() => {
       if (active) setRevision((value) => value + 1);
     }).catch((error: unknown) => {
-      if (active) toast.warning(translateNow("Font unavailable"), error instanceof Error ? error.message : "Choose another font or check your connection.");
+      if (active) toast.warning(translateNow("Font unavailable"), error instanceof Error ? error.message : translateNow("Choose another font or check your connection."));
     });
     return () => { active = false; };
   }, [fonts]);

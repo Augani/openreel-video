@@ -39,7 +39,7 @@ export function SavedStylesSection({ kind, targetId }: { kind: "text" | "caption
       });
     }
     setName("");
-    toast.success(translateNow("Style saved"), `"${trimmed}" is ready to apply.`);
+    toast.success(translateNow("Style saved"), translateNow("\"{trimmed}\" is ready to apply.", { trimmed: String(trimmed) }));
   };
 
   const apply = (styleId: string) =>
@@ -50,7 +50,7 @@ export function SavedStylesSection({ kind, targetId }: { kind: "text" | "caption
   return (
     <div className="space-y-2" data-saved-styles={kind}>
       <div className="flex gap-2">
-        <Input aria-label={`Name for new ${kind} style`} placeholder={t("Style name")} value={name}
+        <Input aria-label={t("Name for new {kind} style", { kind })} placeholder={t("Style name")} value={name}
           className="h-7 min-w-0 flex-1 rounded-[5px] bg-bg-2 px-2 py-1 text-xs"
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void save(); } }} />
@@ -64,9 +64,9 @@ export function SavedStylesSection({ kind, targetId }: { kind: "text" | "caption
             <li key={entry.id} className="flex items-center justify-between gap-2">
               <span className="min-w-0 truncate text-xs text-fg">{entry.name}</span>
               <span className="flex shrink-0 gap-1">
-                <Button type="button" variant="outline" className="h-6 px-2 text-[10px]" aria-label={`Apply style ${entry.name}`}
+                <Button type="button" variant="outline" className="h-6 px-2 text-[10px]" aria-label={t("Apply style {name}", { name: entry.name })}
                   onClick={() => void apply(entry.id)}>{t("Apply")}</Button>
-                <Button type="button" variant="ghost" className="h-6 px-2 text-[10px]" aria-label={`Delete style ${entry.name}`}
+                <Button type="button" variant="ghost" className="h-6 px-2 text-[10px]" aria-label={t("Delete style {name}", { name: entry.name })}
                   onClick={() => void run("style/delete", { kind, styleId: entry.id })}>{t("Delete")}</Button>
               </span>
             </li>

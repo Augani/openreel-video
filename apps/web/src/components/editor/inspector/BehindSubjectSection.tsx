@@ -83,7 +83,7 @@ export const BehindSubjectSection: React.FC<BehindSubjectSectionProps> = ({
           <Loader2 size={14} className="animate-spin text-primary" />
         ) : (
           <InspectorToggle
-            ariaLabel="Place Behind Subject"
+            ariaLabel={t("Place Behind Subject")}
             checked={enabled}
             onChange={handleToggle}
           />

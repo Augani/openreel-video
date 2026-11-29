@@ -150,7 +150,7 @@ const KeyframeControls: React.FC<{ instance: GraphicInstance; parameter: Graphic
     <div className="flex items-center gap-1" data-testid={`keyframe-controls-${parameter.id}`}>
       <button
         type="button"
-        aria-label={here ? `Remove ${parameter.label} keyframe` : `Add ${parameter.label} keyframe at playhead`}
+        aria-label={here ? t("Remove {label} keyframe", { label: String(parameter.label) }) : t("Add {label} keyframe at playhead", { label: String(parameter.label) })}
         aria-pressed={Boolean(here)}
         disabled={!inside}
         title={inside ? (here ? t("Remove the keyframe at the playhead") : t("Add a keyframe at the playhead")) : t("Move the playhead over the composition to keyframe it")}
@@ -165,7 +165,7 @@ const KeyframeControls: React.FC<{ instance: GraphicInstance; parameter: Graphic
       {keys.length > 0 && (
         <button
           type="button"
-          aria-label={`Stop animating ${parameter.label}`}
+          aria-label={t("Stop animating {label}", { label: parameter.label })}
           title={t("Remove every keyframe and keep the current value")}
           onClick={() => { void clearParamKeyframesCommand(instance.id, parameter.id); }}
           className="rounded px-1 text-[10px] text-fg-muted hover:text-fg"

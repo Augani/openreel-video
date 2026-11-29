@@ -29,7 +29,7 @@ export function PreviewTimecode({ position, duration, frameRate, disabled = fals
     timeline.scrollToPlayhead();
   };
   return <div className="relative flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums">
-    <Input aria-label={t("Playhead timecode")} aria-describedby={id} title={startTimecode ? `Go to a frame · ${frameRate} fps · sequence timecode starting at ${startTimecode}. You can also enter seconds.` : `Go to a frame · ${frameRate} fps · HH:MM:SS:FF (non-drop-frame). You can also enter seconds.`}
+    <Input aria-label={t("Playhead timecode")} aria-describedby={id} title={startTimecode ? t("Go to a frame · {frameRate} fps · sequence timecode starting at {startTimecode}. You can also enter seconds.", { frameRate: String(frameRate), startTimecode: String(startTimecode) }) : t("Go to a frame · {frameRate} fps · HH:MM:SS:FF (non-drop-frame). You can also enter seconds.", { frameRate: String(frameRate) })}
       disabled={disabled} value={editing ? draft : label(position)}
       aria-invalid={error} spellCheck={false}
       className="h-auto w-[104px] rounded border border-transparent bg-transparent px-1 py-2 text-[length:inherit] leading-[inherit] text-fg-2 outline-none hover:border-border focus:border-accent disabled:opacity-50 md:text-[length:inherit]"

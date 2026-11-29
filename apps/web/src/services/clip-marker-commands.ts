@@ -93,7 +93,7 @@ export async function removeClipMarker(target: ClipMarkerTarget, markerId: strin
 export async function addClipMarkerAtPlayhead(): Promise<void> {
   const clip = clipForMarker();
   if (!clip) {
-    toast.info(translateNow("No clip at the playhead"), "Select a clip or park the playhead over one to add a clip marker.");
+    toast.info(translateNow("No clip at the playhead"), translateNow("Select a clip or park the playhead over one to add a clip marker."));
     return;
   }
   const time = useTimelineStore.getState().playheadPosition;

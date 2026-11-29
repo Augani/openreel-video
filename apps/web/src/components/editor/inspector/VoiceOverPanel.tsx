@@ -320,7 +320,7 @@ export const VoiceOverPanel: React.FC = () => {
             className={FIELD}
           >
             {Array.from({ length: MAX_PRE_ROLL_SECONDS + 1 }, (_, seconds) => (
-              <option key={seconds} value={seconds}>{seconds === 0 ? t("None") : `${seconds} s countdown`}</option>
+              <option key={seconds} value={seconds}>{seconds === 0 ? t("None") : t("{seconds} s countdown", { seconds: String(seconds) })}</option>
             ))}
           </select>
         </div>

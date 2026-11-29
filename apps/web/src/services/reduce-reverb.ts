@@ -272,9 +272,9 @@ export function runReduceReverbCommand(clipIds: readonly string[]): Promise<void
   return applyReduceReverb(clipIds)
     .then((outcome) => {
       for (const skipped of outcome.skipped) toast.warning(translateNow("Reduce Reverb"), skipped.reason);
-      if (outcome.applied.length > 0) toast.info(translateNow("Reduce Reverb"), outcome.applied.length === 1 ? "Removing reverb on your device. Playback continues; the result is swapped in when ready." : `Removing reverb from ${outcome.applied.length} clips on your device.`);
+      if (outcome.applied.length > 0) toast.info(translateNow("Reduce Reverb"), outcome.applied.length === 1 ? translateNow("Removing reverb on your device. Playback continues; the result is swapped in when ready.") : translateNow("Removing reverb from {length} clips on your device.", { length: String(outcome.applied.length) }));
     })
     .catch((error: unknown) => {
-      toast.warning(translateNow("Reduce Reverb"), error instanceof Error ? error.message : "Reduce Reverb could not be applied.");
+      toast.warning(translateNow("Reduce Reverb"), error instanceof Error ? error.message : translateNow("Reduce Reverb could not be applied."));
     });
 }

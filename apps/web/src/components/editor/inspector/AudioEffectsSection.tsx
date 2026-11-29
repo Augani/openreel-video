@@ -25,6 +25,7 @@ const SubSection: React.FC<{
   defaultOpen?: boolean;
   children: React.ReactNode;
 }> = ({ title, enabled = true, onToggle, defaultOpen = false, children }) => {
+  const t = useT();
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
@@ -46,7 +47,7 @@ const SubSection: React.FC<{
         </span>
         {onToggle && (
           <InspectorToggle
-            ariaLabel={`${title} enabled`}
+            ariaLabel={t("{title} enabled", { title })}
             checked={enabled}
             onChange={onToggle}
           />
@@ -61,11 +62,13 @@ const EQBand: React.FC<{
   frequency: string;
   gain: number;
   onChange: (gain: number) => void;
-}> = ({ frequency, gain, onChange }) => (
+}> = ({ frequency, gain, onChange }) => {
+  const t = useT();
+  return (
   <div className="flex flex-col items-center gap-1">
     <div className="flex w-[56px] items-center">
       <InlineSlider
-        ariaLabel={`EQ ${frequency} gain`}
+        ariaLabel={t("EQ {frequency} gain", { frequency })}
         min={-12}
         max={12}
         step={1}
@@ -82,6 +85,7 @@ const EQBand: React.FC<{
     </span>
   </div>
 );
+};
 
 const EffectSlider: React.FC<{
   label: string;
@@ -424,7 +428,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Threshold"
+            label={t("Threshold")}
             value={compressor.threshold}
             onChange={(v) => handleCompressorChange("threshold", v)}
             min={-60}
@@ -432,7 +436,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="dB"
           />
           <EffectSlider
-            label="Ratio"
+            label={t("Ratio")}
             value={compressor.ratio}
             onChange={(v) => handleCompressorChange("ratio", v)}
             min={1}
@@ -441,7 +445,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit=":1"
           />
           <EffectSlider
-            label="Attack"
+            label={t("Attack")}
             value={compressor.attack * 1000}
             onChange={(v) => handleCompressorChange("attack", v / 1000)}
             min={1}
@@ -450,7 +454,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="ms"
           />
           <EffectSlider
-            label="Release"
+            label={t("Release")}
             value={compressor.release * 1000}
             onChange={(v) => handleCompressorChange("release", v / 1000)}
             min={10}
@@ -467,7 +471,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Room Size"
+            label={t("Room Size")}
             value={reverb.roomSize * 100}
             onChange={(v) => handleReverbChange("roomSize", v / 100)}
             min={0}
@@ -475,7 +479,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Damping"
+            label={t("Damping")}
             value={reverb.damping * 100}
             onChange={(v) => handleReverbChange("damping", v / 100)}
             min={0}
@@ -483,7 +487,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Wet/Dry"
+            label={t("Wet/Dry")}
             value={reverb.wetLevel * 100}
             onChange={(v) => handleReverbChange("wetLevel", v / 100)}
             min={0}
@@ -500,7 +504,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
       >
         <div className="space-y-2">
           <EffectSlider
-            label="Time"
+            label={t("Time")}
             value={delay.time * 1000}
             onChange={(v) => handleDelayChange("time", v / 1000)}
             min={1}
@@ -508,7 +512,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="ms"
           />
           <EffectSlider
-            label="Feedback"
+            label={t("Feedback")}
             value={delay.feedback * 100}
             onChange={(v) => handleDelayChange("feedback", v / 100)}
             min={0}
@@ -516,7 +520,7 @@ export const AudioEffectsSection: React.FC<AudioEffectsSectionProps> = ({
             unit="%"
           />
           <EffectSlider
-            label="Wet Level"
+            label={t("Wet Level")}
             value={delay.wetLevel * 100}
             onChange={(v) => handleDelayChange("wetLevel", v / 100)}
             min={0}

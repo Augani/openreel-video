@@ -22,9 +22,9 @@ export function Hub({ commands }: { commands: HubCommands }) {
         <section className="mb-10">
           <h2 className="mb-3 text-xs uppercase tracking-wider text-zinc-500">{t("Start something new")}</h2>
           <div className="grid grid-cols-3 gap-3">
-            <Tile icon="sparkle" title={t("Effect")} description="Subject-aware VFX" onClick={commands.newEffect} />
-            <Tile icon="palette" title={t("Filter")} description="Color & stylize" onClick={commands.newFilter} />
-            <Tile icon="layers" title={t("Template")} description="Multi-clip recipe" onClick={commands.newTemplate} />
+            <Tile icon="sparkle" title={t("Effect")} description={t("Subject-aware VFX")} onClick={commands.newEffect} />
+            <Tile icon="palette" title={t("Filter")} description={t("Color & stylize")} onClick={commands.newFilter} />
+            <Tile icon="layers" title={t("Template")} description={t("Multi-clip recipe")} onClick={commands.newTemplate} />
           </div>
         </section>
 

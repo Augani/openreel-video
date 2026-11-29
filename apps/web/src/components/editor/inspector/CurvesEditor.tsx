@@ -58,10 +58,12 @@ const ChannelTab: React.FC<{
   label: string;
   isActive: boolean;
   onClick: () => void;
-}> = ({ channel, label, isActive, onClick }) => (
+}> = ({ channel, label, isActive, onClick }) => {
+  const t = useT();
+  return (
   <Button variant="ghost" onClick={onClick} style={{
       borderBottom: isActive ? `2px solid ${CHANNEL_COLORS[channel]}` : "none",
-    }} type="button" aria-label={`Select ${label} curve channel`} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `px-3 py-1 text-[10px] font-medium rounded transition-colors ${
+    }} type="button" aria-label={t("Select {label} curve channel", { label })} className={cn("group/card block h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50", "border-border bg-bg-1 hover:bg-bg-2", "p-3", `px-3 py-1 text-[10px] font-medium rounded transition-colors ${
       isActive
         ? "bg-bg-2 text-fg"
         : "text-fg-3 hover:text-fg-2"
@@ -69,6 +71,7 @@ const ChannelTab: React.FC<{
     {label}
   </Button>
 );
+};
 
 /**
  * Catmull-Rom spline interpolation for smooth curves

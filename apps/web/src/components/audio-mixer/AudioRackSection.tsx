@@ -49,7 +49,7 @@ const RackPluginsButton = memo(function RackPluginsButton({ target, label }: { t
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="h-6 w-full gap-1 px-1 text-[11px]" aria-label={`Audio plugins on ${label}`} data-testid={`rack-plugins-${target === MASTER_RACK_TARGET ? "master" : target}`}>
+        <Button type="button" variant="outline" size="sm" className="h-6 w-full gap-1 px-1 text-[11px]" aria-label={t("Audio plugins on {label}", { label })} data-testid={`rack-plugins-${target === MASTER_RACK_TARGET ? "master" : target}`}>
           {t("Plugins")}{count > 0 ? ` ${count}` : ""}
         </Button>
       </PopoverTrigger>
@@ -271,7 +271,7 @@ export const AudioRackSection = memo(function AudioRackSection({
     <div
       className="flex w-full flex-col gap-1"
       role="group"
-      aria-label={`${label} effect rack`}
+      aria-label={t("{label} effect rack", { label })}
       data-testid={`audio-rack-${target}`}
     >
       <div className="flex items-center justify-between gap-1">
@@ -281,7 +281,7 @@ export const AudioRackSection = memo(function AudioRackSection({
         {rackLatencyMs > 0 && (
           <span
             className="shrink-0 text-[9px] tabular-nums text-fg-muted"
-            title={`This rack adds ${rackLatencyMs.toFixed(1)} ms of latency. It is compensated automatically so the audio stays in sync with the picture and with the other tracks.`}
+            title={t("This rack adds {value} ms of latency. It is compensated automatically so the audio stays in sync with the picture and with the other tracks.", { value: rackLatencyMs.toFixed(1) })}
             data-testid={`rack-latency-${target}`}
           >
             {formatLatency(rackLatencyMs)}
@@ -310,7 +310,7 @@ export const AudioRackSection = memo(function AudioRackSection({
                 "size-5 shrink-0",
                 effect.bypassed ? "text-fg-muted" : "text-accent",
               )}
-              aria-label={`${effect.bypassed ? "Enable" : "Bypass"} ${definition.label} on ${label}`}
+              aria-label={effect.bypassed ? t("Enable {label} on {label2}", { label: definition.label, label2: label }) : t("Bypass {label} on {label2}", { label: definition.label, label2: label })}
               aria-pressed={!effect.bypassed}
               onClick={() => toggle(effect.id)}
             >
@@ -322,8 +322,8 @@ export const AudioRackSection = memo(function AudioRackSection({
                   type="button"
                   variant="ghost"
                   className="h-5 min-w-0 flex-1 justify-start truncate px-1 text-[11px] font-normal"
-                  aria-label={`Edit ${definition.label} parameters on ${label}`}
-                  title={latencyMs > 0 ? `${definition.label} adds ${latencyMs.toFixed(1)} ms of latency (compensated)` : undefined}
+                  aria-label={t("Edit {label} parameters on {label2}", { label: definition.label, label2: label })}
+                  title={latencyMs > 0 ? t("{label} adds {value} ms of latency (compensated)", { label: String(definition.label), value: String(latencyMs.toFixed(1)) }) : undefined}
                 >
                   <span className="truncate">{t(definition.label)}</span>
                 </Button>
@@ -349,7 +349,7 @@ export const AudioRackSection = memo(function AudioRackSection({
               variant="ghost"
               size="icon-sm"
               className="size-4 shrink-0"
-              aria-label={`Move ${definition.label} up on ${label}`}
+              aria-label={t("Move {label} up on {label2}", { label: definition.label, label2: label })}
               disabled={index === 0}
               onClick={() => move(index, -1)}
             >
@@ -360,7 +360,7 @@ export const AudioRackSection = memo(function AudioRackSection({
               variant="ghost"
               size="icon-sm"
               className="size-4 shrink-0"
-              aria-label={`Move ${definition.label} down on ${label}`}
+              aria-label={t("Move {label} down on {label2}", { label: definition.label, label2: label })}
               disabled={index === effects.length - 1}
               onClick={() => move(index, 1)}
             >
@@ -371,7 +371,7 @@ export const AudioRackSection = memo(function AudioRackSection({
               variant="ghost"
               size="icon-sm"
               className="size-4 shrink-0 text-fg-muted hover:text-status-error"
-              aria-label={`Remove ${definition.label} from ${label}`}
+              aria-label={t("Remove {label} from {label2}", { label: definition.label, label2: label })}
               onClick={() => remove(effect.id)}
             >
               <X size={10} aria-hidden />
@@ -387,7 +387,7 @@ export const AudioRackSection = memo(function AudioRackSection({
               variant="outline"
               size="sm"
               className="h-6 w-full gap-1 px-1 text-[11px]"
-              aria-label={`Add effect to ${label}`}
+              aria-label={t("Add effect to {label}", { label })}
             >
               <Plus size={11} aria-hidden />
               {t("Add effect")}

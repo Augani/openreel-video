@@ -30,12 +30,12 @@ export function TextAnimationPhaseControl({ clipId, side, animation }: {
     <PopoverContent align="end" className="workspace-text-animation-phase w-[260px] space-y-3">
       <h3 className="text-sm font-medium">{label} {t("animation")}</h3>
       <Select value={preset} onValueChange={value => setTextAnimationPhasePreset(clipId, side, value as TextAnimationPreset)}>
-        <SelectTrigger aria-label={`${label} animation preset`}><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label={t("{label} animation preset", { label })}><SelectValue /></SelectTrigger>
         <SelectContent>{TEXT_ANIMATION_PRESETS.map(item => <SelectItem key={item.id} value={item.id}>{presetName(item.id)}</SelectItem>)}</SelectContent>
       </Select>
       {preset !== "none" && <div className="flex items-center justify-between gap-3 text-xs">
         <span>{t("Duration")}</span>
-        <ValueField label={`${label} animation duration`} value={duration} min={0} max={5} step={0.1} unit="s"
+        <ValueField label={t("{label} animation duration", { label })} value={duration} min={0} max={5} step={0.1} unit="s"
           onChange={value => updateTextAnimationPhase(clipId, side, preset,
             entry ? value : animation?.inDuration ?? 0,
             entry ? animation?.outDuration ?? 0 : value)} />

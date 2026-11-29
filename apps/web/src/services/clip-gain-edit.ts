@@ -44,7 +44,7 @@ export async function commitClipGainPoints(
     },
   });
   if (!result.success) {
-    toast.warning(translateNow("Gain edit blocked"), result.error?.message ?? "The clip gain could not be changed.");
+    toast.warning(translateNow("Gain edit blocked"), result.error?.message ?? translateNow("The clip gain could not be changed."));
   }
   return result.success;
 }
@@ -64,7 +64,7 @@ export async function toggleGainKeyframeAtPlayhead(): Promise<boolean> {
         playhead <= clip.startTime + clip.duration,
     );
   if (!target) {
-    toast.warning(translateNow("No gain keyframe added"), "Select an audio clip under the playhead.");
+    toast.warning(translateNow("No gain keyframe added"), translateNow("Select an audio clip under the playhead."));
     return false;
   }
   const localTime = playhead - target.startTime;

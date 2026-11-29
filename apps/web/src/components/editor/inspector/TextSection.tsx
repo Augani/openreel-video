@@ -74,7 +74,9 @@ const ColorField: React.FC<{
   onChange,
   showAlpha = false,
   allowTransparent = false,
-}) => (
+}) => {
+  const t = useT();
+  return (
   <div className="flex items-center justify-between gap-2">
     <span className="text-[12px] leading-5 text-fg-2 font-normal">
       {label}
@@ -83,7 +85,7 @@ const ColorField: React.FC<{
       <ColorSelector
         value={value}
         onChange={onChange}
-        label={`Select ${label.toLowerCase()}`}
+        label={t("Select {value}", { value: label.toLowerCase() })}
         allowTransparent={allowTransparent}
         fallback={label === "Text Color" ? "#ffffff" : "#000000"}
         showAlpha={showAlpha}
@@ -91,6 +93,7 @@ const ColorField: React.FC<{
     </div>
   </div>
 );
+};
 
 const NumberInput: React.FC<{
   label: string;
@@ -346,18 +349,18 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
         const result = await registerCustomFont(file);
         if (!edit.isCurrent()) return;
         if (!result.success) {
-          toast.error(translateNow("Font upload failed"), result.error ?? "Unknown error.");
+          toast.error(translateNow("Font upload failed"), result.error ?? translateNow("Unknown error."));
         } else {
           await ensureFontFamily(result.fontFamily, style.fontWeight, text);
           if (!edit.isCurrent()) return;
           if (edit.commit({ fontFamily: result.fontFamily }))
-            toast.success(translateNow("Custom font uploaded"), `${result.fontFamily} is ready to use.`);
+            toast.success(translateNow("Custom font uploaded"), translateNow("{fontFamily} is ready to use.", { fontFamily: String(result.fontFamily) }));
         }
         setFontFile(null);
       } catch {
         if (edit.isCurrent()) {
           setFontFile(null);
-          toast.error(translateNow("Font upload failed"), "The uploaded font could not be loaded.");
+          toast.error(translateNow("Font upload failed"), translateNow("The uploaded font could not be loaded."));
         }
       } finally {
         edit.cancel();
@@ -467,7 +470,7 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             </Button>
           </div>
           <NumberInput key={`${numericScope}:Size`}
-            label="Size"
+            label={t("Size")}
             value={style.fontSize}
             onChange={(fontSize) => handleStyleChange({ fontSize })}
             min={8}
@@ -586,12 +589,12 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
       <Card className="min-w-0 rounded-[7px] border border-transparent bg-bg-2 p-3 text-fg shadow-none">
         <div className="space-y-2">
           <ColorField
-            label="Text Color"
+            label={t("Text Color")}
             value={style.color}
             onChange={(color) => handleStyleChange({ color })}
           />
           <ColorField
-            label="Background"
+            label={t("Background")}
             value={style.backgroundColor || "transparent"}
             onChange={(backgroundColor) => handleStyleChange({ backgroundColor })}
             showAlpha
@@ -606,12 +609,12 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             {t("Stroke")}
           </span>
           <ColorField
-            label="Color"
+            label={t("Color")}
             value={style.strokeColor || "#000000"}
             onChange={(strokeColor) => handleStyleChange({ strokeColor })}
           />
           <NumberInput key={`${numericScope}:Width`}
-            label="Width"
+            label={t("Width")}
             value={style.strokeWidth || 0}
             onChange={(strokeWidth) => handleStyleChange({ strokeWidth })}
             min={0}
@@ -627,13 +630,13 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             {t("Shadow")}
           </span>
           <ColorField
-            label="Color"
+            label={t("Color")}
             value={style.shadowColor || "#000000"}
             onChange={(shadowColor) => handleStyleChange({ shadowColor })}
             showAlpha
           />
           <NumberInput key={`${numericScope}:Offset X`}
-            label="Offset X"
+            label={t("Offset X")}
             value={style.shadowOffsetX || 0}
             onChange={(shadowOffsetX) => handleStyleChange({ shadowOffsetX })}
             min={-50}
@@ -641,7 +644,7 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             unit="px"
           />
           <NumberInput key={`${numericScope}:Offset Y`}
-            label="Offset Y"
+            label={t("Offset Y")}
             value={style.shadowOffsetY || 0}
             onChange={(shadowOffsetY) => handleStyleChange({ shadowOffsetY })}
             min={-50}
@@ -649,7 +652,7 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             unit="px"
           />
           <NumberInput key={`${numericScope}:Blur`}
-            label="Blur"
+            label={t("Blur")}
             value={style.shadowBlur || 0}
             onChange={(shadowBlur) => handleStyleChange({ shadowBlur })}
             min={0}
@@ -662,7 +665,7 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
       <Card className="min-w-0 rounded-[7px] border border-transparent bg-bg-2 p-3 text-fg shadow-none">
         <div className="space-y-2">
           <NumberInput key={`${numericScope}:Line Height`}
-            label="Line Height"
+            label={t("Line Height")}
             value={style.lineHeight || 1.2}
             onChange={(lineHeight) => handleStyleChange({ lineHeight })}
             min={0.5}
@@ -670,7 +673,7 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             step={0.1}
           />
           <NumberInput key={`${numericScope}:Letter Spacing`}
-            label="Letter Spacing"
+            label={t("Letter Spacing")}
             value={style.letterSpacing || 0}
             onChange={(letterSpacing) => handleStyleChange({ letterSpacing })}
             min={-10}
@@ -783,7 +786,7 @@ const TextShaderControls: React.FC<{
           selectedId={shader?.shaderId}
           onSelect={handleShaderSelect}
           sample="text"
-          label="Text material previews"
+          label={t("Text material previews")}
           text={text}
           textStyle={previewStyle}
           textTransform={previewTransform}
@@ -791,7 +794,7 @@ const TextShaderControls: React.FC<{
         {shader && def ? (
           <>
             <NumberInput key={`${historyKey}:Progress`}
-              label="Progress"
+              label={t("Progress")}
               value={shader.progress ?? DEFAULT_TEXT_SHADER_PROGRESS}
               onChange={(progress) =>
                 onChange({
@@ -911,13 +914,13 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
             3D Text
           </span>
           <div className="flex min-w-0 items-center justify-between gap-3 py-1">
-            <Switch aria-label="3D Text" checked={enabled} onCheckedChange={handleEnabledChange} className="workspace-switch flex-none" />
+            <Switch aria-label={t("3D Text")} checked={enabled} onCheckedChange={handleEnabledChange} className="workspace-switch flex-none" />
           </div>
         </div>
         {enabled && (
           <>
             <NumberInput key={`${numericScope}:Depth`}
-              label="Depth"
+              label={t("Depth")}
               value={text3d?.depth ?? DEFAULT_TEXT_3D.depth}
               onChange={(depth) => apply({ depth })}
               min={1}
@@ -926,7 +929,7 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
               unit="px"
             />
             <NumberInput key={`${numericScope}:Bevel Thickness`}
-              label="Bevel Thickness"
+              label={t("Bevel Thickness")}
               value={text3d?.bevelThickness ?? DEFAULT_TEXT_3D.bevelThickness}
               onChange={(bevelThickness) => apply({ bevelThickness })}
               min={0}
@@ -934,7 +937,7 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
               step={0.1}
             />
             <NumberInput key={`${numericScope}:Bevel Size`}
-              label="Bevel Size"
+              label={t("Bevel Size")}
               value={text3d?.bevelSize ?? DEFAULT_TEXT_3D.bevelSize}
               onChange={(bevelSize) => apply({ bevelSize })}
               min={0}
@@ -942,7 +945,7 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
               step={0.1}
             />
             <NumberInput key={`${numericScope}:Bevel Segments`}
-              label="Bevel Segments"
+              label={t("Bevel Segments")}
               value={text3d?.bevelSegments ?? DEFAULT_TEXT_3D.bevelSegments}
               onChange={(bevelSegments) =>
                 apply({ bevelSegments: Math.max(1, Math.round(bevelSegments)) })
@@ -990,7 +993,7 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
             {(text3d?.material ?? "physical") === "physical" && (
               <>
                 <NumberInput key={`${numericScope}:Metalness`}
-                  label="Metalness"
+                  label={t("Metalness")}
                   value={text3d?.metalness ?? DEFAULT_TEXT_3D.metalness}
                   onChange={(metalness) =>
                     apply({ metalness: Math.max(0, Math.min(1, metalness)) })
@@ -1000,7 +1003,7 @@ const Text3DControls: React.FC<Text3DControlsProps> = ({ clipId, clipIds }) => {
                   step={0.05}
                 />
                 <NumberInput key={`${numericScope}:Roughness`}
-                  label="Roughness"
+                  label={t("Roughness")}
                   value={text3d?.roughness ?? DEFAULT_TEXT_3D.roughness}
                   onChange={(roughness) =>
                     apply({ roughness: Math.max(0, Math.min(1, roughness)) })

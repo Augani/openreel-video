@@ -66,7 +66,7 @@ function SpeedControls({ clip, projectId }: { clip: Clip; projectId: string }) {
       }
     });
     trackEditorDraftWrite(queue.current, { projectId, history: owner });
-    void queue.current.catch(error => toast.error(translateNow("Speed edit failed"), error instanceof Error ? error.message : "Try the change again."));
+    void queue.current.catch(error => toast.error(translateNow("Speed edit failed"), error instanceof Error ? error.message : translateNow("Try the change again.")));
     return queue.current;
   };
   const custom = useNumericDraft({ value: currentSpeed, onChange: speed => enqueue({ speed }),
@@ -74,7 +74,7 @@ function SpeedControls({ clip, projectId }: { clip: Clip; projectId: string }) {
   return <fieldset disabled={disabled} className="min-w-0 space-y-3 border-0 p-0">
     <div className="grid grid-cols-3 gap-2">
       {SPEED_PRESETS.map(preset => <Button key={preset.value} type="button" variant="outline"
-        aria-label={`Set speed to ${preset.label}`} aria-pressed={currentSpeed === preset.value}
+        aria-label={t("Set speed to {label}", { label: preset.label })} aria-pressed={currentSpeed === preset.value}
         onClick={() => enqueue({ speed: preset.value })}
         className={cn("h-[30px] rounded-[6px] px-2 text-xs font-medium", currentSpeed === preset.value && "border-accent bg-accent text-accent-fg")}>
         {t(preset.label)}
@@ -93,7 +93,7 @@ function SpeedControls({ clip, projectId }: { clip: Clip; projectId: string }) {
     </div>
     {hasAudio && <Card className="flex min-w-0 items-center justify-between rounded-[7px] border-border bg-bg-2 p-3 shadow-none">
       <span className="text-xs text-fg-2">{t("Apply speed to audio")}</span>
-      <InspectorToggle checked={affectAudio} onChange={setAffectAudio} ariaLabel="Apply speed to audio" isDisabled={disabled} />
+      <InspectorToggle checked={affectAudio} onChange={setAffectAudio} ariaLabel={t("Apply speed to audio")} isDisabled={disabled} />
     </Card>}
     <Button type="button" variant={isReversed ? "default" : "outline"} aria-label={isReversed ? t("Reversed") : t("Reverse Clip")}
       aria-pressed={isReversed} className="h-[30px] w-full rounded-[6px] text-xs"

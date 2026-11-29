@@ -46,7 +46,7 @@ export function TimelineImportDialog() {
     try {
       const outcome = await commitTimelineImport(result, mode);
       if (outcome.success) {
-        toast.success(translateNow("Timeline imported"), `${result.clipCount} clips. Undo (⌘Z) reverts the whole import.`);
+        toast.success(translateNow("Timeline imported"), translateNow("{clipCount} clips. Undo (⌘Z) reverts the whole import.", { clipCount: String(result.clipCount) }));
         setPreview(null);
       } else {
         toast.error(translateNow("Could not import the timeline"), outcome.message);

@@ -26,6 +26,13 @@ const LAYER_TYPE_ICONS: Record<LayerType, React.ReactNode> = {
 
 export function LayerPanel() {
   const t = useT();
+  const layerFilterLabels: Record<LayerType, string> = {
+    image: t("Filter image layers"),
+    text: t("Filter text layers"),
+    shape: t("Filter shape layers"),
+    group: t("Filter layer groups"),
+    'smart-object': t("Filter smart object layers"),
+  };
   const {
     project,
     selectedLayerIds,
@@ -179,11 +186,11 @@ export function LayerPanel() {
               key={type}
               onClick={() => setFilterType(filterType === type ? 'all' : type)}
               onDoubleClick={() => handleSelectAllByType(type)}
-              aria-label={`Filter ${type} layers`}
+              aria-label={layerFilterLabels[type]}
               className={`p-1.5 rounded transition-colors ${
                 filterType === type ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent'
               }`}
-              title={`Filter ${type}s (double-click to select all)`}
+              title={t("{filter} (double-click to select all)", { filter: layerFilterLabels[type] })}
             >
               {LAYER_TYPE_ICONS[type]}
             </button>

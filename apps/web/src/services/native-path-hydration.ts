@@ -1,3 +1,4 @@
+import { translateNow } from "@openreel/i18n/translate";
 /**
  * Keeps native decode working for media that came back from storage.
  *
@@ -83,8 +84,10 @@ async function verify(): Promise<void> {
   });
   const names = moved.slice(0, 2).map((item) => item.name).join(", ");
   toast.warning(
-    moved.length === 1 ? "A media file moved" : `${moved.length} media files moved`,
-    `${names}${moved.length > 2 ? " and more" : ""} could not be found where the project saved ${moved.length === 1 ? "it" : "them"}. Use Relink from Folder in the Media panel.`,
+    moved.length === 1 ? translateNow("A media file moved") : translateNow("{length} media files moved", { length: String(moved.length) }),
+    moved.length > 2
+      ? translateNow("Missing media includes {names}. Use Relink from Folder in the Media panel.", { names })
+      : translateNow("Media missing from its saved location: {names}. Use Relink from Folder in the Media panel.", { names }),
   );
 }
 

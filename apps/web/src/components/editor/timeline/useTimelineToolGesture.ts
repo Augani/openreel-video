@@ -155,7 +155,7 @@ export function useTimelineToolGesture(
     } catch (error) {
       toast.warning(
         translateNow("Cannot edit this item"),
-        error instanceof Error ? error.message : "Try again.",
+        error instanceof Error ? error.message : translateNow("Try again."),
       );
       return;
     }
@@ -274,7 +274,7 @@ export function useTimelineToolGesture(
         } catch (error) {
           toast.error(
             translateNow("Timeline edit failed"),
-            error instanceof Error ? error.message : "Try again.",
+            error instanceof Error ? error.message : translateNow("Try again."),
           );
         }
       }
@@ -391,7 +391,7 @@ export function useTimelineToolGesture(
       } catch (error) {
         toast.warning(
           translateNow("Cannot edit this item"),
-          error instanceof Error ? error.message : "Try again.",
+          error instanceof Error ? error.message : translateNow("Try again."),
         );
       }
     },

@@ -110,7 +110,7 @@ export const InterpretFootageDialog: React.FC<{ media: MediaItem; onClose: () =>
         </DialogHeader>
         <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs" data-testid="media-color-info">
           <dt className="text-fg-3">{t("Tagged as")}</dt>
-          <dd data-testid="media-color-detected">{detected ? describeSourceColor(detected) : `${describeSourceColor(DEFAULT_SOURCE_COLOR)} - no colour tags`}</dd>
+          <dd data-testid="media-color-detected">{detected ? describeSourceColor(detected) : t("{value} - no colour tags", { value: String(describeSourceColor(DEFAULT_SOURCE_COLOR)) })}</dd>
           <dt className="text-fg-3">{t("Treated as")}</dt>
           <dd data-testid="media-color-effective">{describeSourceColor(effective)}</dd>
           <dt className="text-fg-3">{t("Input transform")}</dt>
@@ -258,7 +258,7 @@ export const InterpretFootageDialog: React.FC<{ media: MediaItem; onClose: () =>
             <dt className="text-fg-3">{t("Display size")}</dt>
             <dd data-testid="interpret-display-size">
               {display.width} x {display.height}
-              {detectedPar !== undefined ? ` (file reports pixel aspect ${Number(detectedPar.toFixed(4))})` : ""}
+              {detectedPar !== undefined ? t(" (file reports pixel aspect {value})", { value: String(Number(detectedPar.toFixed(4))) }) : ""}
             </dd>
             <label htmlFor="interpret-field" className="text-fg-3">{t("Field order")}</label>
             <select

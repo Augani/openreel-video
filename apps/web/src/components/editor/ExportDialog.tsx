@@ -1368,7 +1368,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     <div className="mt-0.5 truncate text-[11px] text-fg-muted">
                       {sourceMatch.width}×{sourceMatch.height}
                       {sourceMatch.frameRate
-                        ? ` · ${sourceMatch.frameRate} fps`
+                        ? t(" · {frameRate} fps", { frameRate: String(sourceMatch.frameRate) })
                         : ""}
                       {" · MP4 · "}
                       {sourceMatch.sourceName}
@@ -1801,7 +1801,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                     <span className="text-text-muted">
                       {reducePlan.videoBitrateKbps.toLocaleString()} {t("kbps video")}
                       {reducePlan.audioBitrateKbps > 0
-                        ? ` · ${reducePlan.audioBitrateKbps} kbps audio`
+                        ? t(" · {audioBitrateKbps} kbps audio", { audioBitrateKbps: String(reducePlan.audioBitrateKbps) })
                         : ""}{" "}
                       · {reducePlan.frameRate}fps
                     </span>
@@ -2149,7 +2149,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                             : t("Writes ProRes 4444 XQ (10-bit 4:4:4)")
                           : t("Writes 10-bit H.265 (Main10)")}{" "}
                         {t("tagged BT.2020 with a")}{" "}
-                        {customSettings.hdr === "pq" ? "PQ" : "HLG"} {t("transfer")}
+                        {customSettings.hdr === "pq" ? t("PQ") : t("HLG")} {t("transfer")}
                         {isDesktop && customSettings.codec !== "prores" && customSettings.hdr === "pq"
                           ? t(" and HDR10 mastering-display metadata")
                           : ""}
@@ -2318,7 +2318,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
                           <option value="quality">{t("Constant quality")}</option>
                           <option value="vbr">{t("Target bitrate (VBR, 1-pass)")}</option>
                           <option value="vbr2" disabled={!twoPassAvailable} title={twoPassReason ?? undefined} data-testid="export-rate-control-vbr2">
-                            {twoPassAvailable ? t("Target bitrate (VBR, 2-pass)") : `Target bitrate (VBR, 2-pass) - unavailable: ${twoPassReason}`}
+                            {twoPassAvailable ? t("Target bitrate (VBR, 2-pass)") : t("Target bitrate (VBR, 2-pass) - unavailable: {twoPassReason}", { twoPassReason: String(twoPassReason) })}
                           </option>
                         </select>
                       </div>

@@ -151,7 +151,7 @@ export function MaskPathTools({ mask }: { mask: Mask }) {
       </div>
       <p className="text-[10px] leading-4 text-fg-3" data-testid="mask-keyframe-summary">
         {times.length
-          ? `${times.length} path keyframe${times.length === 1 ? "" : "s"} at ${times.map((t) => `${t.toFixed(2)}s`).join(", ")}. Edits at the playhead write a keyframe.`
+          ? (times.length === 1 ? t("{length} path keyframe at {value2}. Edits at the playhead write a keyframe.", { length: String(times.length), value2: String(times.map((t) => `${t.toFixed(2)}s`).join(", ")) }) : t("{length} path keyframes at {value2}. Edits at the playhead write a keyframe.", { length: String(times.length), value2: String(times.map((t) => `${t.toFixed(2)}s`).join(", ")) }))
           : t("No path keyframes. Move the playhead and press Keyframe path to animate the shape.")}
       </p>
     </div>

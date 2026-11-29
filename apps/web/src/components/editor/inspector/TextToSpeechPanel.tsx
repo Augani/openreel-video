@@ -167,7 +167,7 @@ export const TextToSpeechPanel: React.FC = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <InspectorToggle
-              ariaLabel="Enhance for TTS"
+              ariaLabel={t("Enhance for TTS")}
               checked={enhanceText}
               onChange={setEnhanceText}
             />

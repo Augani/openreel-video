@@ -76,7 +76,7 @@ export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip
           {t("Warp Stabilizer")}
         </span>
         <InspectorToggle
-          ariaLabel="Enable Warp Stabilizer"
+          ariaLabel={t("Enable Warp Stabilizer")}
           checked={enabled || busy}
           onChange={(next) => setWarpEnabled(clip.id, next)}
         />
@@ -90,7 +90,7 @@ export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-fg-2 font-normal text-xs">
-              {job.status === "analysing" ? `Analysing in background (step 1 of 2) ${percent}%` : t("Stabilizing (step 2 of 2)")}
+              {job.status === "analysing" ? t("Analysing in background (step 1 of 2) {percent}%", { percent: String(percent) }) : t("Stabilizing (step 2 of 2)")}
             </span>
             <Button
               type="button"
@@ -130,10 +130,10 @@ export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip
 
       {enabled && (
         <fieldset className="min-w-0 space-y-3 border-0 p-0" disabled={busy}>
-          <Choice label="Result" value={warp.result} values={WARP_RESULTS} labels={WARP_RESULT_LABELS} onChange={(result) => set({ result })} />
+          <Choice label={t("Result")} value={warp.result} values={WARP_RESULTS} labels={WARP_RESULT_LABELS} onChange={(result) => set({ result })} />
           {warp.result === "smoothMotion" && (
             <PropertySlider
-              label="Smoothness"
+              label={t("Smoothness")}
               value={warp.smoothness}
               min={0}
               max={100}
@@ -143,11 +143,11 @@ export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip
               formatValue={(value) => `${Math.round(value)}%`}
             />
           )}
-          <Choice label="Method" value={warp.method} values={WARP_METHODS} labels={WARP_METHOD_LABELS} onChange={(method) => set({ method })} />
-          <Choice label="Framing" value={warp.framing} values={WARP_FRAMINGS} labels={WARP_FRAMING_LABELS} onChange={(framing) => set({ framing })} />
+          <Choice label={t("Method")} value={warp.method} values={WARP_METHODS} labels={WARP_METHOD_LABELS} onChange={(method) => set({ method })} />
+          <Choice label={t("Framing")} value={warp.framing} values={WARP_FRAMINGS} labels={WARP_FRAMING_LABELS} onChange={(framing) => set({ framing })} />
           {cropping && (
             <PropertySlider
-              label="Crop Less / Smooth More"
+              label={t("Crop Less / Smooth More")}
               value={warp.cropLessSmoothMore}
               min={0}
               max={100}
@@ -158,7 +158,7 @@ export const StabilizationSection: React.FC<StabilizationSectionProps> = ({ clip
             />
           )}
           <Choice
-            label="Rolling Shutter Ripple"
+            label={t("Rolling Shutter Ripple")}
             value={warp.rollingShutter}
             values={ROLLING_SHUTTER_MODES}
             labels={ROLLING_SHUTTER_LABELS}

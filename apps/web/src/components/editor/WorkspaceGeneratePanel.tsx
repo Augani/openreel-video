@@ -149,7 +149,7 @@ export function WorkspaceGeneratePanel() {
         if (useProjectStore.getState().project.id !== projectId) {
           toast.warning(
             translateNow("Project changed"),
-            "A provider task was submitted. Its result remains available in your provider account.",
+            translateNow("A provider task was submitted. Its result remains available in your provider account."),
           );
           break;
         }
@@ -258,12 +258,12 @@ export function WorkspaceGeneratePanel() {
                       ready={keyConnected}
                       label={
                         keyConnected
-                          ? `Model · ${modelName}`
+                          ? t("Model · {modelName}", { modelName: String(modelName) })
                           : keyStatus === "locked"
-                            ? "Unlock keys to generate"
+                            ? t("Unlock keys to generate")
                             : keyStatus === "checking"
-                              ? "Checking key…"
-                              : "Add a key to generate"
+                              ? t("Checking key…")
+                              : t("Add a key to generate")
                       }
                     />
                   </Button>
@@ -467,7 +467,7 @@ export function WorkspaceGeneratePanel() {
                   >
                     <Button
                       variant="outline"
-                      aria-label={`Select result ${m.name}`}
+                      aria-label={t("Select result {name}", { name: m.name })}
                       aria-pressed={selectedResult?.id === m.id}
                       disabled={
                         !!m.isPending || !!m.isPlaceholder || !!m.kieaiError
@@ -484,7 +484,7 @@ export function WorkspaceGeneratePanel() {
                           <small>{t("Generating…")}</small>
                           <Progress
                             className="workspace-generation-progress"
-                            aria-label={`Generating ${m.name}`}
+                            aria-label={t("Generating {name}", { name: m.name })}
                           />
                         </span>
                       ) : m.thumbnailUrl ? (
@@ -502,7 +502,7 @@ export function WorkspaceGeneratePanel() {
                       <Button
                         variant="secondary"
                         className="workspace-generation-retry"
-                        aria-label={`Retry generation ${m.name}`}
+                        aria-label={t("Retry generation {name}", { name: m.name })}
                         disabled={!tasks.some((task) => task.mediaId === m.id)}
                         title={
                           tasks.some((task) => task.mediaId === m.id)

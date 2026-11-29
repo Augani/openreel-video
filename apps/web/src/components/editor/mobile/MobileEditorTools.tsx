@@ -138,7 +138,7 @@ export function MobileEditorTools({ onPanel }: { onPanel: (panel: CompactPanel) 
     try {
       const edited = await editTimelineSelection(currentIds, operation, timeline.playheadPosition);
       if (edited && operation === "delete") useUIStore.getState().clearSelection();
-    } catch (error) { toast.error(translateNow("Could not edit clips"), error instanceof Error ? error.message : "Try again."); }
+    } catch (error) { toast.error(translateNow("Could not edit clips"), error instanceof Error ? error.message : translateNow("Try again.")); }
     finally { busyRef.current = false; setBusy(false); }
   };
   const replaceSource = async (file?: File) => {
@@ -153,7 +153,7 @@ export function MobileEditorTools({ onPanel }: { onPanel: (panel: CompactPanel) 
       const result = await current.replaceMediaAsset(replacement.mediaId, file);
       if (!result.success) throw new Error(result.error?.message ?? "Try another media file.");
       setReplacement(null);
-    } catch (error) { toast.error(translateNow("Could not replace media"), error instanceof Error ? error.message : "Try again."); }
+    } catch (error) { toast.error(translateNow("Could not replace media"), error instanceof Error ? error.message : translateNow("Try again.")); }
     finally { busyRef.current = false; setBusy(false); }
   };
   return <>

@@ -114,11 +114,11 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
     try {
       const result = await registerCustomFont(file);
       if (!isCurrent()) return;
-      if (!result.success) { toast.error(translateNow("Font upload failed"), result.error ?? "Unknown error."); return; }
+      if (!result.success) { toast.error(translateNow("Font upload failed"), result.error ?? translateNow("Unknown error.")); return; }
       updateStyle({ fontFamily: result.fontFamily });
-      toast.success(translateNow("Custom font uploaded"), `${result.fontFamily} is ready to use.`);
+      toast.success(translateNow("Custom font uploaded"), translateNow("{fontFamily} is ready to use.", { fontFamily: String(result.fontFamily) }));
     } catch (error) {
-      if (isCurrent()) toast.error(translateNow("Font upload failed"), error instanceof Error ? error.message : "Could not read the selected font.");
+      if (isCurrent()) toast.error(translateNow("Font upload failed"), error instanceof Error ? error.message : translateNow("Could not read the selected font."));
     }
   };
 
@@ -130,9 +130,9 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
     <Section title={t("Text Content")}><Textarea aria-label={t("Subtitle text")} rows={4} placeholder={t("Enter subtitle text...")}
       className="rounded-[5px] bg-bg-2 text-xs" value={subtitle.text} onChange={event => update({ text: event.target.value })} /></Section>
     <Section title={t("Timing")}><div className="space-y-3">
-      <Field label="Start Time"><SubtitleNumberInput label="Start Time" value={subtitle.startTime} min={0} max={subtitle.endTime} step={0.1}
+      <Field label={t("Start Time")}><SubtitleNumberInput label={t("Start Time")} value={subtitle.startTime} min={0} max={subtitle.endTime} step={0.1}
         onCommit={startTime => { const current = currentSubtitle(); if (!current || startTime >= current.endTime) return false; update({ startTime }); }} /></Field>
-      <Field label="End Time"><SubtitleNumberInput label="End Time" value={subtitle.endTime} min={subtitle.startTime} step={0.1}
+      <Field label={t("End Time")}><SubtitleNumberInput label={t("End Time")} value={subtitle.endTime} min={subtitle.startTime} step={0.1}
         onCommit={endTime => { const current = currentSubtitle(); if (!current || endTime <= current.startTime) return false; update({ endTime }); }} /></Field>
     </div></Section>
     <Section title={t("Position")}><RadioGroup aria-label={t("Subtitle position")} value={style.position}
@@ -143,14 +143,14 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
       </Label>)}
     </RadioGroup></Section>
     <Section title={t("Animation")}><div className="space-y-3">
-      <Field label="Style"><Select value={animation} onValueChange={value => update({ animationStyle: value as CaptionAnimationStyle })}>
+      <Field label={t("Style")}><Select value={animation} onValueChange={value => update({ animationStyle: value as CaptionAnimationStyle })}>
         <SelectTrigger aria-label={t("Animation style")} className="h-7 w-[140px] rounded-[5px] bg-bg-2 px-2 py-1 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>{CAPTION_ANIMATION_STYLES.map(value => <SelectItem key={value} value={value}>{getAnimationStyleDisplayName(value)}</SelectItem>)}</SelectContent>
       </Select></Field>
       <p className="text-[9px] text-fg-2">{ANIMATION_HELP[animation]}</p>
       {animation !== "none" && !subtitle.words?.length && <Card className="rounded-[7px] border-transparent bg-amber-400/10 p-2 text-[9px] text-amber-400 shadow-none">{t("No word-level timing data. Re-generate captions to enable animation.")}</Card>}
       {animation !== "none" && animation !== "typewriter" && animation !== "word-by-word" && <div className="space-y-2 border-t border-border pt-2">
-        <Field label="Highlight Color"><ColorPicker label="Select highlight color" value={style.highlightColor ?? "#ffff00"}
+        <Field label={t("Highlight Color")}><ColorPicker label={t("Select highlight color")} value={style.highlightColor ?? "#ffff00"}
           showAlpha onChange={highlightColor => updateStyle({ highlightColor })} className="h-7 w-32 min-w-0 text-xs" /></Field>
         <div className="grid grid-cols-6 gap-1">{HIGHLIGHT_COLORS.map(color => <Button key={color} type="button" aria-label={color}
           aria-pressed={(style.highlightColor ?? "#ffff00") === color} title={color} style={{ backgroundColor: color }}
@@ -159,7 +159,7 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
       </div>}
     </div></Section>
     <Section title={t("Font")}><div className="space-y-3">
-      <Field label="Font Family"><Select value={style.fontFamily} onValueChange={fontFamily => { fontIntent.current += 1; updateStyle({ fontFamily }); }}>
+      <Field label={t("Font Family")}><Select value={style.fontFamily} onValueChange={fontFamily => { fontIntent.current += 1; updateStyle({ fontFamily }); }}>
         <SelectTrigger aria-label={t("Font family")} className="h-7 w-40 min-w-0 rounded-[5px] bg-bg-2 px-2 py-1 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>{!knownFamily && <SelectItem value={style.fontFamily}>{style.fontFamily}</SelectItem>}
           {fontGroups.filter(group => group.families.length > 0).map(group => <SelectGroup key={group.name}><SelectLabel>{group.name}</SelectLabel>
@@ -170,13 +170,13 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
       <Input ref={fontFile} type="file" aria-label={t("Subtitle font file")} accept={FONT_FILE_ACCEPT} className="sr-only" tabIndex={-1}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadFont(file); }} />
       <Button type="button" variant="outline" className="h-8 w-full gap-2 text-xs" onClick={() => fontFile.current?.click()}><Upload size={13} aria-hidden />{t("Upload Custom Font")}</Button>
-      <Field label="Font Size"><SubtitleNumberInput label="Font Size" value={style.fontSize} min={12} max={72} onCommit={fontSize => updateStyle({ fontSize })} /></Field>
+      <Field label={t("Font Size")}><SubtitleNumberInput label={t("Font Size")} value={style.fontSize} min={12} max={72} onCommit={fontSize => updateStyle({ fontSize })} /></Field>
     </div></Section>
     <Section title={t("Colors")}><div className="space-y-3">
-      <Field label="Text Color"><ColorPicker label="Select subtitle text color" value={style.color} showAlpha
+      <Field label={t("Text Color")}><ColorPicker label={t("Select subtitle text color")} value={style.color} showAlpha
         onChange={color => updateStyle({ color })} className="h-7 w-32 min-w-0 text-xs" /></Field>
-      <Field label="Background"><div className="flex min-w-0 items-center gap-2">
-        <ColorPicker label="Select subtitle background color" value={style.backgroundColor} showAlpha allowTransparent
+      <Field label={t("Background")}><div className="flex min-w-0 items-center gap-2">
+        <ColorPicker label={t("Select subtitle background color")} value={style.backgroundColor} showAlpha allowTransparent
           onChange={backgroundColor => updateStyle({ backgroundColor })} className="h-7 w-24 min-w-0 text-xs" />
         <Select value={background.alpha} onValueChange={alpha => {
           const current = currentSubtitle();
@@ -191,35 +191,35 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
       </div></Field>
     </div></Section>
     <Section title={t("Outline & Shadow")}><div className="space-y-3">
-      <Field label="Outline Color"><ColorPicker label="Select caption outline color" value={style.strokeColor ?? "#000000"}
+      <Field label={t("Outline Color")}><ColorPicker label={t("Select caption outline color")} value={style.strokeColor ?? "#000000"}
         onChange={strokeColor => updateStyle({ strokeColor })} className="h-7 w-32 min-w-0 text-xs" /></Field>
-      <Field label="Outline Width"><SubtitleNumberInput label="Outline Width" value={style.strokeWidth ?? 0} min={0} max={20} step={0.5} onCommit={strokeWidth => updateStyle({ strokeWidth })} /></Field>
-      <Field label="Shadow Color"><ColorPicker label="Select caption shadow color" value={style.shadowColor ?? "#000000"} showAlpha
+      <Field label={t("Outline Width")}><SubtitleNumberInput label={t("Outline Width")} value={style.strokeWidth ?? 0} min={0} max={20} step={0.5} onCommit={strokeWidth => updateStyle({ strokeWidth })} /></Field>
+      <Field label={t("Shadow Color")}><ColorPicker label={t("Select caption shadow color")} value={style.shadowColor ?? "#000000"} showAlpha
         onChange={shadowColor => updateStyle({ shadowColor })} className="h-7 w-32 min-w-0 text-xs" /></Field>
-      <Field label="Shadow Blur"><SubtitleNumberInput label="Shadow Blur" value={style.shadowBlur ?? 0} min={0} max={40} onCommit={shadowBlur => updateStyle({ shadowBlur })} /></Field>
-      <Field label="Shadow X"><SubtitleNumberInput label="Shadow X" value={style.shadowOffsetX ?? 0} min={-40} max={40} onCommit={shadowOffsetX => updateStyle({ shadowOffsetX })} /></Field>
-      <Field label="Shadow Y"><SubtitleNumberInput label="Shadow Y" value={style.shadowOffsetY ?? 0} min={-40} max={40} onCommit={shadowOffsetY => updateStyle({ shadowOffsetY })} /></Field>
+      <Field label={t("Shadow Blur")}><SubtitleNumberInput label={t("Shadow Blur")} value={style.shadowBlur ?? 0} min={0} max={40} onCommit={shadowBlur => updateStyle({ shadowBlur })} /></Field>
+      <Field label={t("Shadow X")}><SubtitleNumberInput label={t("Shadow X")} value={style.shadowOffsetX ?? 0} min={-40} max={40} onCommit={shadowOffsetX => updateStyle({ shadowOffsetX })} /></Field>
+      <Field label={t("Shadow Y")}><SubtitleNumberInput label={t("Shadow Y")} value={style.shadowOffsetY ?? 0} min={-40} max={40} onCommit={shadowOffsetY => updateStyle({ shadowOffsetY })} /></Field>
       {(style.shadowColor || style.strokeWidth) && <Button type="button" variant="ghost" className="h-7 w-full text-xs"
         onClick={() => updateStyle({ strokeColor: undefined, strokeWidth: undefined, shadowColor: undefined, shadowBlur: undefined, shadowOffsetX: undefined, shadowOffsetY: undefined })}>{t("Remove outline and shadow")}</Button>}
     </div></Section>
     <Section title={t("Box & Safe Area")}><div className="space-y-3">
-      <Field label="Box Padding X"><SubtitleNumberInput label="Box Padding X" value={style.boxPaddingX ?? 10} min={0} max={80} onCommit={boxPaddingX => updateStyle({ boxPaddingX })} /></Field>
-      <Field label="Box Padding Y"><SubtitleNumberInput label="Box Padding Y" value={style.boxPaddingY ?? 0} min={0} max={80} onCommit={boxPaddingY => updateStyle({ boxPaddingY })} /></Field>
-      <Field label="Corner Radius"><SubtitleNumberInput label="Corner Radius" value={style.boxRadius ?? 0} min={0} max={80} onCommit={boxRadius => updateStyle({ boxRadius })} /></Field>
-      <Field label="Safe Margin %"><SubtitleNumberInput label="Safe Margin percent" value={Math.round((style.safeMargin ?? 0) * 1000) / 10} min={0} max={25} step={0.5}
+      <Field label={t("Box Padding X")}><SubtitleNumberInput label={t("Box Padding X")} value={style.boxPaddingX ?? 10} min={0} max={80} onCommit={boxPaddingX => updateStyle({ boxPaddingX })} /></Field>
+      <Field label={t("Box Padding Y")}><SubtitleNumberInput label={t("Box Padding Y")} value={style.boxPaddingY ?? 0} min={0} max={80} onCommit={boxPaddingY => updateStyle({ boxPaddingY })} /></Field>
+      <Field label={t("Corner Radius")}><SubtitleNumberInput label={t("Corner Radius")} value={style.boxRadius ?? 0} min={0} max={80} onCommit={boxRadius => updateStyle({ boxRadius })} /></Field>
+      <Field label={t("Safe Margin %")}><SubtitleNumberInput label={t("Safe Margin percent")} value={Math.round((style.safeMargin ?? 0) * 1000) / 10} min={0} max={25} step={0.5}
         onCommit={percent => updateStyle({ safeMargin: percent / 100 })} /></Field>
       <p className="text-[9px] text-fg-2">{t("Keeps the caption this far from every edge (title-safe is 5 to 10 percent).")}</p>
     </div></Section>
     <Section title={t("WebVTT Cue Settings")}><div className="space-y-3">
-      <Field label="Line"><SubtitleNumberInput label="Cue line" value={cue.line ?? 0} min={-20} max={100} step={1}
+      <Field label={t("Line")}><SubtitleNumberInput label={t("Cue line")} value={cue.line ?? 0} min={-20} max={100} step={1}
         onCommit={line => updateCue({ line })} /></Field>
-      <Field label="Line unit"><Select value={cue.snapToLines === false ? "percent" : "lines"} onValueChange={value => updateCue({ snapToLines: value === "lines" })}>
+      <Field label={t("Line unit")}><Select value={cue.snapToLines === false ? "percent" : "lines"} onValueChange={value => updateCue({ snapToLines: value === "lines" })}>
         <SelectTrigger aria-label={t("Cue line unit")} className="h-7 w-28 rounded-[5px] bg-bg-2 px-2 py-1 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="lines">{t("Lines")}</SelectItem><SelectItem value="percent">{t("Percent")}</SelectItem></SelectContent>
       </Select></Field>
-      <Field label="Position %"><SubtitleNumberInput label="Cue position" value={cue.position ?? 50} min={0} max={100} onCommit={position => updateCue({ position })} /></Field>
-      <Field label="Size %"><SubtitleNumberInput label="Cue size" value={cue.size ?? 100} min={1} max={100} onCommit={size => updateCue({ size })} /></Field>
-      <Field label="Align"><Select value={cue.align ?? "center"} onValueChange={value => updateCue({ align: value as CueSettings["align"] })}>
+      <Field label={t("Position %")}><SubtitleNumberInput label={t("Cue position")} value={cue.position ?? 50} min={0} max={100} onCommit={position => updateCue({ position })} /></Field>
+      <Field label={t("Size %")}><SubtitleNumberInput label={t("Cue size")} value={cue.size ?? 100} min={1} max={100} onCommit={size => updateCue({ size })} /></Field>
+      <Field label={t("Align")}><Select value={cue.align ?? "center"} onValueChange={value => updateCue({ align: value as CueSettings["align"] })}>
         <SelectTrigger aria-label={t("Cue align")} className="h-7 w-28 rounded-[5px] bg-bg-2 px-2 py-1 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>{(["start", "center", "end", "left", "right"] as const).map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
       </Select></Field>

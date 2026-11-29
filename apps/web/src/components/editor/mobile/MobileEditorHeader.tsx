@@ -21,7 +21,7 @@ export function MobileEditorHeader({onAI, onExport, menu, exportControl, exportL
     if (leaving) return;
     setLeaving(true);
     try { await useProjectStore.getState().forceSave(); navigate("recent"); }
-    catch { toast.error(translateNow("Project could not be saved"), "Your project is still open. Try saving it again."); }
+    catch { toast.error(translateNow("Project could not be saved"), translateNow("Your project is still open. Try saving it again.")); }
     finally { setLeaving(false); }
   };
   return <div className="mobile-editor-topbar" data-platform={android ? "android" : "ios"}>

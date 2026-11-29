@@ -83,7 +83,7 @@ const PresetCard = memo(function PresetCard({
       variant="ghost"
       type="button"
       disabled={disabled}
-      aria-label={`Apply ${preset.name}`}
+      aria-label={t("Apply {name}", { name: preset.name })}
       aria-pressed={isApplied}
       onClick={() => onApply(preset)}
       {...handlers}
@@ -343,7 +343,7 @@ function MotionPresetControls({
         ...current,
         [preset.category]: preset.id,
       }));
-      toast.success(translateNow("Motion Preset Applied"), `${preset.name} added to clip`);
+      toast.success(translateNow("Motion Preset Applied"), translateNow("{name} added to clip", { name: String(preset.name) }));
     },
     [cancelPending, disabled, scope, durations],
   );
@@ -388,7 +388,7 @@ function MotionPresetControls({
                 variant="secondary"
                 size="sm"
                 disabled={disabled}
-                aria-label={`Remove ${item.id} presets`}
+                aria-label={t("Remove {id} presets", { id: item.id })}
                 onClick={() => remove(item.id)}
                 className="h-6 gap-1 px-2 text-[9px]"
               >
@@ -493,7 +493,7 @@ function MotionPresetControls({
           <Slider
             id="motion-preset-duration"
             aria-label={t("Motion preset duration")}
-            aria-valuetext={`${Number(duration.toFixed(2))} seconds`}
+            aria-valuetext={t("{number} seconds", { number: Number(duration.toFixed(2)) })}
             value={[duration]}
             min={minimum}
             max={maximum}

@@ -89,7 +89,11 @@ const CameraInputPicker: React.FC<{ clipId: string }> = ({ clipId }) => {
       </select>
       <div className="text-[9px] leading-snug text-fg-3" data-testid="camera-input-status">
         {camera
-          ? `${describeSourceColor(camera.space)} to ${aces ? "ACEScg (ACES input transform)" : "Rec.709"}. A built-in formula, applied to every clip of "${media.name}" before the Input LUT and the grade, in the preview, scopes and export.`
+          ? t("{source} to {destination}. A built-in formula, applied to every clip of \"{name}\" before the Input LUT and the grade, in the preview, scopes and export.", {
+              source: describeSourceColor(camera.space),
+              destination: aces ? t("ACEScg (ACES input transform)") : "Rec.709",
+              name: media.name,
+            })
           : transforming
             ? t("Footage is converted with its Interpret Footage setting.")
             : t("Pick the camera that shot this clip to convert its log footage to Rec.709. Leave on None for footage that is already Rec.709.")}

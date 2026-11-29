@@ -89,14 +89,14 @@ const EffectParamAnimationRow: React.FC<RowProps> = ({
 
   const iconButton = "h-6 w-6 shrink-0";
   return (
-    <div className="space-y-1" role="group" aria-label={`${param.label} animation`}>
+    <div className="space-y-1" role="group" aria-label={t("{label} animation", { label: param.label })}>
       <div className="flex items-center gap-1">
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           className={cn(iconButton, animated && "bg-primary/15 text-primary")}
-          aria-label={`Animate ${param.label}`}
+          aria-label={t("Animate {label}", { label: param.label })}
           aria-pressed={animated}
           title={animated ? t("Stopwatch on: click to remove all keyframes") : t("Stopwatch off: click to start animating")}
           disabled={disabled || (!animated && !insideClip)}
@@ -107,16 +107,16 @@ const EffectParamAnimationRow: React.FC<RowProps> = ({
         <span className="min-w-0 flex-1 truncate text-[10px] text-fg-2">{t(param.label)}</span>
         {animated ? (
           <>
-            <Button type="button" variant="ghost" size="icon-sm" className={iconButton} aria-label={`Previous ${param.label} keyframe`}
+            <Button type="button" variant="ghost" size="icon-sm" className={iconButton} aria-label={t("Previous {label} keyframe", { label: param.label })}
               disabled={!adjacentEffectParamKeyframe(keyframes, effect.id, param.key, localTime, "prev")} onClick={() => jump("prev")}>
               <ChevronLeft size={12} aria-hidden />
             </Button>
             <Button type="button" variant="ghost" size="icon-sm" className={cn(iconButton, atPlayhead && "text-primary")}
-              aria-label={atPlayhead ? `Remove ${param.label} keyframe` : `Add ${param.label} keyframe`} aria-pressed={Boolean(atPlayhead)}
+              aria-label={atPlayhead ? t("Remove {label} keyframe", { label: String(param.label) }) : t("Add {label} keyframe", { label: String(param.label) })} aria-pressed={Boolean(atPlayhead)}
               disabled={disabled || (!atPlayhead && !insideClip)} onClick={toggleKeyframe}>
               <Diamond size={12} fill={atPlayhead ? "currentColor" : "none"} aria-hidden />
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" className={iconButton} aria-label={`Next ${param.label} keyframe`}
+            <Button type="button" variant="ghost" size="icon-sm" className={iconButton} aria-label={t("Next {label} keyframe", { label: param.label })}
               disabled={!adjacentEffectParamKeyframe(keyframes, effect.id, param.key, localTime, "next")} onClick={() => jump("next")}>
               <ChevronRight size={12} aria-hidden />
             </Button>
@@ -127,8 +127,8 @@ const EffectParamAnimationRow: React.FC<RowProps> = ({
       </div>
       {animated && (
         <PropertySlider
-          ariaLabel={`${param.label} at playhead`}
-          label={`${param.label} (${own.length} keyframe${own.length === 1 ? "" : "s"})`}
+          ariaLabel={t("{label} at playhead", { label: param.label })}
+          label={own.length === 1 ? t("{label} ({length} keyframe)", { label: param.label, length: own.length }) : t("{label} ({length} keyframes)", { label: param.label, length: own.length })}
           value={Math.min(Math.max(value, param.min), param.max)}
           min={param.min}
           max={param.max}
@@ -168,7 +168,7 @@ export const EffectAnimationControls: React.FC<{
   return (
     <details className="rounded-md border border-border bg-bg-1 px-2 py-1" open={animatedCount > 0}>
       <summary className="cursor-pointer select-none text-[10px] text-fg-2">
-        {t("Animation")}{animatedCount > 0 ? ` (${animatedCount} animated)` : ""}
+        {t("Animation")}{animatedCount > 0 ? t(" ({animatedCount} animated)", { animatedCount: String(animatedCount) }) : ""}
       </summary>
       <div className="mt-1.5 space-y-1.5">
         {params.map((param) => (

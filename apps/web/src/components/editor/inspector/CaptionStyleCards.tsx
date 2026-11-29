@@ -35,6 +35,7 @@ function highlightColorFor(style: Partial<TextStyle>): string {
 const StyleCard = memo(function StyleCard({ id, selected, highlightOnHover, disabled, onSelect, referenceStyles }: {
   id: string; selected: boolean; highlightOnHover: boolean; disabled?: boolean; onSelect: () => void; referenceStyles: boolean;
 }) {
+  const t = useT();
   const [word, setWord] = useState(-1);
   const style = useMemo(() => captionPreviewStyle(id, referenceStyles), [id, referenceStyles]);
   const words = CAPTION_SAMPLE.split(" ").length;
@@ -55,7 +56,7 @@ const StyleCard = memo(function StyleCard({ id, selected, highlightOnHover, disa
       type="button"
       role="radio"
       aria-checked={selected}
-      aria-label={`${captionStyleLabel(id)} caption style`}
+      aria-label={t("{captionStyleLabel} caption style", { captionStyleLabel: captionStyleLabel(id) })}
       disabled={disabled}
       onClick={onSelect}
       onMouseEnter={() => setWord(0)}

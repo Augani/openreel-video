@@ -1,3 +1,4 @@
+import { translateNow } from "@openreel/i18n/translate";
 import { useEffect, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input } from "@openreel/ui";
 import { toast } from "../../stores/notification-store";
@@ -24,7 +25,7 @@ export function WorkspaceSaveDialog() {
     if (!clean || builtInClash) return;
     const saved = useWorkspaceLayoutStore.getState().saveWorkspace(clean);
     if (!saved) return;
-    toast.success(overwrites ? "Workspace updated" : "Workspace saved", `${saved.name} is in Window > Workspaces.`);
+    toast.success(overwrites ? translateNow("Workspace updated") : translateNow("Workspace saved"), translateNow("{name} is in Window > Workspaces.", { name: String(saved.name) }));
     setOpen(false);
   };
 

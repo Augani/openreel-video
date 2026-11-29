@@ -372,7 +372,7 @@ const MediaThumbnail: React.FC<{
       <div
         role="button"
         tabIndex={0}
-        aria-label={`Select media ${item.name}`}
+        aria-label={t("Select media {name}", { name: item.name })}
         aria-pressed={isSelected}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
         draggable
@@ -432,7 +432,7 @@ const MediaThumbnail: React.FC<{
             {item.metadata.stockSource && <ShadcnButton size="sm" variant="ghost" onClick={event => { event.stopPropagation(); copyCredits(); }}>{t("Copy credits")}</ShadcnButton>}
             {item.kieaiError ? (
               <PanelIconButton
-                label="Retry generation"
+                label={t("Retry generation")}
                 icon={<RefreshCw size={12} className="text-red-400" />}
                 onClick={(e) => { e.stopPropagation(); onRetryKieAI?.(); }}
                 className="p-1 bg-red-500/20 rounded hover:bg-red-500/40 transition-colors"
@@ -444,13 +444,13 @@ const MediaThumbnail: React.FC<{
             ) : item.isPlaceholder ? (
               <>
                 <PanelIconButton
-                  label="Replace asset"
+                  label={t("Replace asset")}
                   icon={<RefreshCw size={12} className="text-yellow-500" />}
                   onClick={(e) => { e.stopPropagation(); onReplace(); }}
                   className="p-1 bg-yellow-500/20 rounded hover:bg-yellow-500/40 transition-colors"
                 />
                 <PanelIconButton
-                  label="Delete"
+                  label={t("Delete")}
                   icon={<Trash2 size={12} className="text-red-400" />}
                   onClick={(e) => { e.stopPropagation(); onDelete(); }}
                   className="p-1 bg-red-500/20 rounded hover:bg-red-500/40 transition-colors"
@@ -460,20 +460,20 @@ const MediaThumbnail: React.FC<{
               <>
                 {item.type === "image" && onKieAI && (
                   <PanelIconButton
-                    label="Create with KieAI"
+                    label={t("Create with KieAI")}
                     icon={<Sparkles size={12} className="text-primary" />}
                     onClick={(e) => { e.stopPropagation(); onKieAI(); }}
                     className="p-1 bg-primary/20 rounded hover:bg-primary/40 transition-colors"
                   />
                 )}
                 <PanelIconButton
-                  label="Add to timeline"
+                  label={t("Add to timeline")}
                   icon={<Plus size={12} className="text-primary" />}
                   onClick={(e) => { e.stopPropagation(); onAddToTimeline(); }}
                   className="p-1 bg-primary/20 rounded hover:bg-primary/40 transition-colors"
                 />
                 <PanelIconButton
-                  label="Delete"
+                  label={t("Delete")}
                   icon={<Trash2 size={12} className="text-red-400" />}
                   onClick={(e) => { e.stopPropagation(); onDelete(); }}
                   className="p-1 bg-red-500/20 rounded hover:bg-red-500/40 transition-colors"
@@ -499,7 +499,7 @@ const MediaThumbnail: React.FC<{
       <div
         role="button"
         tabIndex={0}
-        aria-label={`Select media ${item.name}`}
+        aria-label={t("Select media {name}", { name: item.name })}
         aria-pressed={isSelected}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
         draggable
@@ -535,7 +535,7 @@ const MediaThumbnail: React.FC<{
             <div
               className={`workspace-media-offline${item.thumbnailUrl || thumbnailState.imageUrl ? " has-thumbnail" : ""}`}
               data-testid="media-offline-tile"
-              aria-label={`${item.name}: media offline`}
+              aria-label={t("{name}: media offline", { name: item.name })}
             >
               <Icon size={thumbnailIconSize} />
               <span>{t("Media offline")}</span>
@@ -581,8 +581,8 @@ const MediaThumbnail: React.FC<{
 
         {/* Duration badge on thumbnail */}
         {(item.type === "image" || item.metadata.duration > 0) && (
-          <div className="workspace-media-duration" data-testid={item.raw ? "raw-badge" : undefined} title={item.raw ? `Camera RAW (${item.raw.format.toUpperCase()})` : undefined}>
-            {item.raw ? "RAW" : item.type === "image" ? "IMG" : formatDuration(item.metadata.duration)}
+          <div className="workspace-media-duration" data-testid={item.raw ? "raw-badge" : undefined} title={item.raw ? t("Camera RAW ({value})", { value: String(item.raw.format.toUpperCase()) }) : undefined}>
+            {item.raw ? t("RAW") : item.type === "image" ? t("IMG") : formatDuration(item.metadata.duration)}
           </div>
         )}
 
@@ -634,7 +634,7 @@ const MediaThumbnail: React.FC<{
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <ShadcnButton variant="secondary" size="icon" className="workspace-media-actions"
-            aria-label={`Media actions for ${item.name}`}>
+            aria-label={t("Media actions for {name}", { name: item.name })}>
             <MoreHorizontal size={16} />
           </ShadcnButton>
         </DropdownMenuTrigger>
@@ -766,7 +766,7 @@ export const AssetsPanel: React.FC = () => {
 
   const setActiveTab = useCallback((tab: AssetsTab) => {
     if (activeTab === "ai" && tab !== "ai" && ttsHasUnsaved) {
-      toast.warning(translateNow("Unsaved audio discarded"), "Save to media or download next time to keep it.");
+      toast.warning(translateNow("Unsaved audio discarded"), translateNow("Save to media or download next time to keep it."));
     }
     setActiveTabRaw(tab);
   }, [activeTab, ttsHasUnsaved, setActiveTabRaw]);
@@ -1087,7 +1087,7 @@ export const AssetsPanel: React.FC = () => {
 
   const handleRelinkFromFolder = useCallback(async () => {
     if (!("showDirectoryPicker" in window)) {
-      toast.error(translateNow("Folder picker not supported"), "Please relink assets individually using the refresh button on each missing asset.");
+      toast.error(translateNow("Folder picker not supported"), translateNow("Please relink assets individually using the refresh button on each missing asset."));
       return;
     }
     const origin = useProjectStore.getState();
@@ -1129,7 +1129,7 @@ export const AssetsPanel: React.FC = () => {
         }
       }
     } catch {
-      if (isCurrent()) toast.error(translateNow("Could not read this folder"), "Choose it again or relink the missing assets individually.");
+      if (isCurrent()) toast.error(translateNow("Could not read this folder"), translateNow("Choose it again or relink the missing assets individually."));
       return;
     }
 
@@ -1163,7 +1163,7 @@ export const AssetsPanel: React.FC = () => {
     if (linked > 0) {
       toast.success(translateNow("Relinked {linked} of {total} assets", { linked, total: placeholders.length }));
     } else {
-      toast.error(translateNow("No assets relinked"), "Check that the files match the missing assets and can be decoded. You can also relink each asset individually.");
+      toast.error(translateNow("No assets relinked"), translateNow("Check that the files match the missing assets and can be decoded. You can also relink each asset individually."));
     }
   }, [replaceMediaAsset]);
 
@@ -1185,7 +1185,7 @@ export const AssetsPanel: React.FC = () => {
     const store = useProjectStore.getState();
     const target = store.project.timeline.tracks.find((track) => !track.locked && (item.type === "audio" ? track.role === "dialogue" : track.name === "Main"));
     const result = await store.placeMediaClip(item.id, target?.id, useTimelineStore.getState().playheadPosition);
-    if (!result.success) toast.error(translateNow("Could not add media"), result.error?.message ?? "Try dropping it on a different track.");
+    if (!result.success) toast.error(translateNow("Could not add media"), result.error?.message ?? translateNow("Try dropping it on a different track."));
   }, []);
 
   const handleConfirmAspectRatioMatch = useCallback(async () => {
@@ -1289,12 +1289,12 @@ export const AssetsPanel: React.FC = () => {
     try {
       const blob = await loadMediaBlob(item.id);
       if (!ownsSource()) return;
-      if (!blob) { toast.error(translateNow("Asset not found"), "Cannot load the image data for this asset."); return; }
+      if (!blob) { toast.error(translateNow("Asset not found"), translateNow("Cannot load the image data for this asset.")); return; }
       const mimeType = blob.type || (item.name.match(/\.png$/i) ? "image/png" : "image/jpeg");
       const file = new File([blob], item.name, { type: mimeType });
       setKieaiDialog({ file, previewUrl: item.thumbnailUrl });
     } catch (error) {
-      if (ownsSource()) toast.error(translateNow("Failed to open KieAI"), error instanceof Error ? error.message : "Unknown error");
+      if (ownsSource()) toast.error(translateNow("Failed to open KieAI"), error instanceof Error ? error.message : translateNow("Unknown error"));
     }
   }, []);
 
@@ -1370,7 +1370,7 @@ export const AssetsPanel: React.FC = () => {
               trailing={missingAssetsCount > 0 ? (
                 <div className="flex min-w-0 items-center gap-1" data-testid="missing-assets-bar">
                   <PanelButton
-                    label="Show Only Missing Assets"
+                    label={t("Show Only Missing Assets")}
                     onClick={() => setShowOnlyMissing(!showOnlyMissing)}
                     className={`flex h-5 min-w-0 items-center gap-1 rounded-[4px] border px-1.5 text-[10.5px] font-medium normal-case tracking-normal transition-all ${
                       showOnlyMissing
@@ -1383,7 +1383,7 @@ export const AssetsPanel: React.FC = () => {
                     <span className="shrink-0 rounded-full bg-yellow-500 px-1 text-[9.5px] font-bold text-black">{missingAssetsCount}</span>
                   </PanelButton>
                   <PanelButton
-                    label="Relink from Folder"
+                    label={t("Relink from Folder")}
                     onClick={desktopIngestAvailable() ? () => void relinkFromFolder("full") : handleRelinkFromFolder}
                     className="flex h-5 min-w-0 items-center gap-1 rounded-[4px] border border-yellow-500/40 bg-yellow-500/5 px-1.5 text-[10.5px] font-medium normal-case tracking-normal text-yellow-500 transition-all hover:bg-yellow-500/15"
                   >
@@ -1442,7 +1442,7 @@ export const AssetsPanel: React.FC = () => {
                 trailing={
                   <div className="flex flex-col">
                     <PanelButton
-                      label="Add media"
+                      label={t("Add media")}
                       onClick={triggerFileInput}
                       className="h-[78px] bg-bg-2 rounded-lg border border-dashed border-border hover:border-accent/50 hover:bg-accent-soft relative flex items-center justify-center cursor-pointer transition-all overflow-hidden group [&_svg]:size-5"
                     >
@@ -1499,7 +1499,17 @@ export const AssetsPanel: React.FC = () => {
               </div>
             </ScrollArea>
             )}
-            <div className="workspace-panel-footer"><span>{mediaItems.length ? `${mediaItems.length} ${mediaItems.length === 1 ? "item" : "items"}${mediaSizeLabel ? ` · ${mediaSizeLabel}` : ""}` : t("No media yet")}</span>{<ShadcnButton variant="ghost" className="p-0 h-auto text-[11px] text-fg-muted" aria-label={t("Sort media")} onClick={cycleNameSort}>{panelSort && panelSort.column !== "name" ? `Sort: ${panelSort.column} ${panelSort.direction === "asc" ? "↑" : "↓"}` : `Sort: ${sortOrder === "none" ? "Recent" : sortOrder === "asc" ? "A–Z" : "Z–A"} ▾`}</ShadcnButton>}</div>
+            <div className="workspace-panel-footer">
+              <span>
+                {mediaItems.length === 0 ? t("No media yet") : (mediaItems.length === 1 ? t("1 item") : t("{count} items", { count: mediaItems.length }))}
+                {mediaItems.length > 0 && mediaSizeLabel && ` · ${mediaSizeLabel}`}
+              </span>
+              <ShadcnButton variant="ghost" className="p-0 h-auto text-[11px] text-fg-muted" aria-label={t("Sort media")} onClick={cycleNameSort}>
+                {panelSort && panelSort.column !== "name"
+                  ? t("Sort: {column} {direction}", { column: t(panelSort.column), direction: panelSort.direction === "asc" ? "↑" : "↓" })
+                  : t("Sort: {order} ▾", { order: sortOrder === "none" ? t("Recent") : sortOrder === "asc" ? "A–Z" : "Z–A" })}
+              </ShadcnButton>
+            </div>
             </>}</div>
           </div>
         );

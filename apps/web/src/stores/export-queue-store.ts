@@ -238,7 +238,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => {
       );
       snapshots.delete(job.id);
       void pruneStorage(() => liveSnapshotIds(get().queue));
-      toast.success(translateNow("Export finished"), `${job.outputName} is ready in the export queue.`);
+      toast.success(translateNow("Export finished"), translateNow("{outputName} is ready in the export queue.", { outputName: String(job.outputName) }));
     } catch (error) {
       if (!ownsJob()) {
         // cancel() already settled this job; do not overwrite a retried attempt.
@@ -294,12 +294,12 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => {
           ? projectForSequence(full, input.sequenceId)
           : full;
       if (!chosen) {
-        toast.info(translateNow("Nothing to export"), "That sequence no longer exists.");
+        toast.info(translateNow("Nothing to export"), translateNow("That sequence no longer exists."));
         return null;
       }
       const project = cloneProjectSnapshot(chosen);
       if (!((project.timeline?.duration ?? 0) > 0)) {
-        toast.info(translateNow("Nothing to export"), "Add clips to the timeline first.");
+        toast.info(translateNow("Nothing to export"), translateNow("Add clips to the timeline first."));
         return null;
       }
       const settings: VideoExportSettings = {
@@ -356,8 +356,8 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => {
         toast.info(
           translateNow("No stems to export"),
           mode === "bus"
-            ? "Add a bus (or the Dialogue / Music / FX preset) and route tracks into it first."
-            : "No unmuted track or clip carries audio.",
+            ? translateNow("Add a bus (or the Dialogue / Music / FX preset) and route tracks into it first.")
+            : translateNow("No unmuted track or clip carries audio."),
         );
         return null;
       }
@@ -439,7 +439,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => {
       const ext = jobOutputExt(job);
       const blob = await readBrowserOutput(id, ext);
       if (!blob) {
-        toast.error(translateNow("File not found"), "The exported file is no longer in browser storage. Retry the export.");
+        toast.error(translateNow("File not found"), translateNow("The exported file is no longer in browser storage. Retry the export."));
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -496,7 +496,7 @@ export function addDialogExportToQueue(
   });
   if (job) {
     store.setPanelOpen(true);
-    toast.info(translateNow("Added to export queue"), `${job.outputName} will render the project as it is now.`);
+    toast.info(translateNow("Added to export queue"), translateNow("{outputName} will render the project as it is now.", { outputName: String(job.outputName) }));
   }
   return job;
 }
@@ -507,7 +507,7 @@ export function addDialogStemsToQueue(input: EnqueueStemsInput): ExportJob | nul
   const job = store.enqueueStems(input);
   if (job) {
     store.setPanelOpen(true);
-    toast.info(translateNow("Stems added to export queue"), `${job.outputName} will render the project as it is now.`);
+    toast.info(translateNow("Stems added to export queue"), translateNow("{outputName} will render the project as it is now.", { outputName: String(job.outputName) }));
   }
   return job;
 }

@@ -102,14 +102,14 @@ export default function RenderCachePanel() {
             )}
           </div>
           <p className="text-fg-2">
-            {settings?.freeBytes != null ? `${formatBytes(settings.freeBytes)} free on this drive. ` : ""}
-            {usage !== null ? `${formatBytes(usage)} of render files across all projects.` : ""}
+            {settings?.freeBytes != null ? t("{value} free on this drive. ", { value: String(formatBytes(settings.freeBytes)) }) : ""}
+            {usage !== null ? t("{value} of render files across all projects.", { value: String(formatBytes(usage)) }) : ""}
           </p>
           {error && <p role="alert" className="text-status-error">{error}</p>}
         </section>
       ) : (
         <p className="leading-5 text-fg-2">
-          {t("In the browser, render files live in this site&rsquo;s private storage (")}{snapshot.codec ? "OPFS" : t("browser storage")}{t("), which the browser may clear when space runs low. The desktop app can use a scratch disk folder you choose.")}
+          {t("In the browser, render files live in this site&rsquo;s private storage (")}{snapshot.codec ? t("OPFS") : t("browser storage")}{t("), which the browser may clear when space runs low. The desktop app can use a scratch disk folder you choose.")}
         </p>
       )}
 

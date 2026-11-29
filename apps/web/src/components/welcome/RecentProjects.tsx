@@ -156,7 +156,7 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
               key={project.id}
               className="group relative flex flex-col bg-background-tertiary rounded-xl border border-border hover:border-primary/40 hover:bg-background-elevated transition-all overflow-hidden"
             >
-              <Button variant="ghost" onClick={() => handleSelectProject(project)} type="button" aria-label={`Open ${project.name}`} disabled={(isLoadingThis)} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed border-transparent bg-bg-2 hover:bg-bg-3 p-0 flex flex-col flex-1 text-left disabled:opacity-70">
+              <Button variant="ghost" onClick={() => handleSelectProject(project)} type="button" aria-label={t("Open {name}", { name: project.name })} disabled={(isLoadingThis)} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed border-transparent bg-bg-2 hover:bg-bg-3 p-0 flex flex-col flex-1 text-left disabled:opacity-70">
                 <div className="aspect-video w-full bg-background flex items-center justify-center border-b border-border">
                   {isLoadingThis ? (
                     <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />

@@ -18,7 +18,7 @@ export function CollaboratorAvatars({ compact = false }: { compact?: boolean }) 
     if (others.length === 0) return null;
     const shown = others.slice(0, 4);
     return (
-      <div className="flex items-center -space-x-1.5" data-testid="collab-avatars" aria-label={`${others.length} collaborator${others.length === 1 ? "" : "s"} in this project`}>
+      <div className="flex items-center -space-x-1.5" data-testid="collab-avatars" aria-label={others.length === 1 ? t("{length} collaborator in this project", { length: others.length }) : t("{length} collaborators in this project", { length: others.length })}>
         {shown.map((peer) => (
           <span key={peer.clientId} title={`${peer.user.name}${peer.role === "viewer" ? " (viewing)" : ""}`} className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-bg-1 text-[10px] font-semibold text-white" style={{ background: peer.user.color }}>{initials(peer.user.name)}</span>
         ))}

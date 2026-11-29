@@ -92,7 +92,7 @@ export async function renderAndReplaceCommand(instanceId: string): Promise<Linke
   if (!source.ok) return fail(source.message);
 
   const baked = bakeSettings(project.settings.width, project.settings.height, project.settings.frameRate, source.range);
-  toast.info(translateNow("Rendering composition"), `"${instance.name}" is being rendered…`);
+  toast.info(translateNow("Rendering composition"), translateNow("\"{name}\" is being rendered…", { name: String(instance.name) }));
   let blob: Blob;
   try {
     await ensureProjectFonts(source.project);
@@ -118,7 +118,7 @@ export async function renderAndReplaceCommand(instanceId: string): Promise<Linke
   selectGraphic(instanceId);
   toast.success(
     translateNow("Composition rendered"),
-    baked.alpha ? "Restore Unrendered brings the live layers back." : "Rendered without transparency in the browser. Restore Unrendered brings the live layers back.",
+    baked.alpha ? translateNow("Restore Unrendered brings the live layers back.") : translateNow("Rendered without transparency in the browser. Restore Unrendered brings the live layers back."),
   );
   return { ok: true, project: result.project, instanceId };
 }
@@ -128,7 +128,7 @@ export async function renderSelectedLinkedComposition(): Promise<boolean> {
   const project = useProjectStore.getState().getFullProject();
   const instance = selectedLinkedInstance(project, useUIStore.getState().getSelectedClipIds());
   if (!instance) {
-    toast.info(translateNow("Render and Replace"), "Select a linked composition on the timeline first.");
+    toast.info(translateNow("Render and Replace"), translateNow("Select a linked composition on the timeline first."));
     return false;
   }
   return (await renderAndReplaceCommand(instance.id)).ok;

@@ -251,7 +251,7 @@ export const RepairSection: React.FC<RepairSectionProps> = ({ clipId }) => {
                       return next;
                     })
                   }
-                  aria-label={`Fix ${ISSUE_LABELS[issue.type]}`}
+                  aria-label={t("Fix {value}", { value: ISSUE_LABELS[issue.type] })}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-fg">{ISSUE_LABELS[issue.type]}</span>
@@ -272,7 +272,7 @@ export const RepairSection: React.FC<RepairSectionProps> = ({ clipId }) => {
               onClick={() => void apply()}
               data-testid="repair-apply"
             >
-              {suggestions.length === 0 ? t("Nothing to repair") : `Apply ${chosen.length} repair${chosen.length === 1 ? "" : "s"}`}
+              {suggestions.length === 0 ? t("Nothing to repair") : t("Apply {length} repair{value}", { length: String(chosen.length), value: String(chosen.length === 1 ? "" : "s") })}
             </Button>
             {applied && (
               <span className="text-[10px] text-fg-muted" data-testid="repair-applied">
@@ -308,7 +308,7 @@ export const RepairSection: React.FC<RepairSectionProps> = ({ clipId }) => {
                     className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] text-fg"
                     onClick={() => setExpanded(open ? null : effect.id)}
                     aria-expanded={open}
-                    aria-label={`Edit ${REPAIR_EFFECT_DEFINITIONS[type].label} parameters`}
+                    aria-label={t("Edit {label} parameters", { label: REPAIR_EFFECT_DEFINITIONS[type].label })}
                   >
                     <ChevronDown size={11} aria-hidden className={cn("shrink-0 transition-transform", !open && "-rotate-90")} />
                     <span className="truncate">{REPAIR_EFFECT_DEFINITIONS[type].label}</span>
@@ -318,7 +318,7 @@ export const RepairSection: React.FC<RepairSectionProps> = ({ clipId }) => {
                     variant="ghost"
                     size="icon-sm"
                     className="size-5 shrink-0 text-fg-muted hover:text-status-error"
-                    aria-label={`Remove ${REPAIR_EFFECT_DEFINITIONS[type].label}`}
+                    aria-label={t("Remove {label}", { label: REPAIR_EFFECT_DEFINITIONS[type].label })}
                     onClick={() => void removeAudioEffect(clipId, effect.id)}
                   >
                     <X size={11} aria-hidden />
@@ -371,7 +371,7 @@ export const RepairSection: React.FC<RepairSectionProps> = ({ clipId }) => {
           </div>
           <SpectrogramCanvas
             spectrogram={view === "source" ? analysis.spectrogram : processed}
-            label={`Spectrogram of the ${view === "source" ? "source" : "repaired"} clip audio`}
+            label={view === "source" ? t("Spectrogram of the source clip audio") : t("Spectrogram of the repaired clip audio")}
           />
           <span className="text-[10px] text-fg-muted">{t("Hum shows as steady horizontal lines, clicks as vertical stripes, sibilance as bright bursts near the top.")}</span>
         </div>

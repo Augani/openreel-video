@@ -170,7 +170,7 @@ export function SelectionToolsPanel() {
             </div>
 
             <Slider
-              label="Feather"
+              label={t("Feather")}
               value={selectionToolSettings.feather}
               min={0}
               max={100}
@@ -190,7 +190,7 @@ export function SelectionToolsPanel() {
             {activeTool === 'magic-wand' && (
               <div className="space-y-2.5 pt-2 border-t border-border">
                 <Slider
-                  label="Tolerance"
+                  label={t("Tolerance")}
                   value={magicWandSettings.tolerance}
                   min={0}
                   max={255}

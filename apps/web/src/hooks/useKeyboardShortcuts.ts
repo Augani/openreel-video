@@ -113,7 +113,7 @@ export function useKeyboardShortcuts() {
       let project = state.project;
       let pending: Promise<void> | undefined;
       try { pending = flushEditorFieldDrafts(scope); project = useProjectStore.getState().getFullProject(); }
-      catch (error) { saveInFlight = false; toast.error(translateNow("Could not save project"), error instanceof Error ? error.message : "Finish the current edit and try again."); return; }
+      catch (error) { saveInFlight = false; toast.error(translateNow("Could not save project"), error instanceof Error ? error.message : translateNow("Finish the current edit and try again.")); return; }
       // Reserve the picker/stream in this key event; resolve queued edits before writing.
       const resolveProject = pending ? async () => {
         await pending;
@@ -123,9 +123,9 @@ export function useKeyboardShortcuts() {
       } : undefined;
       const saving = resolveProject ? (asNew ? projectManager.saveProjectAs(project, resolveProject) : projectManager.saveProject(project, resolveProject)) : (asNew ? projectManager.saveProjectAs(project) : projectManager.saveProject(project));
       void saving.then((saved) => {
-        if (saved) toast.success(asNew ? "Project saved as a new file" : "Project saved", project.name);
+        if (saved) toast.success(asNew ? translateNow("Project saved as a new file") : translateNow("Project saved"), project.name);
       }).catch((error: unknown) => {
-        toast.error(translateNow("Could not save project"), error instanceof Error ? error.message : "Please try again.");
+        toast.error(translateNow("Could not save project"), error instanceof Error ? error.message : translateNow("Please try again."));
       }).finally(() => { saveInFlight = false; });
     };
     const timelineEnd = () => useProjectStore.getState().getTimelineDuration();
@@ -142,7 +142,7 @@ export function useKeyboardShortcuts() {
       try {
         await operation();
       } catch (error) {
-        toast.error(description + " failed", error instanceof Error ? error.message : "Please try again.");
+        toast.error(description + " failed", error instanceof Error ? error.message : translateNow("Please try again."));
       } finally {
         if (group) store.endHistoryGroup();
         editInFlight = false;
@@ -242,7 +242,7 @@ export function useKeyboardShortcuts() {
           if (selected.includes(clip.id)) origins.set(clip.id, { trackId: track.id, startTime: clip.startTime });
       // A selection that is not under the playhead must not fall back to every targeted track.
       if (hasSelection && !selected.length) {
-        toast.warning(translateNow("Ripple trim blocked"), "Nothing under the playhead to trim.");
+        toast.warning(translateNow("Ripple trim blocked"), translateNow("Nothing under the playhead to trim."));
         return;
       }
       const outcome = commit(

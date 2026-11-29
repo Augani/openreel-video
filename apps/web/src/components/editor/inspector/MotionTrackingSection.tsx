@@ -189,10 +189,10 @@ function MotionTrackingControls({ clipId }: { clipId: string }) {
     <fieldset disabled={disabled || state.isTracking} className="min-w-0 space-y-3">
       <p className="text-[11px] text-fg-2">{t("Source pixels ·")} {width} × {height} · {Math.max(1, Math.ceil((source?.duration ?? 0) * project.settings.frameRate))} {t("frames at")} {project.settings.frameRate} fps</p>
       <div className="grid grid-cols-2 gap-2">
-        <RegionInput label="X Position" value={region.x} min={0} max={Math.max(0, width - 1)} onChange={x => setRegion(previous => ({ ...previous, x }))} />
-        <RegionInput label="Y Position" value={region.y} min={0} max={Math.max(0, height - 1)} onChange={y => setRegion(previous => ({ ...previous, y }))} />
-        <RegionInput label="Width" value={region.width} min={1} max={width} onChange={value => setRegion(previous => ({ ...previous, width: value }))} />
-        <RegionInput label="Height" value={region.height} min={1} max={height} onChange={value => setRegion(previous => ({ ...previous, height: value }))} />
+        <RegionInput label={t("X Position")} value={region.x} min={0} max={Math.max(0, width - 1)} onChange={x => setRegion(previous => ({ ...previous, x }))} />
+        <RegionInput label={t("Y Position")} value={region.y} min={0} max={Math.max(0, height - 1)} onChange={y => setRegion(previous => ({ ...previous, y }))} />
+        <RegionInput label={t("Width")} value={region.width} min={1} max={width} onChange={value => setRegion(previous => ({ ...previous, width: value }))} />
+        <RegionInput label={t("Height")} value={region.height} min={1} max={height} onChange={value => setRegion(previous => ({ ...previous, height: value }))} />
       </div>
       <Collapsible open={advanced} onOpenChange={setAdvanced}>
         <CollapsibleTrigger asChild><Button variant="ghost" className="h-[30px] w-full justify-start px-1 text-xs"><ChevronRight size={12} className={advanced ? "rotate-90" : ""} aria-hidden />{t("Advanced Options")}</Button></CollapsibleTrigger>
@@ -203,7 +203,7 @@ function MotionTrackingControls({ clipId }: { clipId: string }) {
               <SelectContent>{ALGORITHMS.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
             </Select><p className="text-[10px] text-fg-2">{ALGORITHMS.find(item => item.id === algorithm)?.description}</p>
           </div>
-          <PropertySlider label="Confidence Threshold" min={30} max={95} step={5} value={confidenceThreshold} onChange={setConfidenceThreshold} formatValue={value => `${value}%`} isDisabled={disabled || state.isTracking} />
+          <PropertySlider label={t("Confidence Threshold")} min={30} max={95} step={5} value={confidenceThreshold} onChange={setConfidenceThreshold} formatValue={value => `${value}%`} isDisabled={disabled || state.isTracking} />
         </Card></CollapsibleContent></div>
       </Collapsible>
       <div className="space-y-1.5"><Label className="text-xs">{t("Track")}</Label>
@@ -223,7 +223,7 @@ function MotionTrackingControls({ clipId }: { clipId: string }) {
     </div>}
     {(error || state.error) && <Alert variant="destructive"><AlertTriangle size={14} aria-hidden /><AlertTitle>{t("Tracking Failed")}</AlertTitle><AlertDescription>{error ?? state.error}</AlertDescription></Alert>}
     {data && !state.isTracking && <div className="space-y-3">
-      <div role="status" className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 p-2"><Check size={14} className="text-primary" aria-hidden /><p className="text-xs">{t("Tracking Complete ·")} {data.keyframes.length} {t("samples")}{data.lostFrames.length ? ` · ${data.lostFrames.length} frames lost` : ""}</p></div>
+      <div role="status" className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 p-2"><Check size={14} className="text-primary" aria-hidden /><p className="text-xs">{t("Tracking Complete ·")} {data.keyframes.length} {t("samples")}{data.lostFrames.length ? t(" · {length} frames lost", { length: String(data.lostFrames.length) }) : ""}</p></div>
       {data.stats && <p className="text-[10px] text-fg-2" data-testid="motion-track-stats">{t("Tracked")} {data.stats.frames} {t("frames in")} {(data.stats.elapsedMs / 1000).toFixed(1)} s · {data.stats.framesPerSecond.toFixed(0)} {t("frames/s")}</p>}
       <MotionTrackQualityStrip data={data} frameCount={frameCount} selectedFrame={frame} threshold={confidenceThreshold / 100}
         onSelect={next => useTimelineStore.getState().seekTo((source?.startTime ?? 0) + next / fps)} />
@@ -234,8 +234,8 @@ function MotionTrackingControls({ clipId }: { clipId: string }) {
           <Button type="button" variant="outline" className="h-[30px] px-1 text-[11px]" disabled={disabled} onClick={() => void retrack("backward")}>{t("Re-track backward")}</Button>
         </div>
         <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-          <RegionInput label="Point X" value={Math.round((fixX ?? here.position.x) * 10) / 10} onChange={setFixX} disabled={disabled} />
-          <RegionInput label="Point Y" value={Math.round((fixY ?? here.position.y) * 10) / 10} onChange={setFixY} disabled={disabled} />
+          <RegionInput label={t("Point X")} value={Math.round((fixX ?? here.position.x) * 10) / 10} onChange={setFixX} disabled={disabled} />
+          <RegionInput label={t("Point Y")} value={Math.round((fixY ?? here.position.y) * 10) / 10} onChange={setFixY} disabled={disabled} />
           <Button type="button" className="h-[30px] px-2 text-[11px]" disabled={disabled} onClick={() => void correct()}>{t("Set point")}</Button>
         </div>
       </div>}
@@ -248,9 +248,9 @@ function MotionTrackingControls({ clipId }: { clipId: string }) {
         <ToggleGroup type="single" value={mode} onValueChange={value => { if (value) setMode(value as typeof mode); }} aria-label={t("Tracking alignment")} className="grid grid-cols-2 gap-1">
           <ToggleGroupItem value="follow" className="h-[30px] text-xs">{t("Follow motion")}</ToggleGroupItem><ToggleGroupItem value="pin" className="h-[30px] text-xs">{t("Pin to object")}</ToggleGroupItem>
         </ToggleGroup>
-        <div className="grid grid-cols-2 gap-2"><RegionInput label="X Offset" value={offsetX} onChange={setOffsetX} /><RegionInput label="Y Offset" value={offsetY} onChange={setOffsetY} /></div>
-        <div className="grid grid-cols-2 gap-2"><TrackingCheckbox label="Scale" checked={applyScale} onChange={setApplyScale} /><TrackingCheckbox label="Rotation" checked={applyRotation} onChange={setApplyRotation} /></div>
-        <PropertySlider label="Path Smoothing" min={0} max={10} step={1} value={smoothing} onChange={setSmoothing} isDisabled={disabled || targetLocked} />
+        <div className="grid grid-cols-2 gap-2"><RegionInput label={t("X Offset")} value={offsetX} onChange={setOffsetX} /><RegionInput label={t("Y Offset")} value={offsetY} onChange={setOffsetY} /></div>
+        <div className="grid grid-cols-2 gap-2"><TrackingCheckbox label={t("Scale")} checked={applyScale} onChange={setApplyScale} /><TrackingCheckbox label={t("Rotation")} checked={applyRotation} onChange={setApplyRotation} /></div>
+        <PropertySlider label={t("Path Smoothing")} min={0} max={10} step={1} value={smoothing} onChange={setSmoothing} isDisabled={disabled || targetLocked} />
         <Button type="button" className="h-8 w-full text-xs" disabled={disabled || targetLocked} onClick={apply}>{applying ? t("Applying…") : applied ? t("Update Tracking") : t("Apply Tracking to Clip")}</Button>
         {applied && <Button type="button" variant="outline" className="h-[30px] w-full text-xs" onClick={remove} disabled={disabled || targetLocked}>{t("Remove Tracking")}</Button>}
         </fieldset>

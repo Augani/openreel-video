@@ -383,32 +383,32 @@ function Inspector({ graph, selectedId }: { graph: Graph; selectedId: string | n
         {node.kind === "ParticleEmitter" ? (
           <>
             <InspectorGroup title={t("Emission")}>
-              <Field label="rate">
+              <Field label={t("rate")}>
                 <input type="range" className="or-slider" defaultValue={20} />
                 <span className="binding ml-0 min-w-[64px]"><BindingText>200 <span className="text-text-tertiary">/s</span></BindingText></span>
               </Field>
-              <Field label="lifetime">
+              <Field label={t("lifetime")}>
                 <input className={cn(INPUT, "max-w-[60px]")} defaultValue="1.2" />
                 <span className="font-mono text-[10px] text-text-tertiary">±</span>
                 <input className={cn(INPUT, "max-w-[60px]")} defaultValue="0.3" />
                 <span className="font-mono text-[10px] text-text-tertiary">s</span>
               </Field>
-              <Field label="max">
+              <Field label={t("max")}>
                 <input className={INPUT} defaultValue="2048" />
                 <span className="font-mono text-[10px] text-text-tertiary">/ 2048 cap</span>
               </Field>
             </InspectorGroup>
 
             <InspectorGroup title={t("Initial state")}>
-              <Field label="velocity">
+              <Field label={t("velocity")}>
                 <input className={INPUT} defaultValue="0" />
                 <input className={INPUT} defaultValue="−200" />
               </Field>
-              <Field label="jitter">
+              <Field label={t("jitter")}>
                 <input type="range" className="or-slider" defaultValue={35} />
                 <span className="font-mono text-[10px] text-text-primary">0.35</span>
               </Field>
-              <Field label="size">
+              <Field label={t("size")}>
                 <input className={INPUT} defaultValue="6" />
                 <span className="font-mono text-[10px] text-text-tertiary">→</span>
                 <input className={INPUT} defaultValue="14" />
@@ -595,19 +595,19 @@ function PreviewPane() {
           <div>
             <div className={cn(PANEL_TITLE, "text-[9px]")}>{t("Detection overlay")}</div>
             <div className="flex flex-col gap-[5px] pt-1.5">
-              <Toggle checked={showMask} onChange={setShowMask} swatch="rgb(var(--accent-2))" label="Subject mask outline" />
-              <Toggle checked={showSkeleton} onChange={setShowSkeleton} swatch="rgb(var(--accent))" label="Pose skeleton" />
-              <Toggle swatch="var(--cat-temporal)" label="Face landmarks" />
-              <Toggle swatch="var(--cat-detection)" label="Depth heatmap" />
+              <Toggle checked={showMask} onChange={setShowMask} swatch="rgb(var(--accent-2))" label={t("Subject mask outline")} />
+              <Toggle checked={showSkeleton} onChange={setShowSkeleton} swatch="rgb(var(--accent))" label={t("Pose skeleton")} />
+              <Toggle swatch="var(--cat-temporal)" label={t("Face landmarks")} />
+              <Toggle swatch="var(--cat-detection)" label={t("Depth heatmap")} />
             </div>
           </div>
 
           <div>
             <div className={cn(PANEL_TITLE, "text-[9px]")}>{t("Inspect")}</div>
             <div className="flex flex-col gap-[5px] pt-1.5">
-              <Toggle checked={sideBySide} onChange={setSideBySide} label="Show source side-by-side" />
-              <Toggle label="Loop sample (3s)" />
-              <Toggle defaultChecked label="Sync slider to clock" />
+              <Toggle checked={sideBySide} onChange={setSideBySide} label={t("Show source side-by-side")} />
+              <Toggle label={t("Loop sample (3s)")} />
+              <Toggle defaultChecked label={t("Sync slider to clock")} />
             </div>
           </div>
         </div>

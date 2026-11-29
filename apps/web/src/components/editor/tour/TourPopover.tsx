@@ -204,7 +204,7 @@ export const TourPopover: React.FC<TourPopoverProps> = ({
               <ShadcnButton variant="ghost" size="sm"
                 key={index}
                 type="button"
-                aria-label={`Go to step ${index + 1}`}
+                aria-label={t("Go to step {value}", { value: index + 1 })}
                 onClick={() => onGoToStep(index)}
                 className={`w-2 h-2 rounded-full p-0 transition-all ${
                   index === currentStep

@@ -33,7 +33,7 @@ export function MaskTargetToggle({ mask, edit }: { mask: Mask; edit: (update: (m
       </ToggleGroup>
       <p className="text-[10px] leading-4 text-fg-2">
         {value === "effects"
-          ? `The clip stays fully visible. Its effects and color grade show ${mask.inverted ? "outside" : "inside"} the mask only.`
+          ? (mask.inverted ? t("The clip stays fully visible. Its effects and color grade show outside the mask only.") : t("The clip stays fully visible. Its effects and color grade show inside the mask only."))
           : t("Only the part of the clip inside the mask is visible.")}
       </p>
     </div>
@@ -59,11 +59,11 @@ export function MaskTrackingControls({ mask }: { mask: Mask }) {
         useObjectMaskStore.getState().simplifyTolerance,
       );
       toast.success(
-        direction === "forward" ? "Tracked forward" : "Tracked backward",
-        report.lostFrames ? `${report.frames} frames, the object was unclear in ${report.lostFrames}. Adjust the mask there and track again.` : `${report.frames} frames, ${report.keyframes} keyframes. Edit any keyframe to correct it.`,
+        direction === "forward" ? translateNow("Tracked forward") : translateNow("Tracked backward"),
+        report.lostFrames ? translateNow("{frames} frames, the object was unclear in {lostFrames}. Adjust the mask there and track again.", { frames: String(report.frames), lostFrames: String(report.lostFrames) }) : translateNow("{frames} frames, {keyframes} keyframes. Edit any keyframe to correct it.", { frames: String(report.frames), keyframes: String(report.keyframes) }),
       );
     } catch (error) {
-      if (!abort.signal.aborted) toast.error(translateNow("Tracking failed"), error instanceof Error ? error.message : "Try again.");
+      if (!abort.signal.aborted) toast.error(translateNow("Tracking failed"), error instanceof Error ? error.message : translateNow("Try again."));
     } finally {
       controller.current = null;
       useObjectMaskStore.getState().setTracking(null);
@@ -86,7 +86,7 @@ export function MaskTrackingControls({ mask }: { mask: Mask }) {
           <Button type="button" variant="outline" size="sm" aria-label={t("Track mask forward")} disabled={Boolean(tracking)} onClick={() => { void run("forward"); }} className="h-7 gap-1 text-[11px]">{t("Forward")}<StepForward size={12} aria-hidden /></Button>
         </div>
       )}
-      <PropertySlider label="Keyframe tolerance" min={0} max={5} step={0.25} value={tolerance} onChange={(value) => useObjectMaskStore.getState().setSimplifyTolerance(value)} formatValue={(value) => (value === 0 ? "every frame" : `${value.toFixed(2)}px`)} />
+      <PropertySlider label={t("Keyframe tolerance")} min={0} max={5} step={0.25} value={tolerance} onChange={(value) => useObjectMaskStore.getState().setSimplifyTolerance(value)} formatValue={(value) => (value === 0 ? "every frame" : `${value.toFixed(2)}px`)} />
       <p className="text-[10px] leading-4 text-fg-2">{t("Move the playhead to a frame where the mask fits, then track. Only the keyframes the motion needs are kept, within the tolerance. Fix a frame by dragging its points, then track again from there.")}</p>
     </div>
   );
@@ -112,9 +112,9 @@ export function MaskRemoveObjectControls({ mask }: { mask: Mask }) {
     useObjectMaskStore.getState().setRemoving({ maskId: mask.id, progress: 0 });
     try {
       const report = await removeObject(mask.clipId, mask.id, { dilate, feather }, abort.signal, (progress) => useObjectMaskStore.getState().setRemoving({ maskId: mask.id, progress }));
-      toast.success(translateNow("Object removed"), `${report.filledFrames} frames filled, ${Math.round(report.temporalShare * 100)}% from other frames. Undo to bring it back.`);
+      toast.success(translateNow("Object removed"), translateNow("{filledFrames} frames filled, {value}% from other frames. Undo to bring it back.", { filledFrames: String(report.filledFrames), value: String(Math.round(report.temporalShare * 100)) }));
     } catch (error) {
-      if (!abort.signal.aborted) toast.error(translateNow("Remove Object failed"), error instanceof Error ? error.message : "Try again.");
+      if (!abort.signal.aborted) toast.error(translateNow("Remove Object failed"), error instanceof Error ? error.message : translateNow("Try again."));
     } finally {
       controller.current = null;
       useObjectMaskStore.getState().setRemoving(null);
@@ -133,8 +133,8 @@ export function MaskRemoveObjectControls({ mask }: { mask: Mask }) {
         </div>
       ) : (
         <>
-          <PropertySlider label="Grow" min={OBJECT_REMOVAL_LIMITS.dilate.min} max={OBJECT_REMOVAL_LIMITS.dilate.max} step={1} value={dilate} onChange={setDilate} formatValue={(value) => `${Math.round(value)}`} />
-          <PropertySlider label="Edge blend" min={OBJECT_REMOVAL_LIMITS.feather.min} max={OBJECT_REMOVAL_LIMITS.feather.max} step={1} value={feather} onChange={setFeather} formatValue={(value) => `${Math.round(value)}`} />
+          <PropertySlider label={t("Grow")} min={OBJECT_REMOVAL_LIMITS.dilate.min} max={OBJECT_REMOVAL_LIMITS.dilate.max} step={1} value={dilate} onChange={setDilate} formatValue={(value) => `${Math.round(value)}`} />
+          <PropertySlider label={t("Edge blend")} min={OBJECT_REMOVAL_LIMITS.feather.min} max={OBJECT_REMOVAL_LIMITS.feather.max} step={1} value={feather} onChange={setFeather} formatValue={(value) => `${Math.round(value)}`} />
           <div className="grid grid-cols-2 gap-1">
             <Button type="button" variant="outline" size="sm" aria-label={t("Remove Object")} disabled={Boolean(removing) || Boolean(tracking)} onClick={() => { void run(); }} className="h-7 gap-1 text-[11px]"><Eraser size={12} aria-hidden />{active ? t("Analyse again") : t("Remove object")}</Button>
             {active && (

@@ -1,3 +1,4 @@
+import { useT } from "@openreel/i18n/react";
 import React, { useEffect, useState, useMemo } from "react";
 import {
   getBeatSyncBridge,
@@ -19,6 +20,7 @@ export const BeatMarkerOverlay: React.FC<BeatMarkerOverlayProps> = ({
   totalHeight,
   originX = 0,
 }) => {
+  const t = useT();
   const [beatState, setBeatState] = useState<BeatSyncState>(() =>
     getBeatSyncBridge().getState(),
   );
@@ -69,7 +71,7 @@ export const BeatMarkerOverlay: React.FC<BeatMarkerOverlayProps> = ({
             {isDownbeat && (
               <div
                 className="absolute -top-0.5 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-orange-500"
-                title={`Beat ${marker.index + 1}`}
+                title={t("Beat {value}", { value: marker.index + 1 })}
               />
             )}
           </div>

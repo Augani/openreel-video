@@ -104,8 +104,8 @@ function ChannelPatch({
       <button
         type="button"
         aria-pressed={enabled}
-        aria-label={`${enabled ? "Disable" : "Enable"} source ${name}`}
-        title={`${name}: ${label}. Click to ${enabled ? "switch off (Insert / Overwrite skip it)" : "switch on"}`}
+        aria-label={enabled ? t("Disable source {name}", { name }) : t("Enable source {name}", { name })}
+        title={enabled ? t("{name}: {label}. Click to switch off (Insert / Overwrite skip it)", { name, label }) : t("{name}: {label}. Click to switch on", { name, label })}
         data-testid={`source-patch-channel-toggle-${channel}`}
         onClick={() => setChannelEnabled(channel, !enabled)}
         className={`flex h-[18px] min-w-[26px] items-center justify-center rounded px-1 text-[9px] font-black leading-none ${
@@ -115,7 +115,7 @@ function ChannelPatch({
         {name}
       </button>
       <Select value={value} disabled={!enabled} onValueChange={(next) => setChannelPatch(channel, next === AUTO ? null : next)}>
-        <SelectTrigger aria-label={`Patch source ${name} to track`} title={label} data-testid={channel === 0 ? "source-patch-audio" : `source-patch-audio-${channel}`} className="h-6 w-[104px] px-2 text-[11px]">
+        <SelectTrigger aria-label={t("Patch source {name} to track", { name })} title={label} data-testid={channel === 0 ? "source-patch-audio" : `source-patch-audio-${channel}`} className="h-6 w-[104px] px-2 text-[11px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -153,7 +153,7 @@ export function SourcePatch({
       <div className="flex w-full flex-col gap-1.5" role="group" aria-label={t("Source patch")} data-testid="source-patch" data-multichannel={groups.length}>
         <div className="flex items-center gap-3">
           <span className="text-[10px] font-semibold uppercase tracking-wide text-fg-3">{t("Patch")}</span>
-          {hasVideo && <PatchSelect kind="video" label="Patch source video to track" tracks={videoTracks} />}
+          {hasVideo && <PatchSelect kind="video" label={t("Patch source video to track")} tracks={videoTracks} />}
           <button
             type="button"
             data-testid="source-patch-channels"
@@ -175,8 +175,8 @@ export function SourcePatch({
   return (
     <div className="flex items-center gap-3" role="group" aria-label={t("Source patch")} data-testid="source-patch">
       <span className="text-[10px] font-semibold uppercase tracking-wide text-fg-3">{t("Patch")}</span>
-      {hasVideo && <PatchSelect kind="video" label="Patch source video to track" tracks={videoTracks} />}
-      {hasAudio && <PatchSelect kind="audio" label="Patch source audio to track" tracks={audioTracks} />}
+      {hasVideo && <PatchSelect kind="video" label={t("Patch source video to track")} tracks={videoTracks} />}
+      {hasAudio && <PatchSelect kind="audio" label={t("Patch source audio to track")} tracks={audioTracks} />}
       {hasAudio && media && (
         <button
           type="button"

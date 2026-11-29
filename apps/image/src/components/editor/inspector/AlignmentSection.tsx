@@ -193,13 +193,13 @@ export function AlignmentSection({ layers }: Props) {
             icon={<AlignHorizontalSpaceBetween size={14} />}
             onClick={distributeH}
             title={t("Distribute horizontally")}
-            label="Distribute H"
+            label={t("Distribute H")}
           />
           <AlignButton
             icon={<AlignVerticalSpaceBetween size={14} />}
             onClick={distributeV}
             title={t("Distribute vertically")}
-            label="Distribute V"
+            label={t("Distribute V")}
           />
         </div>
       )}

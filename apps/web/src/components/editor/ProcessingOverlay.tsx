@@ -14,6 +14,7 @@ const TaskItem = React.memo(function TaskItem({
 }: {
   task: ProcessingTask;
 }) {
+  const t = useT();
   const getIcon = () => {
     switch (task.status) {
       case "queued":
@@ -75,7 +76,7 @@ const TaskItem = React.memo(function TaskItem({
         {task.status === "processing" && (
           <div className="mt-1">
             <Progress
-              aria-label={`${PROCESSING_TYPE_LABELS[task.type]} progress`}
+              aria-label={t("{value} progress", { value: PROCESSING_TYPE_LABELS[task.type] })}
               value={task.progress}
               max={100}
               className="h-1.5 bg-bg-3 [&>div]:rounded-full [&>div]:bg-accent"

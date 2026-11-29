@@ -386,7 +386,7 @@ export const PiPSection: React.FC<PiPSectionProps> = ({ clipId }) => {
       </div>
 
       <Button onClick={() => setShowAdvanced(!showAdvanced)} type="button" aria-label={(`${showAdvanced ? "Hide" : "Show"} Advanced Controls`).trim() || undefined} className="inline-flex min-w-0 items-center justify-center gap-1.5 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 px-2.5 border border-border hover:bg-bg-3 w-full py-1.5 text-[10px] text-fg-2 hover:text-fg bg-bg-2 rounded-lg transition-colors">
-        <span className="truncate">{`${showAdvanced ? "Hide" : "Show"} Advanced Controls`}</span>
+        <span className="truncate">{showAdvanced ? t("Hide Advanced Controls") : t("Show Advanced Controls")}</span>
       </Button>
 
       {showAdvanced && (
@@ -396,14 +396,14 @@ export const PiPSection: React.FC<PiPSectionProps> = ({ clipId }) => {
               {t("Position")}
             </span>
             <ControlSlider
-              label="X Position"
+              label={t("X Position")}
               value={currentTransform.position.x}
               onChange={(v) => handlePositionChange("x", v)}
               min={-1}
               max={1}
             />
             <ControlSlider
-              label="Y Position"
+              label={t("Y Position")}
               value={currentTransform.position.y}
               onChange={(v) => handlePositionChange("y", v)}
               min={-1}
@@ -416,21 +416,21 @@ export const PiPSection: React.FC<PiPSectionProps> = ({ clipId }) => {
               {t("Scale")}
             </span>
             <ControlSlider
-              label="Uniform Scale"
+              label={t("Uniform Scale")}
               value={currentTransform.scale.x}
               onChange={(v) => handleScaleChange("both", v)}
               min={0.1}
               max={2}
             />
             <ControlSlider
-              label="X Scale"
+              label={t("X Scale")}
               value={currentTransform.scale.x}
               onChange={(v) => handleScaleChange("x", v)}
               min={0.1}
               max={2}
             />
             <ControlSlider
-              label="Y Scale"
+              label={t("Y Scale")}
               value={currentTransform.scale.y}
               onChange={(v) => handleScaleChange("y", v)}
               min={0.1}
@@ -443,7 +443,7 @@ export const PiPSection: React.FC<PiPSectionProps> = ({ clipId }) => {
               {t("Appearance")}
             </span>
             <ControlSlider
-              label="Border Radius"
+              label={t("Border Radius")}
               value={currentTransform.borderRadius || 0}
               onChange={handleBorderRadiusChange}
               min={0}
@@ -451,7 +451,7 @@ export const PiPSection: React.FC<PiPSectionProps> = ({ clipId }) => {
               unit="px"
             />
             <ControlSlider
-              label="Opacity"
+              label={t("Opacity")}
               value={currentTransform.opacity}
               onChange={handleOpacityChange}
               min={0}

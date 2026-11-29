@@ -138,7 +138,7 @@ function ObjectMaskOverlayArmed({ disabled }: { disabled: boolean }) {
       data-testid="object-mask-overlay"
       data-object-mask-mode={mode}
       data-object-mask-busy={busy ? "true" : "false"}
-      aria-label={`Object mask: ${mode}`}
+      aria-label={t("Object mask: {mode}", { mode })}
       className="absolute inset-0 z-40 outline-none"
       style={{ cursor: disabled ? "not-allowed" : busy ? "progress" : "crosshair", touchAction: "none" }}
       onPointerDown={onPointerDown}
@@ -171,7 +171,7 @@ function ObjectMaskOverlayArmed({ disabled }: { disabled: boolean }) {
           <button
             key={m}
             type="button"
-            aria-label={`Object mask ${m} mode`}
+            aria-label={t("Object mask {m} mode", { m })}
             aria-pressed={mode === m}
             onClick={(e) => { e.stopPropagation(); useObjectMaskStore.getState().setMode(m); }}
             className={`rounded px-1.5 py-0.5 capitalize ${mode === m ? "bg-white/25" : "bg-white/10 hover:bg-white/20"}`}

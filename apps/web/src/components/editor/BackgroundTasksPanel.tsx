@@ -23,7 +23,7 @@ export const BackgroundTasksIndicator: React.FC<{ className?: string }> = ({ cla
         <button
           type="button"
           className={cn("relative flex h-full items-center gap-1.5 rounded px-2 text-xs font-medium text-fg-1 transition-colors hover:bg-bg-2 hover:text-fg-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent", className)}
-          aria-label={`Background tasks: ${summary.label}`}
+          aria-label={t("Background tasks: {label}", { label: summary.label })}
           data-testid="background-tasks-button"
           data-active={summary.active}
         >

@@ -71,7 +71,7 @@ function InterpolationMenu({ children, disabled, side, resolveIds, typesOf, onAp
           <ContextMenuSeparator/>
           <ContextMenuLabel>{t("Spatial Interpolation (position path)")}</ContextMenuLabel>
           {SPATIAL_INTERPOLATION_OPS.map(op => (
-            <ContextMenuCheckboxItem key={`spatial-${op}`} checked={spatialCurrent === op} aria-label={`Spatial ${SPATIAL_INTERPOLATION_LABELS[op]}`} onSelect={() => spatial.onApply(spatialIds, op)}>{t(SPATIAL_INTERPOLATION_LABELS[op])}</ContextMenuCheckboxItem>
+            <ContextMenuCheckboxItem key={`spatial-${op}`} checked={spatialCurrent === op} aria-label={t("Spatial {value}", { value: SPATIAL_INTERPOLATION_LABELS[op] })} onSelect={() => spatial.onApply(spatialIds, op)}>{t(SPATIAL_INTERPOLATION_LABELS[op])}</ContextMenuCheckboxItem>
           ))}
         </>}
       </ContextMenuContent>
@@ -599,8 +599,8 @@ export function KeyframeEditorPanel({ clip, disabled = false, playheadTime = 0, 
         <span className="mr-1 text-[10px] text-fg-muted">{t("Overlay")}</span>
         {propertyGroups.map(group => {
           const isActive = group.property === activeGroup?.property, on = isActive || overlay.includes(group.property);
-          return <button key={group.property} type="button" aria-pressed={on} aria-label={`Show ${group.property} curve`} disabled={isActive}
-            onClick={() => toggleOverlay(group.property)} title={isActive ? t("Active property (always shown)") : `Overlay ${group.property}`}
+          return <button key={group.property} type="button" aria-pressed={on} aria-label={t("Show {property} curve", { property: group.property })} disabled={isActive}
+            onClick={() => toggleOverlay(group.property)} title={isActive ? t("Active property (always shown)") : t("Overlay {property}", { property: String(group.property) })}
             className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px]", on ? "border-border bg-bg-3 text-fg" : "border-transparent text-fg-muted hover:bg-bg-2")}>
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: group.color, opacity: on ? 1 : 0.35 }}/>{group.property}
           </button>;
@@ -632,7 +632,7 @@ export function KeyframeEditorPanel({ clip, disabled = false, playheadTime = 0, 
           {rows.map(key => <InterpolationMenu key={key.id} disabled={disabled || !onApplyInterpolation} side={interpSide} typesOf={typesOf} spatial={spatialMenu} onApply={(ids, op) => onApplyInterpolation?.(ids, op, interpSide)} resolveIds={() => {
             if (!selectedIdSet.has(key.id)) onSelectKeyframe(key.id, false);
             return selectedIdSet.has(key.id) ? selectedIds : [key.id];
-          }}><Button variant="ghost" aria-pressed={selectedIdSet.has(key.id)} aria-label={`Keyframe at ${key.time.toFixed(3)}s, value ${formatValue(key.value)}, ${sideTypesLabel(typesOf(key.id))}${pathLabelOf(key.id)}`} onClick={event => onSelectKeyframe(key.id, event.shiftKey || event.metaKey || event.ctrlKey)} className={cn("grid h-auto w-full grid-cols-[1fr_1fr_2fr] gap-2 whitespace-normal rounded px-2 py-1.5 text-left text-[11px] font-normal", selectedIdSet.has(key.id) && "bg-accent/10 text-accent")}>
+          }}><Button variant="ghost" aria-pressed={selectedIdSet.has(key.id)} aria-label={t("Keyframe at {value}s, value {value2}, {sideTypesLabel}{pathLabelOf}", { value: key.time.toFixed(3), value2: formatValue(key.value), sideTypesLabel: sideTypesLabel(typesOf(key.id)), pathLabelOf: pathLabelOf(key.id) })} onClick={event => onSelectKeyframe(key.id, event.shiftKey || event.metaKey || event.ctrlKey)} className={cn("grid h-auto w-full grid-cols-[1fr_1fr_2fr] gap-2 whitespace-normal rounded px-2 py-1.5 text-left text-[11px] font-normal", selectedIdSet.has(key.id) && "bg-accent/10 text-accent")}>
             <span className="font-mono">{key.time.toFixed(3)}s</span><span className="min-w-0 break-words font-mono">{formatValue(key.value)}</span><span>{sideTypesLabel(typesOf(key.id))}{pathLabelOf(key.id)}</span>
           </Button></InterpolationMenu>)}
           {pageCount > 1 && <div className="flex items-center justify-between py-2">
@@ -656,7 +656,7 @@ export function KeyframeEditorPanel({ clip, disabled = false, playheadTime = 0, 
           <SelectContent>{KEYFRAME_INTERPOLATION_OPS.map(op => <SelectItem key={op} value={op}>{KEYFRAME_INTERPOLATION_LABELS[op]}</SelectItem>)}</SelectContent>
         </Select>
         <div role="group" aria-label={t("Ease presets")} className="flex flex-wrap gap-1">
-          {PRESET_BUTTONS.map(preset => <Button key={preset.id} variant="ghost" size="sm" aria-label={`Apply ${preset.label}`}
+          {PRESET_BUTTONS.map(preset => <Button key={preset.id} variant="ghost" size="sm" aria-label={t("Apply {label}", { label: preset.label })}
             disabled={disabled || !selectedIds.length}
             onClick={() => onUpdateKeyframes(selectedIds, { easing: EASE_PRESETS[preset.id].easing, bezierHandles: EASE_PRESETS[preset.id].bezierHandles })}
             className="h-7 px-2 text-[11px]">{t(preset.label)}</Button>)}
