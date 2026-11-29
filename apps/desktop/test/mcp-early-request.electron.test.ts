@@ -59,7 +59,8 @@ describe.skipIf(!enabled)("MCP early request through the main-process bridge (re
     const endpointFile = path.join(work, "mcp-endpoint.json");
     const { _electron } = loadPlaywright();
     const app = await _electron.launch({
-      args: [desktopDir, `--user-data-dir=${path.join(work, "ud")}`],
+      cwd: desktopDir,
+      args: [".", `--user-data-dir=${path.join(work, "ud")}`],
       env: { ...process.env, OPENREEL_MCP_ENDPOINT_FILE: endpointFile },
       timeout: 90_000,
     });
