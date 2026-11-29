@@ -1,6 +1,10 @@
-export const LOCALES = ["en", "zh-CN", "tr", "vi"] as const;
+export const LOCALES = ["en", "zh-CN", "cs", "fr", "tr", "vi"] as const;
 export type Locale = typeof LOCALES[number];
 export type LanguagePreference = "system" | Locale;
+
+export const LANGUAGE_NAMES: Record<Locale, string> = {
+  en: "English", "zh-CN": "简体中文", cs: "Čeština", fr: "Français", tr: "Türkçe", vi: "Tiếng Việt",
+};
 
 export const LANGUAGE_STORAGE_KEY = "openreel.language";
 
@@ -39,7 +43,8 @@ export function resolveLocale(
   for (const language of systemLanguages) {
     const base = language.toLowerCase().split("-")[0];
     if (base === "zh") return "zh-CN";
-    if (base === "en" || base === "tr" || base === "vi") return base;
+    const match = LOCALES.find(locale => locale === base);
+    if (match) return match;
   }
   return "en";
 }

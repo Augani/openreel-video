@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCALES } from "@openreel/i18n";
 import type {
   CreationAssetRecipe,
   CreationScene,
@@ -8,8 +9,8 @@ export { CHANNELS } from "./channels";
 export * from "./onboarding";
 
 export const languageSetArgsSchema = z.object({
-  preference: z.enum(["system", "en", "zh-CN", "tr", "vi"]),
-  locale: z.enum(["en", "zh-CN", "tr", "vi"]),
+  preference: z.enum(["system", ...LOCALES]),
+  locale: z.enum(LOCALES),
 });
 
 export const hardwareInfoSchema = z.object({

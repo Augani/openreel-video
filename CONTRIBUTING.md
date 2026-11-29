@@ -329,11 +329,13 @@ Brief description of changes
 - Performance testing
 
 ### 🌍 Translation
-The video editor, desktop app, Image and Studio share [the localization package](packages/i18n/src). English source strings are the translation keys. For example, add a Turkish entry to [tr.json](packages/i18n/src/tr.json) or a Vietnamese entry to [vi.json](packages/i18n/src/vi.json). Keep placeholders such as `{name}` exactly as written in English. Untranslated entries fall back to the English key.
+The video editor, Electron desktop app, Image and Studio use the same [English source catalog](packages/i18n/src/en.json). Each key is the exact English text displayed in the interface. To translate a string, copy the key to the appropriate dictionary and translate its value. The available dictionaries include [Czech](packages/i18n/src/cs.json), [French](packages/i18n/src/fr.json), [Simplified Chinese](packages/i18n/src/zh-CN.json), [Turkish](packages/i18n/src/tr.json) and [Vietnamese](packages/i18n/src/vi.json).
 
-For a new locale, register its language code in [index.ts](packages/i18n/src/index.ts), wire its dictionary into [translate.ts](packages/i18n/src/translate.ts), and add its native display name to the language selectors in each app. Use one pull request per language so native speakers can review it independently.
+Keep placeholders such as `{name}`, shortcut keys, file extensions and codec names intact. Read the component that uses the string when a short label has several meanings. For example, “track” in the timeline means a video or audio track. Missing entries display the English source text. Czech, French, Turkish and Vietnamese include machine-assisted translations and are open for native-speaker review.
 
-Run `pnpm --filter @openreel/i18n test:run`, then try the affected controls in the editor with the language selected. Include the screen and menu path in your pull request so reviewers can see each string in context.
+Run `pnpm --filter @openreel/i18n check:locales` to check coverage and placeholder consistency. From `packages/i18n`, run `node scripts/check-locales.mjs --missing vi` for a JSON list of untranslated Vietnamese keys. Substitute the language code you want to work on. Test your changes with **Project settings → Language** and include the screen or menu path in your pull request.
+
+For new English UI copy, add the English text to the source catalog and pass it to the translation function. For a new language, register its code and native name in [index.ts](packages/i18n/src/index.ts), add a dictionary loader in [translate.ts](packages/i18n/src/translate.ts), and add it to the coverage check. The apps share the same picker options. One pull request per language makes it easier for speakers to review changes.
 
 ## Development Tips
 

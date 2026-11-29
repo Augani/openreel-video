@@ -3,7 +3,7 @@ import { initLanguage } from "./index";
 import { loadDictionary, translate, translateNow } from "./translate";
 
 beforeAll(async () => {
-  await loadDictionary();
+  await Promise.all((["zh-CN", "vi", "tr", "fr", "cs"] as const).map(loadDictionary));
 });
 
 describe("translate", () => {
@@ -15,6 +15,18 @@ describe("translate", () => {
     expect(translate("vi", "New project")).toBe("Dự án mới");
     expect(translate("tr", "Create {name} project", { name: "Demo" })).toBe("Demo projesi oluştur");
     expect(translate("vi", "An untranslated label")).toBe("An untranslated label");
+  });
+
+  it.each([
+    ["fr", "Annuler", "Écraser"],
+    ["cs", "Zpět", "Přepsat"],
+    ["tr", "Geri al", "Üzerine yaz"],
+    ["vi", "Hoàn tác", "Ghi đè"],
+  ] as const)("uses editing terms in %s", (locale, undo, overwrite) => {
+    expect(translate(locale, "Undo")).toBe(undo);
+    expect(translate(locale, "Overwrite")).toBe(overwrite);
+    expect(translate(locale, "Create {name} project", { name: "Atlas" })).toContain("Atlas");
+    expect(translate(locale, "Example without a translation")).toBe("Example without a translation");
   });
 
   it("falls back to English", () => {

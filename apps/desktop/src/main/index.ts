@@ -297,7 +297,9 @@ function showEditorWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  await loadDictionary();
+  const languageFile = path.join(app.getPath("userData"), "language.json");
+  const initialLanguage = readLanguageState(languageFile, app.getPreferredSystemLanguages());
+  await loadDictionary(initialLanguage.locale);
   if (!hasSingleInstanceLock) return;
   mark("whenReady");
   setEditorWindowFactory(() => createWindow({ hidden: true }));
@@ -595,11 +597,13 @@ app.whenReady().then(async () => {
     }
     sendMenuAction(focused, id);
   };
-  const languageFile = path.join(app.getPath("userData"), "language.json");
-  const initialLanguage = readLanguageState(languageFile, app.getPreferredSystemLanguages());
   setCurrentLocale(initialLanguage.locale);
   installApplicationMenu(process.platform, onMenuAction, initialLanguage.locale);
-  handle(CHANNELS.languageSet, languageSetArgsSchema, ({ preference, locale }) => {
+  let languageRevision = 0;
+  handle(CHANNELS.languageSet, languageSetArgsSchema, async ({ preference, locale }) => {
+    const revision = ++languageRevision;
+    await loadDictionary(locale);
+    if (revision !== languageRevision) return { ok: true };
     setCurrentLocale(locale);
     installApplicationMenu(process.platform, onMenuAction, locale);
     try {

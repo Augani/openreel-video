@@ -1,32 +1,45 @@
 import { languageStore, type Locale } from "./index";
-import tr from "./tr.json";
-import vi from "./vi.json";
 import { zhCNCore } from "./zh-CN-core";
 
+type Dictionary = Record<string, string>;
 const PLACEHOLDER = /\{(\w+)\}/g;
+const loaders: Record<Exclude<Locale, "en">, () => Promise<Dictionary>> = {
+  "zh-CN": async () => (await import("./zh-CN")).zhCN,
+  cs: async () => (await import("./cs.json")).default,
+  fr: async () => (await import("./fr.json")).default,
+  tr: async () => (await import("./tr.json")).default,
+  vi: async () => (await import("./vi.json")).default,
+};
+const cached = new Map<Locale, Dictionary>();
+const pending = new Map<Locale, Promise<void>>();
 
-// The startup dictionary is small enough for the entry chunk. The full
-// dictionary is loaded on demand by loadDictionary() (web/editor, Studio,
-// Image and the Electron main process) so it never enters the web entry.
-let extraDictionary: Record<string, string> | null = null;
-
-export async function loadDictionary(): Promise<void> {
-  if (extraDictionary) return;
-  const module = await import("./zh-CN");
-  extraDictionary = module.zhCN;
-  languageStore.refresh();
+export async function loadDictionary(locale: Locale = "zh-CN"): Promise<void> {
+  if (locale === "en" || cached.has(locale)) return;
+  let request = pending.get(locale);
+  if (!request) {
+    request = loaders[locale]().then(dictionary => {
+      cached.set(locale, dictionary);
+      if (languageStore.getLocale() === locale) languageStore.refresh();
+    }).finally(() => pending.delete(locale));
+    pending.set(locale, request);
+  }
+  await request;
 }
 
-function lookup(source: string): string | undefined {
-  if (
-    extraDictionary &&
-    Object.prototype.hasOwnProperty.call(extraDictionary, source)
-  ) {
-    return extraDictionary[source];
-  }
-  return Object.prototype.hasOwnProperty.call(zhCNCore, source)
-    ? zhCNCore[source]
-    : undefined;
+/** Load the selected language on startup and whenever the user changes it. */
+export function followLanguageDictionary(): () => void {
+  let previous: Locale | undefined;
+  const update = () => {
+    const locale = languageStore.getLocale();
+    if (locale === previous) return;
+    previous = locale;
+    document.documentElement.lang = locale;
+    void loadDictionary(locale).catch(() => {
+      previous = undefined;
+    });
+  };
+  update();
+  return languageStore.subscribe(update);
 }
 
 export function translate(
@@ -34,9 +47,9 @@ export function translate(
   source: string,
   vars?: Record<string, string | number>,
 ): string {
-  const dictionary: Record<string, string> | undefined = locale === "vi" ? vi : locale === "tr" ? tr : undefined;
+  const dictionary = cached.get(locale) ?? (locale === "zh-CN" ? zhCNCore : undefined);
   const template = dictionary && Object.prototype.hasOwnProperty.call(dictionary, source)
-    ? dictionary[source] : locale === "zh-CN" ? lookup(source) ?? source : source;
+    ? dictionary[source] : source;
   if (!vars) return template;
   return template.replace(PLACEHOLDER, (match: string, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match,

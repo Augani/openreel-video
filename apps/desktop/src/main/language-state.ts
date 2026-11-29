@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { resolveLocale, type LanguagePreference, type Locale } from "@openreel/i18n";
+import { isPreference, resolveLocale, type LanguagePreference, type Locale } from "@openreel/i18n";
 import { translate } from "@openreel/i18n/translate";
 
 let currentLocale: Locale = "en";
@@ -22,10 +22,6 @@ export function nativeT(source: string, vars?: Record<string, string | number>):
 export interface LanguageState {
   readonly preference: LanguagePreference;
   readonly locale: Locale;
-}
-
-function isPreference(value: unknown): value is LanguagePreference {
-  return value === "system" || value === "en" || value === "zh-CN" || value === "vi" || value === "tr";
 }
 
 export function readLanguageState(

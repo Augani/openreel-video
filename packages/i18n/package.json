@@ -12,7 +12,8 @@
   },
   "scripts": {
     "test": "vitest",
-    "test:run": "vitest run",
+    "test:run": "node scripts/check-locales.mjs && vitest run",
+    "check:locales": "node scripts/check-locales.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {

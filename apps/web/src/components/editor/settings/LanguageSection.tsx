@@ -5,15 +5,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@openreel/ui";
-import type { LanguagePreference } from "@openreel/i18n";
+import { LANGUAGE_NAMES, LOCALES, type LanguagePreference } from "@openreel/i18n";
 import { useLanguage, useT } from "@openreel/i18n/react";
 
 const CHOICES: ReadonlyArray<{ value: LanguagePreference; label: string }> = [
   { value: "system", label: "Follow system" },
-  { value: "en", label: "English" },
-  { value: "zh-CN", label: "简体中文" },
-  { value: "tr", label: "Türkçe" },
-  { value: "vi", label: "Tiếng Việt" },
+  ...LOCALES.map(value => ({ value, label: LANGUAGE_NAMES[value] })),
 ];
 
 export function LanguageSection() {
@@ -27,11 +24,11 @@ export function LanguageSection() {
           {t("Language")}
         </h3>
         <p className="mt-1 text-xs leading-5 text-fg-2">
-          {t("Menu language. Other parts of the app stay in English until translated.")}
+          {t("Choose the language for the editor.")}
         </p>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-xs text-fg-2">{t("Menu language")}</span>
+        <span className="text-xs text-fg-2">{t("Editor language")}</span>
         <Select
           value={preference}
           onValueChange={(value) => setPreference(value as LanguagePreference)}
@@ -45,7 +42,7 @@ export function LanguageSection() {
           <SelectContent>
             {CHOICES.map((choice) => (
               <SelectItem key={choice.value} value={choice.value}>
-                {t(choice.label)}
+                {choice.value === "system" ? t(choice.label) : choice.label}
               </SelectItem>
             ))}
           </SelectContent>

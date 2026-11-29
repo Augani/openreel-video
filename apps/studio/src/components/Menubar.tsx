@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { LanguagePreference } from "@openreel/i18n";
+import { LANGUAGE_NAMES, LOCALES, type LanguagePreference } from "@openreel/i18n";
 import { useLanguage, useT } from "@openreel/i18n/react";
 import { useCommands } from "../commands";
 import { cn } from "../lib/cn";
@@ -50,10 +50,7 @@ export function Menubar({ view }: { view: View }) {
     ],
     Language: [
       languageItem("system", t("Follow system")),
-      languageItem("en", "English"),
-      languageItem("zh-CN", "简体中文"),
-  languageItem("tr", "Türkçe"),
-      languageItem("vi", "Tiếng Việt"),
+      ...LOCALES.map(locale => languageItem(locale, LANGUAGE_NAMES[locale])),
     ],
     ...(view !== "hub" ? {
       Help: [

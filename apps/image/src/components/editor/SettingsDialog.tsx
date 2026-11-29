@@ -1,3 +1,4 @@
+import { LANGUAGE_NAMES, LOCALES } from '@openreel/i18n';
 import { useState } from 'react';
 import { X, Settings, Grid3X3, MousePointer, Save, Palette, Monitor, Languages } from 'lucide-react';
 import { useUIStore } from '../../stores/ui-store';
@@ -156,10 +157,7 @@ export function SettingsDialog({ isOpen, onClose }: Props) {
                 <div className="space-y-2">
                   {([
                     ['system', t('Follow system')],
-                    ['en', 'English'],
-                    ['zh-CN', '简体中文'],
-  ['tr', 'Türkçe'],
-                    ['vi', 'Tiếng Việt'],
+                    ...LOCALES.map(locale => [locale, LANGUAGE_NAMES[locale]] as const),
                   ] as const).map(([value, label]) => (
                     <button
                       key={value}

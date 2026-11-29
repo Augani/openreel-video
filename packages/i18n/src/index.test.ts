@@ -16,12 +16,17 @@ beforeEach(() => {
   initLanguage({ storage: memoryStorage(), systemLanguages: ["en-US"] });
 });
 
+it.each([["cs-CZ", "cs"], ["fr-CA", "fr"], ["tr-TR", "tr"], ["vi-VN", "vi"]] as const)(
+  "resolves the regional language %s",
+  (regional, locale) => expect(resolveLocale("system", [regional])).toBe(locale),
+);
+
 describe("resolveLocale", () => {
   it("uses the first supported browser language and falls back to English", () => {
     expect(resolveLocale("system", ["zh-CN", "en-US"])).toBe("zh-CN");
     expect(resolveLocale("system", ["zh-Hans"])).toBe("zh-CN");
     expect(resolveLocale("system", ["en-US"])).toBe("en");
-    expect(resolveLocale("system", ["fr-FR", "vi-VN", "en"])).toBe("vi");
+    expect(resolveLocale("system", ["de-DE", "vi-VN", "en"])).toBe("vi");
     expect(resolveLocale("system", ["tr-TR", "zh-CN"])).toBe("tr");
     expect(resolveLocale("system", ["en-GB", "zh-CN"])).toBe("en");
     expect(resolveLocale("system", [])).toBe("en");

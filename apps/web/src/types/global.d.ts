@@ -740,8 +740,8 @@ declare global {
       /** Menu language preference, mirrored to the Electron native menu. */
       language?: {
         set(payload: {
-          preference: "system" | "en" | "zh-CN" | "tr" | "vi";
-          locale: "en" | "zh-CN" | "tr" | "vi";
+          preference: import("@openreel/i18n").LanguagePreference;
+          locale: import("@openreel/i18n").Locale;
         }): Promise<{ ok: boolean }>;
       };
       ollama?: {
