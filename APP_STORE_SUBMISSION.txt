@@ -42,7 +42,7 @@ EXPORT
 Export in ProRes or HEVC using hardware encoding. Fast, high quality, and never watermarked.
 
 WEB APP INCLUDED
-OpenReel also runs in Chrome and Edge at openreel.video. Same project format across all your devices.
+OpenReel also runs in Chrome and Edge at openreel-3pq.pages.dev. Same project format across all your devices.
 
 
 KEYWORDS (100 chars max, comma separated)
@@ -52,9 +52,9 @@ video editor,video editing,timeline,captions,AI video,background removal,reframe
 
 SUPPORT & MARKETING URLS
 --------------------------
-Support URL:   https://openreel.video
-Marketing URL: https://openreel.video
-Privacy Policy URL: https://openreel.video/privacy
+Support URL:   https://github.com/Augani/openreel-video/issues
+Marketing URL: https://open-reel.niiyeboah1996.workers.dev/
+Privacy Policy URL: https://open-reel.niiyeboah1996.workers.dev/privacy
 
 
 VERSION INFORMATION

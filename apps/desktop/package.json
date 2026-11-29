@@ -7,7 +7,7 @@
   "bin": {
     "openreel-mcp": "dist/mcp-shim/index.js"
   },
-  "homepage": "https://openreel.video",
+  "homepage": "https://open-reel.niiyeboah1996.workers.dev/",
   "author": {
     "name": "OpenReel",
     "email": "support@openreel.video"
