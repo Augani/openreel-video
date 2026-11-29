@@ -1,3 +1,5 @@
+import { beforeAll } from "vitest";
+import { loadDictionary } from "@openreel/i18n/translate";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
@@ -22,6 +24,8 @@ function walk(nodes: Node[], out: Node[] = []): Node[] {
   }
   return out;
 }
+
+beforeAll(loadDictionary);
 
 describe("application menu Help items", () => {
   for (const platform of ["darwin", "win32", "linux"]) {
