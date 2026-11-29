@@ -54,6 +54,7 @@ try {
   await inEditor('localStorage.setItem("openreel-onboarding-complete","true");localStorage.setItem("openreel-mograph-tour-complete","true");localStorage.setItem("openreel.language","en");true');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents.reload());
   await clickControl("button","Create Horizontal project");
+  await inEditor('window.__panelQaErrors=[];window.addEventListener("error", e => window.__panelQaErrors.push(String(e.message || e.target?.src)));window.addEventListener("unhandledrejection", e => window.__panelQaErrors.push(String(e.reason)));true');
   const input = '[data-tour="assets"] input[type="file"]';
   await expect.poll(() => inEditor("!!document.querySelector(" + JSON.stringify(input) + ")"), { timeout: 25_000 }).toBe(true);
   await app.evaluate(async ({ BrowserWindow }, { input, sample }) => {
@@ -82,6 +83,7 @@ try {
   console.log("Desktop AI assistant and video clip Inspector loaded.");
 } catch (error) {
   console.error("Recent renderer requests", await inEditor('performance.getEntriesByType("resource").slice(-14).map(r=>[r.name.split("/").pop(),Math.round(r.duration),r.responseStatus])').catch(String));
+  console.error("Panel diagnostics", await inEditor('(async()=>{const all=performance.getEntriesByType("resource");const a=all.filter(r=>/ChatPanel|chat-ui|AgentChat/i.test(r.name));const modules=await Promise.all(a.slice(0,2).map(r=>Promise.race([import(r.name).then(m=>Object.keys(m)).catch(String),new Promise(resolve=>setTimeout(()=>resolve("import pending"),2000))])));return {errors:window.__panelQaErrors,chatAssets:a.map(r=>r.name),modules,visibility:document.visibilityState}})()').catch(String));
   console.error("Renderer", await inEditor("document.body.innerText.slice(0,3500)").catch(String));
   throw error;
 } finally {

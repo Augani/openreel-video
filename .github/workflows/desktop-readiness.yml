@@ -201,6 +201,11 @@ jobs:
         run: |
           if [ -z "${CSC_LINK:-}" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
           pnpm exec electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-renderer
+          path: apps/web/dist
+          retention-days: 2
       - name: Import a clip and open the Inspector and AI assistant
         env:
           OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
