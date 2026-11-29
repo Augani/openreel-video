@@ -277,15 +277,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
         return;
       if (e.key === "Escape") {
         if (viewMode !== "home") {
+          e.preventDefault();
           setViewMode("home");
-        } else {
-          navigate("editor");
+          if (initialTab) navigate("welcome");
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, viewMode, phone]);
+  }, [navigate, viewMode, phone, initialTab]);
 
   if (phone)
     return (

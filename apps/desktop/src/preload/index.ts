@@ -6,7 +6,7 @@ import type { McpBridgeRequest } from "../shared/mcp";
 
 contextBridge.exposeInMainWorld("openreel", {
   platform: "desktop",
-  publicOrigin: "https://app.openreel.video",
+  publicOrigin: "https://openreel-3pq.pages.dev",
   // Synchronous so it is known before first render. Anything but `true` (including a failed call) is false.
   automation: ((): boolean => {
     try {

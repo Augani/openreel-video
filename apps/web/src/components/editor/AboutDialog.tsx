@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@openreel/ui";
-import { version as appVersion } from "../../../package.json";
+import { version as webVersion } from "../../../package.json";
 
+import { version as desktopVersion } from "../../../../desktop/package.json";
 import { DOCS_URL, ISSUES_URL } from "./about-links";
 
 export { DOCS_URL, ISSUES_URL };
@@ -17,6 +19,16 @@ interface AboutDialogProps {
 
 /** Version, licence and where to find help. */
 export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
+  const desktop = window.openreel?.platform === "desktop";
+  const [nativeVersion, setNativeVersion] = useState(desktopVersion);
+  useEffect(() => {
+    if (!open || !desktop) return;
+    let active = true;
+    window.openreel?.mcp?.getAppInfo?.().then(info => {
+      if (active && info.appVersion) setNativeVersion(info.appVersion);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [desktop, open]);
   const link = (href: string, label: string) => (
     <Button asChild variant="outline" size="sm">
       <a href={href} target="_blank" rel="noopener noreferrer">
@@ -33,7 +45,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[12px]">
           <dt className="text-fg-muted">Version</dt>
-          <dd className="text-fg" data-testid="about-version">{appVersion}</dd>
+          <dd className="text-fg" data-testid="about-version">{desktop ? nativeVersion : webVersion}</dd>
           <dt className="text-fg-muted">Running as</dt>
           <dd className="text-fg">{runtimeLabel()}</dd>
           <dt className="text-fg-muted">Licence</dt>

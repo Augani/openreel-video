@@ -40,7 +40,7 @@ const FS_BASE = `https://github.com/eugeneware/ffmpeg-static/releases/download/$
 const SLOTS = {
   "darwin-arm64": {
     // The upstream 7.1 archive was retired. This is the original, hash-verified executable.
-    url: "https://dl.openreel.video/dependencies/ffmpeg/7.1/darwin-arm64/6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617/ffmpeg",
+    url: "https://github.com/Augani/openreel-video/releases/download/desktop-dependencies-ffmpeg-7.1/ffmpeg-darwin-arm64",
     binSha256:
       "6d175a4743ca50256e89a8cdd731100f9cee33bd79aeea46894d209410dc6617",
     bin: "ffmpeg",

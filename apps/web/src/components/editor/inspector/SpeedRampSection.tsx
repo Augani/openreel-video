@@ -19,6 +19,7 @@ import { Button, cn } from "@openreel/ui";
 import { Card } from "@openreel/ui";
 
 
+import { editClipSpeed, type ClipSpeedChange } from "../../../services/clip-speed-edit";
 import { PropertySlider } from "./shell/PropertySlider";
 import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
@@ -390,43 +391,38 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
     speedEngine.initializeClip(clip.id, clip.duration);
   }, [clip.id, clip.duration, speedEngine]);
 
-  const speedData = useMemo(() => {
-    return speedEngine.getClipSpeedData(clip.id);
-  }, [clip.id, speedEngine]);
+  const savedClip = useProjectStore(state => state.getClip(clip.id));
+  const currentSpeed = savedClip?.speed ?? 1;
+  const isReverse = savedClip?.reversed ?? false;
+  const keyframes = savedClip?.speedKeyframes ?? [];
+  const freezeFrames = savedClip?.freezeFrames ?? [];
+  const pitchCorrection = savedClip?.pitchCorrection ?? true;
+  const queue = useRef(Promise.resolve());
+  const applyEdit = useCallback((changes: ClipSpeedChange) => {
+    const owner = useProjectStore.getState().actionHistory;
+    const projectId = useProjectStore.getState().project.id;
+    queue.current = queue.current.catch(() => {}).then(async () => {
+      if (useProjectStore.getState().actionHistory !== owner) return;
+      await editClipSpeed(projectId, clip.id, changes, true);
+    });
+    return queue.current;
+  }, [clip.id]);
 
-  const currentSpeed = speedData?.baseSpeed ?? 1;
-  const isReverse = speedData?.reverse ?? false;
-  const keyframes = speedData?.keyframes ?? [];
-  const freezeFrames = speedData?.freezeFrames ?? [];
-  const pitchCorrection = speedData?.pitchCorrection ?? true;
+  // Rebuild the editable curves from the project after undo, redo or reopen.
+  useEffect(() => {
+    if (!savedClip) return;
+    const span = Math.max(0, savedClip.outPoint - savedClip.inPoint);
+    speedEngine.setClipSpeed(clip.id, currentSpeed, span);
+    speedEngine.setReverse(clip.id, isReverse, span);
+    const data = speedEngine.getClipSpeedData(clip.id);
+    if (!data) return;
+    data.keyframes = (savedClip.speedKeyframes ?? []).map(k => ({ ...k }));
+    data.freezeFrames = (savedClip.freezeFrames ?? []).map(f => ({ ...f }));
+    data.pitchCorrection = pitchCorrection;
+  }, [clip.id, savedClip, currentSpeed, isReverse, pitchCorrection, speedEngine]);
 
-  const handleSpeedChange = useCallback(
-    (speed: number) => {
-      speedEngine.setClipSpeed(clip.id, speed, clip.duration);
-      {
-        const rampData = speedEngine.getClipSpeedData(clip.id);
-        void useProjectStore.getState().executeAction({
-          type: "speed/setRampData",
-          id: crypto.randomUUID(),
-          timestamp: Date.now(),
-          params: {
-            clipId: clip.id,
-            keyframes: rampData?.keyframes,
-            freezeFrames: rampData?.freezeFrames,
-            pitchCorrection: rampData?.pitchCorrection,
-          },
-        });
-      }
-    },
-    [clip.id, clip.duration, speedEngine],
-  );
-
-  const handleReverseToggle = useCallback(() => {
-    speedEngine.setReverse(clip.id, !isReverse, clip.duration);
-    useProjectStore.setState((state) => ({
-      project: { ...state.project, modifiedAt: Date.now() },
-    }));
-  }, [clip.id, clip.duration, isReverse, speedEngine]);
+  const handleSpeedChange = (speed: number) => { void applyEdit({ speed }); };
+  const handleReverseToggle = () => { void applyEdit({ reversed: !isReverse }); };
 
   const handlePitchCorrectionToggle = useCallback(() => {
     speedEngine.setPitchCorrection(clip.id, !pitchCorrection);
@@ -583,19 +579,17 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
     [clip.id, clip.duration, keyframes, speedEngine],
   );
 
-  const handleReset = useCallback(() => {
-    speedEngine.setClipSpeed(clip.id, 1, clip.duration);
-    speedEngine.setReverse(clip.id, false, clip.duration);
-    keyframes.forEach((kf) => speedEngine.removeSpeedKeyframe(clip.id, kf.id));
-    freezeFrames.forEach((ff) => speedEngine.removeFreezeFrame(clip.id, ff.id));
-    useProjectStore.setState((state) => ({
-      project: { ...state.project, modifiedAt: Date.now() },
-    }));
-  }, [clip.id, clip.duration, keyframes, freezeFrames, speedEngine]);
+  const handleReset = async () => {
+    await applyEdit({ speed: 1 });
+    await applyEdit({ reversed: false });
+    if (!useProjectStore.getState().getClip(clip.id)) return;
+    await useProjectStore.getState().executeAction({
+      type: "speed/setRampData", id: crypto.randomUUID(), timestamp: Date.now(),
+      params: { clipId: clip.id, keyframes: [], freezeFrames: [], pitchCorrection: true },
+    });
+  };
 
-  const effectiveDuration = useMemo(() => {
-    return speedEngine.getEffectiveDuration(clip.id);
-  }, [clip.id, speedEngine, currentSpeed, keyframes]);
+  const effectiveDuration = savedClip?.duration ?? clip.duration;
 
   const formatDuration = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -614,12 +608,12 @@ export const SpeedRampSection: React.FC<SpeedRampSectionProps> = ({ clip }) => {
       <div className="space-y-2">
         <PropertySlider
           label="Playback Speed"
-          min={Math.log(SPEED_MIN)}
-          max={Math.log(SPEED_MAX)}
+          min={SPEED_MIN}
+          max={SPEED_MAX}
           step={0.01}
-          value={Math.log(currentSpeed)}
-          onChange={(value: number) => handleSpeedChange(Math.exp(value))}
-          formatValue={() => `${currentSpeed.toFixed(2)}x`}
+          value={currentSpeed}
+          onChange={handleSpeedChange}
+          formatValue={value => `${value.toFixed(2)}x`}
         />
         <div className="flex justify-between">
           <span className="text-fg-2 font-normal text-[8px]">0.1x</span>

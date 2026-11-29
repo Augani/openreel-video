@@ -51,10 +51,7 @@ test.describe("onnxruntime runtime", () => {
       if (isOnnxWasm(request)) wasmRequests.push(request.url());
       if (/cdn\.jsdelivr\.net\/npm\/@huggingface\/transformers/.test(request.url())) cdnRequests.push(request.url());
     });
-    // The production model mirror is not guaranteed to be up for a CI run: the same model files come from the public hub when it is not.
-    await page.context().route("https://media.openreel.video/models/**", async (route) => {
-      await route.continue({ url: route.request().url().replace("https://media.openreel.video/models/", "https://huggingface.co/") });
-    });
+
     await page.goto("/");
     const dist = process.env.OPENREEL_E2E_DIST;
     const workerUrl = dist

@@ -52,9 +52,27 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  draft:
+    name: Prepare GitHub release
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create draft for this tag
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if ! gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+          fi
+          test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+
   build:
     name: Build (${{ matrix.os }})
-    needs: quality
+    needs: draft
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -155,6 +173,7 @@ jobs:
               xcrun stapler staple "$dmg"
               xcrun stapler validate "$dmg"
             done
+            touch release/.signed-mac
           fi
           if [ -z "${R2_ACCOUNT_ID:-}" ]; then echo "::warning::R2 secrets are not set; installers go to the GitHub Release instead."; exit 0; fi
           if [ "$R2_UPLOAD" != "true" ]; then exit 0; fi
@@ -209,32 +228,23 @@ jobs:
             --include "OpenReel-*.deb" --include "latest-linux.yml" \
             --include "*.blockmap"
 
-      # Without R2 (no dl.openreel.video upload), a tag still publishes: the
-      # installers are attached to the GitHub Release for the tag.
-      - name: Attach installers to the GitHub Release (no R2)
+      - name: Stage installers and updater metadata on GitHub
         if: github.ref_type == 'tag'
         working-directory: apps/desktop
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "${R2_ACCOUNT_ID:-}" ]; then exit 0; fi
-          tag="${GITHUB_REF_NAME}"
           shopt -s nullglob
-          files=(release/OpenReel-*.dmg release/OpenReel-*.exe release/OpenReel-*.AppImage release/OpenReel-*.deb)
-          if [ ${#files[@]} -eq 0 ]; then echo "::error::No installers found in release/"; exit 1; fi
-          # Preserve the updater payload when a maintainer promotes the GitHub assets to R2.
-          # macOS feeds must be produced together with the signed and notarized apps.
           case "$RUNNER_OS" in
-            Windows) files+=(release/latest.yml release/OpenReel-*.exe.blockmap) ;;
-            Linux) files+=(release/latest-linux.yml release/OpenReel-*.AppImage.blockmap) ;;
+            macOS)
+              # Locally signed assets can be added to the draft if CI has no certificate.
+              if [ ! -f release/.signed-mac ]; then exit 0; fi
+              files=(release/OpenReel-*.dmg release/OpenReel-*.zip release/latest-mac.yml release/*.blockmap)
+              ;;
+            Windows) files=(release/OpenReel-*.exe release/latest.yml release/*.blockmap) ;;
+            Linux) files=(release/OpenReel-*.AppImage release/OpenReel-*.deb release/latest-linux.yml release/*.blockmap) ;;
           esac
-          for attempt in 1 2 3; do
-            gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "OpenReel $tag" \
-              --notes "OpenReel Desktop $tag. These builds are unsigned: on macOS right-click the app and choose Open the first time; on Windows choose More info, then Run anyway." \
-              && break || sleep $((attempt * 5))
-          done
-          gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
 
   manifest:
     name: Publish landing manifest.json

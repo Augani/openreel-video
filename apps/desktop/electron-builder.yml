@@ -10,12 +10,10 @@ asarUnpack:
   - dist/mcp-shim/**
 directories:
   output: release
-# Update feed for electron-updater. Builds embed app-update.yml pointing at the
-# R2-backed download subdomain and generate latest*.yml + blockmaps; the release
-# CI uploads everything to R2 (the generic provider does not upload itself).
+# The generic updater reads the manifests and installers attached to the latest GitHub release.
 publish:
   provider: generic
-  url: https://dl.openreel.video
+  url: https://github.com/Augani/openreel-video/releases/latest/download
   channel: latest
 files:
   - dist/**/*

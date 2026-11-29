@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Clip, Project } from "@openreel/core";
 import { createEmptyProject } from "../../../stores/project/project-helpers";
 import { useProjectStore } from "../../../stores/project-store";
@@ -67,6 +67,15 @@ describe("SpeedRampSection Maintain Pitch toggle", () => {
     useProjectStore.setState({ project: createEmptyProject("Reset") });
   });
 
+  it("persists a speed preset, shortens the timeline clip, and restores it on undo", async () => {
+    render(<SpeedRampSection clip={{ id: clipId, startTime: 0, duration: 4 }} />);
+    fireEvent.click(screen.getByRole("button", { name: "2x" }));
+    await vi.waitFor(() => expect(useProjectStore.getState().getClip(clipId)?.speed).toBe(2));
+    expect(useProjectStore.getState().getClip(clipId)?.duration).toBe(2);
+    await act(async () => { await useProjectStore.getState().undo(); });
+    expect(useProjectStore.getState().getClip(clipId)?.duration).toBe(4);
+  });
+
   it("writes clip.pitchCorrection on its own and is undoable", async () => {
     expect(pitchOf()).toBeUndefined();
     render(<SpeedRampSection clip={{ id: clipId, startTime: 0, duration: 4 }} />);
@@ -75,7 +84,7 @@ describe("SpeedRampSection Maintain Pitch toggle", () => {
     await vi.waitFor(() => expect(useProjectStore.getState().canUndo()).toBe(true));
     expect(pitchOf()).toBe(false);
 
-    await useProjectStore.getState().undo();
+    await act(async () => { await useProjectStore.getState().undo(); });
     expect(pitchOf()).toBeUndefined();
   });
 });

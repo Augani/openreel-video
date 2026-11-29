@@ -46,6 +46,15 @@ describe("new-project links", () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); window.location.hash = ""; });
 
+  it.each(["#/templates", "#/recent", "#/share/video-1"])("does not enter the editor on Escape from %s", async hash => {
+    window.location.hash = hash;
+    const view = render(<App />);
+    await view.findByText(hash.startsWith("#/share") ? "Shared video" : "Welcome");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(window.location.hash).toBe(hash);
+    expect(view.queryByText("Editor")).toBeNull();
+  });
+
   it("saves the open project before New, keeps its editor mounted, and creates once in StrictMode", async () => {
     const original = createEmptyProject("Current unsaved edit");
     useProjectStore.setState({ hasOpenProject: true, project: original });

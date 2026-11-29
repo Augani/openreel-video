@@ -9,7 +9,7 @@ import {
 } from "./whisper-models";
 import { ortWasmPathsFor, pickOnnxThreads } from "./whisper-threads";
 
-const MODEL_HOST = "https://media.openreel.video/models/";
+const MODEL_HOST = "https://huggingface.co/";
 
 env.allowLocalModels = false;
 env.allowRemoteModels = true;

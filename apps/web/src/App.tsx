@@ -251,7 +251,7 @@ function App() {
         e.target.closest(
           "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]",
         );
-      if (e.key === "Escape" && route !== "editor" && !controlOwnsEscape) {
+      if (e.key === "Escape" && route !== "editor" && !showWelcome && !isSharePage && !controlOwnsEscape) {
         navigate("editor");
       }
       if (keyboardShortcuts.isSearchPaletteEvent(e)) {
@@ -259,7 +259,7 @@ function App() {
         openSearchModal("search");
       }
     },
-    [route, navigate, openSearchModal],
+    [route, showWelcome, isSharePage, navigate, openSearchModal],
   );
 
   useEffect(() => {

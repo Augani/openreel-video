@@ -100,8 +100,8 @@ export async function restoreBundledRenderCache(projectFilePath: string): Promis
 }
 
 export function registerRenderCacheIpc(): void {
-  handle(CHANNELS.renderCacheGetSettings, renderCacheProjectArgsSchema.partial(), () => view());
-  handle(CHANNELS.renderCachePickScratch, renderCacheProjectArgsSchema.partial(), async () => {
+  handle(CHANNELS.renderCacheGetSettings, renderCacheProjectArgsSchema.partial().optional(), () => view());
+  handle(CHANNELS.renderCachePickScratch, renderCacheProjectArgsSchema.partial().optional(), async () => {
     const picked = await withNativeDialog(() =>
       dialog.showOpenDialog({
         title: "Choose the scratch disk folder for render files",
@@ -121,7 +121,7 @@ export function registerRenderCacheIpc(): void {
     disk = new RenderCacheDisk(dir);
     return { changed: true, error: null as string | null, settings: await view() };
   });
-  handle(CHANNELS.renderCacheResetScratch, renderCacheProjectArgsSchema.partial(), async () => {
+  handle(CHANNELS.renderCacheResetScratch, renderCacheProjectArgsSchema.partial().optional(), async () => {
     settings = { ...current(), scratchDir: null };
     saveRenderCacheSettings(settingsFile(), settings);
     disk = new RenderCacheDisk(defaultScratchDir());
@@ -157,7 +157,7 @@ export function registerRenderCacheIpc(): void {
     await store().clearProject(project);
     return true;
   });
-  handle(CHANNELS.renderCacheClearAll, renderCacheProjectArgsSchema.partial(), async () => {
+  handle(CHANNELS.renderCacheClearAll, renderCacheProjectArgsSchema.partial().optional(), async () => {
     await store().clearAll();
     return true;
   });
@@ -174,5 +174,5 @@ export function registerRenderCacheIpc(): void {
       }),
     ),
   );
-  handle(CHANNELS.renderCacheUsage, renderCacheProjectArgsSchema.partial(), () => store().usage());
+  handle(CHANNELS.renderCacheUsage, renderCacheProjectArgsSchema.partial().optional(), () => store().usage());
 }

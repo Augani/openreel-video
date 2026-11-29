@@ -1,7 +1,7 @@
 {
   "name": "@openreel/desktop",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "type": "commonjs",
   "main": "dist/main/index.js",
   "bin": {
@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "electron": "^33.0.0",
+    "electron": "^45.5.0",
     "electron-builder": "^24.13.3",
     "tsup": "^8.0.0",
     "typescript": "^5.4.5",

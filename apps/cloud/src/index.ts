@@ -1,3 +1,4 @@
+import { sharedFile } from './shared-file';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { Bindings } from './marketplace/types';
@@ -199,21 +200,22 @@ app.post('/shares', async (c) => {
 
   try {
     const formData = await c.req.formData();
-    const file = formData.get('file') as File | null;
+    const file = formData.get('file') as File | string | null;
 
-    if (!file) {
+    if (!file || typeof file === 'string') {
       return c.json({ error: 'No file provided' }, 400);
     }
 
+    const attachment = sharedFile(file.name, file.type);
     const shareId = crypto.randomUUID();
     const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
 
     await bucket.put(`shares/${shareId}`, file.stream(), {
       httpMetadata: {
-        contentType: file.type || 'video/webm',
+        contentType: attachment.type,
       },
       customMetadata: {
-        filename: file.name,
+        filename: attachment.name,
         expiresAt: expiresAt.toString(),
         size: file.size.toString(),
       },
@@ -221,7 +223,7 @@ app.post('/shares', async (c) => {
 
     return c.json({
       shareId,
-      shareUrl: `https://app.openreel.video/#/share/${shareId}`,
+      shareUrl: `https://openreel-3pq.pages.dev/#/share/${shareId}`,
       expiresAt,
     }, 201);
   } catch (error) {
@@ -250,7 +252,7 @@ app.get('/shares/:id', async (c) => {
 
     return c.json({
       shareId,
-      filename: object.customMetadata?.filename || 'video.webm',
+      filename: sharedFile(object.customMetadata?.filename, object.httpMetadata?.contentType).name,
       size: parseInt(object.customMetadata?.size || '0'),
       expiresAt,
       expiresIn: Math.floor((expiresAt - Date.now()) / 1000 / 60),
@@ -278,12 +280,13 @@ app.get('/shares/:id/download', async (c) => {
       return c.json({ error: 'Share link has expired' }, 410);
     }
 
-    const filename = object.customMetadata?.filename || 'video.webm';
+    const attachment = sharedFile(object.customMetadata?.filename, object.httpMetadata?.contentType);
 
     return new Response(object.body, {
       headers: {
-        'Content-Type': object.httpMetadata?.contentType || 'video/webm',
-        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Type': attachment.type,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': `attachment; filename="${attachment.name}"`,
         'Content-Length': object.size.toString(),
       },
     });
