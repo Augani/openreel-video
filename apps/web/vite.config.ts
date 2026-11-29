@@ -106,6 +106,9 @@ export default defineConfig({
           // ...and their small dependencies that the shared engines also use stay out of that chunk, or a manual chunk
           // would drag them in and the engines would import the renderers (and three) back for them.
           if (isDesktop && /\/packages\/core\/src\/(?:graphics\/shape-path|motion\/motion-object-sampling|motion\/motion-render-quality)\.ts$/.test(id)) return "three-renderer-deps";
+          // Desktop: experimentalMinChunkSize folded the small lazy text-style tool group into the agent registry's chunk, where the
+          // group's namespace const is declared after the registry's top-level await, so tools/list threw a TDZ error (#145).
+          if (isDesktop && id.endsWith("/packages/agent/src/text-style-tools.ts")) return "agent-text-style-tools";
           if (isDesktop && DESKTOP_SHARED_UI.test(id)) return "ui-components";
           // The class-name helpers shared by every ui component stay with react: otherwise Rollup moves them into ui-components,
           // which then imports the entry chunk back (a cycle) or the entry imports the ui chunk for them.
