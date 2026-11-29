@@ -66,8 +66,11 @@ try {
   }
   await clickControl('button,[role="button"]',"Select clip practice-cells",true);
   await expect.poll(() => inEditor(`!!document.querySelector('.workspace-inspector-tab-stack[data-clip-type="video"]')`)).toBe(true);
+  if (await inEditor('Boolean(document.querySelector("button.workspace-compact-menu")?.getClientRects().length)')) {
+    await clickControl("button", "Application menu");
+  }
   await clickControl('[role="menuitem"]',"View");
-  await clickControl('[role="menuitem"]',"AI assist");
+  await clickControl('[role="menuitem"]',"AI assist",true);
   await expect.poll(() => inEditor('document.body.innerText.includes("Edit by chatting")'), { timeout: 15_000 }).toBe(true);
   console.log("Desktop AI assistant and video clip Inspector loaded.");
 } catch (error) {
