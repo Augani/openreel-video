@@ -1,4 +1,4 @@
-import { OPENREEL_CLOUD_URL } from "../config/api-endpoints";
+import { SHARE_API_URL } from "../config/api-endpoints";
 
 export interface ShareInfo {
   shareId: string;
@@ -10,7 +10,7 @@ export interface ShareInfo {
 
 export async function getShareInfo(shareId: string): Promise<ShareInfo | null> {
   try {
-    const response = await fetch(`${OPENREEL_CLOUD_URL}/shares/${shareId}`);
+    const response = await fetch(`${SHARE_API_URL}/shares/${shareId}`);
 
     if (response.status === 404) {
       return null;
@@ -34,7 +34,7 @@ export async function getShareInfo(shareId: string): Promise<ShareInfo | null> {
 }
 
 export function getShareDownloadUrl(shareId: string): string {
-  return `${OPENREEL_CLOUD_URL}/shares/${shareId}/download`;
+  return `${SHARE_API_URL}/shares/${shareId}/download`;
 }
 
 export function formatExpiresIn(expiresAt: number): string {

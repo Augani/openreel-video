@@ -12,5 +12,9 @@ pages_build_output_dir = "dist"
 [env.production]
 name = "openreel"
 
+[[env.production.services]]
+binding = "SHARE_SERVICE"
+service = "openreel-cloud"
+
 [env.preview]
 name = "openreel-preview"
