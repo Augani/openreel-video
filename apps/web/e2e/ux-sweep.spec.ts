@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { clickClip, clipsOf, openEditor, readState, settle } from "./helpers";
+import { clickClip, clipsOf, focusEditor, openEditor, readState, settle } from "./helpers";
 import { auditLayout, type AuditFinding } from "./ux-sweep-lib";
 
 /**
@@ -149,6 +149,9 @@ for (const viewport of VIEWPORTS) {
     testInfo.setTimeout(2_400_000);
     await page.setViewportSize(viewport);
     await openEditor(page);
+    // Import uses the media actions menu. Capture the resting editor after its hover and focus overlay closes.
+    await focusEditor(page);
+    await page.mouse.move(0, 0);
     // A scene whose control is missing must report itself, not hang until the test times out.
     page.setDefaultTimeout(30_000);
     const outDir = join(process.env.OPENREEL_SWEEP_OUT ?? testInfo.outputDir, `${viewport.width}x${viewport.height}`);
