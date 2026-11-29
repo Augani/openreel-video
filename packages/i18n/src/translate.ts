@@ -1,4 +1,6 @@
 import { languageStore, type Locale } from "./index";
+import tr from "./tr.json";
+import vi from "./vi.json";
 import { zhCNCore } from "./zh-CN-core";
 
 const PLACEHOLDER = /\{(\w+)\}/g;
@@ -32,7 +34,9 @@ export function translate(
   source: string,
   vars?: Record<string, string | number>,
 ): string {
-  const template = locale === "zh-CN" ? lookup(source) ?? source : source;
+  const dictionary: Record<string, string> | undefined = locale === "vi" ? vi : locale === "tr" ? tr : undefined;
+  const template = dictionary && Object.prototype.hasOwnProperty.call(dictionary, source)
+    ? dictionary[source] : locale === "zh-CN" ? lookup(source) ?? source : source;
   if (!vars) return template;
   return template.replace(PLACEHOLDER, (match: string, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : match,

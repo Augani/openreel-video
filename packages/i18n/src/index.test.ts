@@ -17,10 +17,13 @@ beforeEach(() => {
 });
 
 describe("resolveLocale", () => {
-  it("maps zh* system languages to zh-CN and everything else to en", () => {
+  it("uses the first supported browser language and falls back to English", () => {
     expect(resolveLocale("system", ["zh-CN", "en-US"])).toBe("zh-CN");
     expect(resolveLocale("system", ["zh-Hans"])).toBe("zh-CN");
     expect(resolveLocale("system", ["en-US"])).toBe("en");
+    expect(resolveLocale("system", ["fr-FR", "vi-VN", "en"])).toBe("vi");
+    expect(resolveLocale("system", ["tr-TR", "zh-CN"])).toBe("tr");
+    expect(resolveLocale("system", ["en-GB", "zh-CN"])).toBe("en");
     expect(resolveLocale("system", [])).toBe("en");
   });
 

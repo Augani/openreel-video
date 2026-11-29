@@ -27,6 +27,6 @@ export function useT(): (source: string, vars?: Record<string, string | number>)
   );
   return useCallback(
     (source: string, vars?: Record<string, string | number>) => translate(snapshot.locale, source, vars),
-    [snapshot.locale],
+    [snapshot],
   );
 }

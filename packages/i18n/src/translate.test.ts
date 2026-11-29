@@ -11,6 +11,12 @@ describe("translate", () => {
     expect(translate("zh-CN", "New project…")).toBe("新建项目…");
   });
 
+  it("translates regional workflow labels and preserves placeholders", () => {
+    expect(translate("vi", "New project")).toBe("Dự án mới");
+    expect(translate("tr", "Create {name} project", { name: "Demo" })).toBe("Demo projesi oluştur");
+    expect(translate("vi", "An untranslated label")).toBe("An untranslated label");
+  });
+
   it("falls back to English", () => {
     expect(translate("zh-CN", "Not in dictionary")).toBe("Not in dictionary");
   });

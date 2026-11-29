@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld("openreel", {
     set: (mirror: unknown) => ipcRenderer.invoke(CHANNELS.onboardingSet, mirror),
   },
   language: {
-    set: (payload: { preference: "system" | "en" | "zh-CN"; locale: "en" | "zh-CN" }) =>
+    set: (payload: { preference: "system" | "en" | "zh-CN" | "tr" | "vi"; locale: "en" | "zh-CN" | "tr" | "vi" }) =>
       ipcRenderer.invoke(CHANNELS.languageSet, payload),
   },
   ollama: {

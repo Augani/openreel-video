@@ -1,5 +1,6 @@
-export type LanguagePreference = "system" | "en" | "zh-CN";
-export type Locale = "en" | "zh-CN";
+export const LOCALES = ["en", "zh-CN", "tr", "vi"] as const;
+export type Locale = typeof LOCALES[number];
+export type LanguagePreference = "system" | Locale;
 
 export const LANGUAGE_STORAGE_KEY = "openreel.language";
 
@@ -10,8 +11,8 @@ export interface LanguageSnapshot {
 
 type LanguageStorage = Pick<Storage, "getItem" | "setItem">;
 
-function isPreference(value: string | null | undefined): value is LanguagePreference {
-  return value === "system" || value === "en" || value === "zh-CN";
+export function isPreference(value: unknown): value is LanguagePreference {
+  return value === "system" || LOCALES.some(locale => locale === value);
 }
 
 function detectSystemLanguages(): readonly string[] {
@@ -35,9 +36,12 @@ export function resolveLocale(
   systemLanguages: readonly string[],
 ): Locale {
   if (preference !== "system") return preference;
-  return systemLanguages.some((language) => language.toLowerCase().startsWith("zh"))
-    ? "zh-CN"
-    : "en";
+  for (const language of systemLanguages) {
+    const base = language.toLowerCase().split("-")[0];
+    if (base === "zh") return "zh-CN";
+    if (base === "en" || base === "tr" || base === "vi") return base;
+  }
+  return "en";
 }
 
 let snapshot: LanguageSnapshot = { preference: "system", locale: "en" };
@@ -79,6 +83,7 @@ export const languageStore = {
   },
   /** Re-render subscribers (e.g. after the full dictionary finishes loading). */
   refresh(): void {
+    snapshot = { ...snapshot };
     emit();
   },
 };

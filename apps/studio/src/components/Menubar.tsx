@@ -52,6 +52,8 @@ export function Menubar({ view }: { view: View }) {
       languageItem("system", t("Follow system")),
       languageItem("en", "English"),
       languageItem("zh-CN", "简体中文"),
+  languageItem("tr", "Türkçe"),
+      languageItem("vi", "Tiếng Việt"),
     ],
     ...(view !== "hub" ? {
       Help: [

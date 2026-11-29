@@ -12,6 +12,8 @@ const CHOICES: ReadonlyArray<{ value: LanguagePreference; label: string }> = [
   { value: "system", label: "Follow system" },
   { value: "en", label: "English" },
   { value: "zh-CN", label: "简体中文" },
+  { value: "tr", label: "Türkçe" },
+  { value: "vi", label: "Tiếng Việt" },
 ];
 
 export function LanguageSection() {
@@ -43,7 +45,7 @@ export function LanguageSection() {
           <SelectContent>
             {CHOICES.map((choice) => (
               <SelectItem key={choice.value} value={choice.value}>
-                {choice.value === "system" ? t(choice.label) : t(choice.label)}
+                {t(choice.label)}
               </SelectItem>
             ))}
           </SelectContent>

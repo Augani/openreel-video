@@ -8,8 +8,8 @@ export { CHANNELS } from "./channels";
 export * from "./onboarding";
 
 export const languageSetArgsSchema = z.object({
-  preference: z.enum(["system", "en", "zh-CN"]),
-  locale: z.enum(["en", "zh-CN"]),
+  preference: z.enum(["system", "en", "zh-CN", "tr", "vi"]),
+  locale: z.enum(["en", "zh-CN", "tr", "vi"]),
 });
 
 export const hardwareInfoSchema = z.object({

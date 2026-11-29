@@ -158,6 +158,8 @@ export function SettingsDialog({ isOpen, onClose }: Props) {
                     ['system', t('Follow system')],
                     ['en', 'English'],
                     ['zh-CN', '简体中文'],
+  ['tr', 'Türkçe'],
+                    ['vi', 'Tiếng Việt'],
                   ] as const).map(([value, label]) => (
                     <button
                       key={value}

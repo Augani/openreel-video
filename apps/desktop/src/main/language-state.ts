@@ -25,7 +25,7 @@ export interface LanguageState {
 }
 
 function isPreference(value: unknown): value is LanguagePreference {
-  return value === "system" || value === "en" || value === "zh-CN";
+  return value === "system" || value === "en" || value === "zh-CN" || value === "vi" || value === "tr";
 }
 
 export function readLanguageState(
