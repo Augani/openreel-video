@@ -12,9 +12,9 @@ const profile = await mkdtemp(path.join(tmpdir(), "openreel-panel-smoke-"));
 let app;
 try {
   app = await _electron.launch({
-    executablePath: requireDesktop("electron"),
+    executablePath: process.env.OPENREEL_SMOKE_EXECUTABLE || requireDesktop("electron"),
     cwd: path.resolve(desktop),
-    args: [".", "--user-data-dir=" + profile],
+    args: [...(process.env.OPENREEL_SMOKE_EXECUTABLE ? [] : [path.resolve(desktop)]), "--user-data-dir=" + profile],
     env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1" },
     timeout: 90_000,
   });
@@ -40,6 +40,7 @@ try {
   console.log("Desktop AI assistant and video clip Inspector loaded.");
 } catch (error) {
   const page = app?.windows().find(window => window.url().startsWith("app://openreel/"));
+  if (app) console.error("Electron state", await app.evaluate(({ app, BrowserWindow }) => ({ ready: app.isReady(), version: app.getVersion(), root: app.getAppPath(), windows: BrowserWindow.getAllWindows().map(w => ({ title: w.getTitle(), url: w.webContents.getURL() })) })).catch(String));
   if (page) console.error((await page.locator("body").innerText()).slice(0, 2500));
   throw error;
 } finally {
