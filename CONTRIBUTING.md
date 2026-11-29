@@ -329,9 +329,11 @@ Brief description of changes
 - Performance testing
 
 ### 🌍 Translation
-- Add new language support
-- Improve existing translations
-- Fix translation errors
+The video editor, desktop app, Image and Studio share [the localization package](packages/i18n/src). English source strings are the translation keys. For example, add a Turkish entry to [tr.json](packages/i18n/src/tr.json) or a Vietnamese entry to [vi.json](packages/i18n/src/vi.json). Keep placeholders such as `{name}` exactly as written in English. Untranslated entries fall back to the English key.
+
+For a new locale, register its language code in [index.ts](packages/i18n/src/index.ts), wire its dictionary into [translate.ts](packages/i18n/src/translate.ts), and add its native display name to the language selectors in each app. Use one pull request per language so native speakers can review it independently.
+
+Run `pnpm --filter @openreel/i18n test:run`, then try the affected controls in the editor with the language selected. Include the screen and menu path in your pull request so reviewers can see each string in context.
 
 ## Development Tips
 

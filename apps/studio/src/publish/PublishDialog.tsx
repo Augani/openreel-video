@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { studioApi } from "../lib/api";
 import { Icon } from "../icons";
 import { validatePublishable } from "./validate";
 import { publish, type SubmitInput } from "./submit";
@@ -73,6 +74,7 @@ export function PublishDialog({
               <option>{t("All Rights Reserved")}</option>
             </select>
           </Field>
+          {!studioApi.base && <p role="status">{t("Marketplace publishing is temporarily unavailable.")}</p>}
           {error && (
             <pre className="whitespace-pre-wrap rounded border border-red-900/40 bg-red-950/40 p-2 text-[11px] text-red-300">{error}</pre>
           )}
@@ -80,7 +82,7 @@ export function PublishDialog({
 
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => onClose()} className="rounded border border-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:border-zinc-700">{t("Cancel")}</button>
-          <button type="button" disabled={busy} onClick={handlePublish} className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-500 disabled:opacity-50">
+          <button type="button" disabled={busy || !studioApi.base} onClick={handlePublish} className="rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-500 disabled:opacity-50">
             {busy ? t("Publishing…") : t("Publish")}
           </button>
         </div>

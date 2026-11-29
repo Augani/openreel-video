@@ -5,7 +5,7 @@
  */
 import type { AssetKind, Graph } from "@openreel/fxpkg";
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
+const BASE = (import.meta.env.VITE_API_URL as string | undefined) || (import.meta.env.DEV ? "http://localhost:8787" : "");
 
 const IDENTITY = {
   "X-User-Id": "u-studio",
@@ -14,6 +14,7 @@ const IDENTITY = {
 };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!BASE) throw new Error("Marketplace publishing is temporarily unavailable.");
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...IDENTITY, ...(init?.headers ?? {}) },
