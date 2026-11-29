@@ -110,7 +110,7 @@ const KeyPickerLayer: React.FC = () => {
     void store.updateVideoEffect(
       picker.clipId,
       picker.effectId,
-      ultraKeyColorFromSample({ r: r * 255, g: g * 255, b: b * 255 }),
+      effect.type === "chromaKey" ? { keyColor: { r, g, b } } : ultraKeyColorFromSample({ r: r * 255, g: g * 255, b: b * 255 }),
     );
   };
 

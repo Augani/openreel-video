@@ -19,7 +19,6 @@ import { InspectorSelectionProvider } from "./inspector/shell/InspectorSelection
 import { useEngineStore } from "../../stores/engine-store";
 import type { Transform, EditingTemplatePrimitive } from "@openreel/core";
 import {
-  ChromaKeyEngine,
   getProjectClipCapabilities,
 } from "@openreel/core";
 import { mergeEditingTemplateControlValues } from "./panels/EditingTemplateControls";
@@ -72,7 +71,6 @@ const MultiCameraPanel = lazyWithRetry(
 );
 
 // Initialize engines as singletons
-const chromaKeyEngine = new ChromaKeyEngine({ width: 1920, height: 1080 });
 
 const Section = InspectorSection;
 
@@ -316,15 +314,9 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
   ]);
 
   // Force re-render trigger - increment to force recalculation of engine values
-  const [updateCounter, forceUpdate] = React.useReducer((x) => x + 1, 0);
+  const [, forceUpdate] = React.useReducer((x) => x + 1, 0);
 
-  // Get current values from engines - recalculate when updateCounter changes
   const clipId = selectedClip?.id || "";
-
-  const chromaKeySettings = useMemo(() => {
-    return clipId ? chromaKeyEngine.getSettings(clipId) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipId, updateCounter]);
 
   // Get updateClipTransform from store
   const updateClipTransform = useProjectStore(
@@ -365,42 +357,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
       updateShapeTransform,
       updateTextTransform,
     ],
-  );
-
-  // Chroma Key handlers using ChromaKeyEngine
-  const handleChromaKeyToggle = useCallback(
-    (enabled: boolean) => {
-      if (!selectedClip) return;
-      if (enabled) {
-        chromaKeyEngine.enableChromaKey(selectedClip.id);
-      } else {
-        chromaKeyEngine.disableChromaKey(selectedClip.id);
-      }
-      forceUpdate();
-    },
-    [selectedClip],
-  );
-
-  const handleKeyColorChange = useCallback(
-    (hexColor: string) => {
-      if (!selectedClip) return;
-      const hex = hexColor.replace("#", "");
-      const r = parseInt(hex.substring(0, 2), 16) / 255;
-      const g = parseInt(hex.substring(2, 4), 16) / 255;
-      const b = parseInt(hex.substring(4, 6), 16) / 255;
-      chromaKeyEngine.setKeyColor(selectedClip.id, { r, g, b });
-      forceUpdate();
-    },
-    [selectedClip],
-  );
-
-  const handleToleranceChange = useCallback(
-    (tolerance: number) => {
-      if (!selectedClip) return;
-      chromaKeyEngine.setTolerance(selectedClip.id, tolerance / 100);
-      forceUpdate();
-    },
-    [selectedClip],
   );
 
   const {
@@ -503,14 +459,14 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
     void applyClipEffectWithPlaybackLock(
       selectedClip.id,
       "Applying background removal",
-      () => {
-        chromaKeyEngine.enableChromaKey(selectedClip.id);
-        chromaKeyEngine.setKeyColor(selectedClip.id, { r: 0, g: 1, b: 0 });
-        chromaKeyEngine.setTolerance(selectedClip.id, 0.35);
-        forceUpdate();
+      async () => {
+        const store = useProjectStore.getState();
+        const current = store.getVideoEffects(selectedClip.id).find(effect => effect.type === "chromaKey");
+        if (current) await store.toggleVideoEffect(selectedClip.id, current.id, true);
+        else await store.addVideoEffect(selectedClip.id, "chromaKey", { tolerance: 0.35 });
       },
     );
-  }, [applyClipEffectWithPlaybackLock, forceUpdate, selectedClip]);
+  }, [applyClipEffectWithPlaybackLock, selectedClip]);
 
   const handleEnhanceAudio = useCallback(async () => {
     if (!selectedClip) return;
@@ -673,19 +629,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
     borderRadius: 0,
   };
   const transform = selectedClip?.transform || defaultTransform;
-
-  // Derive UI state from engines
-  const chromaKeyEnabled = chromaKeySettings?.enabled || false;
-  const keyColor = chromaKeySettings
-    ? `#${Math.round(chromaKeySettings.keyColor.r * 255)
-        .toString(16)
-        .padStart(2, "0")}${Math.round(chromaKeySettings.keyColor.g * 255)
-        .toString(16)
-        .padStart(2, "0")}${Math.round(chromaKeySettings.keyColor.b * 255)
-        .toString(16)
-        .padStart(2, "0")}`
-    : "#00ff00";
-  const tolerance = (chromaKeySettings?.tolerance ?? 0.3) * 100;
 
   /** Detect clip type from the selected item itself, not its owning track. */
   const clipType = useMemo(() => {
@@ -948,12 +891,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
           handleToggleRecipeControls={handleToggleRecipeControls}
           handleResetRecipeControls={handleResetRecipeControls}
           handleUpdateRecipeControls={handleUpdateRecipeControls}
-          chromaKeyEnabled={chromaKeyEnabled}
-          keyColor={keyColor}
-          tolerance={tolerance}
-          handleChromaKeyToggle={handleChromaKeyToggle}
-          handleKeyColorChange={handleKeyColorChange}
-          handleToleranceChange={handleToleranceChange}
         />
         {showVideoControls && tabIds.includes("animate") && (
           <div

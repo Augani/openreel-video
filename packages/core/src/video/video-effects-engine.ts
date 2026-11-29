@@ -1234,6 +1234,7 @@ export class VideoEffectsEngine {
     };
 
     for (const effect of effects) {
+      if (effect.type === "chromaKey" && effect.params.output === "source") continue;
       if (isPluginEffectType(effect.type)) {
         // Third-party plugin: sandboxed host. Never throws; a failing plugin is bypassed.
         flushCssFilters();
@@ -1372,6 +1373,7 @@ export class VideoEffectsEngine {
           keyColor || { r: 0, g: 1, b: 0 },
           tolerance,
           softness,
+          readEffectNumber(params.spillSuppression, 0),
         );
         break;
       }
@@ -1699,10 +1701,12 @@ export class VideoEffectsEngine {
     keyColor: { r: number; g: number; b: number },
     tolerance: number,
     softness: number,
+    spill: number,
   ): void {
     const keyR = keyColor.r * 255;
     const keyG = keyColor.g * 255;
     const keyB = keyColor.b * 255;
+    const dominant = keyG >= keyR && keyG >= keyB ? 1 : keyB >= keyR ? 2 : 0;
     const tolDist = tolerance * 441.67; // sqrt(255^2 * 3)
     const softDist = softness * 441.67;
 
@@ -1712,11 +1716,14 @@ export class VideoEffectsEngine {
       const db = data[i + 2] - keyB;
       const dist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-      const alpha = this.smoothstep(
-        tolDist - softDist,
-        tolDist + softDist,
-        dist,
-      );
+      const alpha = softDist > 0
+        ? this.smoothstep(tolDist - softDist, tolDist + softDist, dist)
+        : Number(dist > tolDist);
+      if (spill > 0 && alpha > 0 && alpha < 1) {
+        const others = (data[i + (dominant + 1) % 3] + data[i + (dominant + 2) % 3]) / 2;
+        const excess = Math.max(0, data[i + dominant] - others);
+        data[i + dominant] -= excess * spill * (1 - alpha);
+      }
       data[i + 3] = Math.round(data[i + 3] * alpha);
     }
   }

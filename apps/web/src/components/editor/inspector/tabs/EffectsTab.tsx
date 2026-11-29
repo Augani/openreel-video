@@ -1,6 +1,6 @@
 import React from "react";
 import { Sparkles, Trash2, Zap } from "@/icons/lucide-compat";
-import { Button, ColorPicker, cn } from "@openreel/ui";
+import { Button, cn } from "@openreel/ui";
 import { Card } from "@openreel/ui";
 
 
@@ -23,8 +23,6 @@ import {
   BehindSubjectSection,
 } from "../";
 import { InspectorSection } from "../shell/InspectorSection";
-import { InspectorToggle } from "../shell/InspectorControls";
-import { PropertySlider } from "../shell/PropertySlider";
 import {
   EditingTemplateControls,
   mergeEditingTemplateControlValues,
@@ -84,12 +82,7 @@ interface EffectsTabProps {
     templateId: string,
     controlValues?: Record<string, unknown>,
   ) => void;
-  chromaKeyEnabled: boolean;
-  keyColor: string;
-  tolerance: number;
-  handleChromaKeyToggle: (enabled: boolean) => void;
-  handleKeyColorChange: (hexColor: string) => void;
-  handleToleranceChange: (tolerance: number) => void;
+
 }
 
 export const EffectsTab: React.FC<EffectsTabProps> = ({
@@ -111,12 +104,6 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
   handleToggleRecipeControls,
   handleResetRecipeControls,
   handleUpdateRecipeControls,
-  chromaKeyEnabled,
-  keyColor,
-  tolerance,
-  handleChromaKeyToggle,
-  handleKeyColorChange,
-  handleToleranceChange,
 }) => {
   return (
     <>
@@ -231,7 +218,9 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
 
             {selectedTimelineClip.effects
               ?.filter((e: { metadata?: { templateSource?: unknown } }) => !e.metadata?.templateSource)
-              .map((effect: { id: string; type: string; enabled?: boolean }) => (
+              .map((effect) => effect.type === "chromaKey" ? (
+                <Card key={effect.id} className="p-2"><GreenScreenSection clipId={clipId} effectId={effect.id} /></Card>
+              ) : (
                 <Card key={effect.id} className="min-w-0 rounded-[7px] shadow-none text-fg p-2 flex items-center justify-between gap-2 border border-border bg-bg-2/70"
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -280,47 +269,6 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
           </InspectorSection>
         )}
 
-      {/* Chroma Key - Using ChromaKeyEngine - Only for video/image */}
-      {showVideoControls && (
-        <InspectorSection title="Chroma Key (Green Screen)" sectionId="chroma-key">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-fg-2 font-normal text-[10px]">
-                Enable
-              </span>
-              <InspectorToggle
-                ariaLabel="Enable chroma key"
-                checked={chromaKeyEnabled}
-                onChange={handleChromaKeyToggle}
-              />
-            </div>
-            {chromaKeyEnabled && (
-              <>
-                <div className="flex items-center justify-between">
-                  <span className="text-fg-2 font-normal text-[10px]">
-                    Key Color
-                  </span>
-                  <ColorPicker
-                    label="Key Color"
-                    className="h-[30px] w-32 min-w-0 rounded-md px-2 text-xs"
-                    value={keyColor}
-                    onChange={handleKeyColorChange}
-                  />
-                </div>
-                <PropertySlider
-                  label="Tolerance"
-                  value={tolerance}
-                  onChange={handleToleranceChange}
-                  min={0}
-                  max={100}
-                  formatValue={(value) => `${Math.round(value)}%`}
-                />
-              </>
-            )}
-          </div>
-        </InspectorSection>
-      )}
-
       {/* Motion Tracking - Using MotionTrackingEngine - Only for video/image */}
       {showVideoControls && (
         <InspectorSection title="Motion Tracking" sectionId="motion-tracking">
@@ -340,7 +288,7 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
         </InspectorSection>
       )}
 
-      {showVideoControls && (
+      {showVideoControls && !selectedTimelineClip?.effects?.some(effect => effect.type === "chromaKey" && !effect.metadata?.templateSource) && (
         <InspectorSection
           title="Green Screen"
           sectionId="green-screen"
