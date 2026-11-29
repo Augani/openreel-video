@@ -124,6 +124,15 @@ jobs:
       - name: Build main + preload
         run: pnpm --filter @openreel/desktop build:main
 
+      - name: Verify the AI assistant, Inspector and early MCP requests in Windows Electron
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          OPENREEL_ELECTRON_TEST: "1"
+        run: |
+          node apps/desktop/scripts/smoke-editor.mjs
+          pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
+
       # The macOS runner packages both architectures, so the Audio Unit helper is built for both.
       - name: Build plugin helper (both macOS architectures)
         if: runner.os == 'macOS'
