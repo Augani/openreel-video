@@ -13,9 +13,33 @@ const CHOICES: ReadonlyArray<{ value: LanguagePreference; label: string }> = [
   ...LOCALES.map(value => ({ value, label: LANGUAGE_NAMES[value] })),
 ];
 
-export function LanguageSection() {
+export function EditorLanguageSelect() {
   const t = useT();
   const { preference, setPreference } = useLanguage();
+  return (
+    <Select
+      value={preference}
+      onValueChange={(value) => setPreference(value as LanguagePreference)}
+    >
+      <SelectTrigger
+        aria-label={t("Language")}
+        className="h-8 w-full rounded-md bg-bg-2 px-2 text-xs sm:w-[180px]"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {CHOICES.map((choice) => (
+          <SelectItem key={choice.value} value={choice.value}>
+            {choice.value === "system" ? t(choice.label) : choice.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function LanguageSection() {
+  const t = useT();
 
   return (
     <section className="space-y-3" aria-labelledby="language-settings-heading">
@@ -29,24 +53,7 @@ export function LanguageSection() {
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-xs text-fg-2">{t("Editor language")}</span>
-        <Select
-          value={preference}
-          onValueChange={(value) => setPreference(value as LanguagePreference)}
-        >
-          <SelectTrigger
-            aria-label={t("Language")}
-            className="h-8 w-full rounded-md bg-bg-2 px-2 text-xs sm:w-[180px]"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CHOICES.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.value === "system" ? t(choice.label) : choice.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <EditorLanguageSelect />
       </div>
     </section>
   );

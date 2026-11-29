@@ -1,3 +1,4 @@
+import { EditorLanguageSelect } from "./settings/LanguageSection";
 import { keyboardShortcuts } from "../../services/keyboard-shortcuts";
 import { useEffect, useState } from "react";
 import {
@@ -196,7 +197,11 @@ export function WorkspaceSettingsPanel() {
                     .setCanvasBackground("color", v);
                 }}
               />
-              <h3 className="workspace-settings-editor-heading">EDITOR</h3>
+              <h3 className="workspace-settings-editor-heading">{t("Editor")}</h3>
+              <div className="workspace-setting-row">
+                <span>{t("Language")}</span>
+                <EditorLanguageSelect />
+              </div>
               <div className="workspace-setting-row workspace-theme-row">
                 <span>{t("Theme")}</span>
                 <div className="workspace-theme-options">
@@ -213,7 +218,7 @@ export function WorkspaceSettingsPanel() {
                       aria-pressed={theme.mode === v}
                       onClick={() => theme.setMode(v)}
                     >
-                      {label}
+                      {t(label)}
                     </Button>
                   ))}
                 </div>

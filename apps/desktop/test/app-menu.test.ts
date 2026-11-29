@@ -25,7 +25,7 @@ function walk(nodes: Node[], out: Node[] = []): Node[] {
   return out;
 }
 
-beforeAll(loadDictionary);
+beforeAll(() => loadDictionary("zh-CN"));
 
 describe("application menu Help items", () => {
   for (const platform of ["darwin", "win32", "linux"]) {

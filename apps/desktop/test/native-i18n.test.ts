@@ -3,7 +3,7 @@ import { loadDictionary } from "@openreel/i18n/translate";
 import { describe, expect, it } from "vitest";
 import { nativeT, setCurrentLocale } from "../src/main/language-state";
 
-beforeAll(loadDictionary);
+beforeAll(() => loadDictionary("zh-CN"));
 
 describe("nativeT", () => {
   it("translates native dialog copy with the current locale", () => {
