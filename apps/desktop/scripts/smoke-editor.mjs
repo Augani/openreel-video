@@ -1,67 +1,80 @@
-// Exercise the production renderer chunks behind the AI and Inspector panels in a real desktop window.
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+// Drive the packaged renderer through its Electron WebContents, including on Windows hosted runners.
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-const desktop = fileURLToPath(new URL("../", import.meta.url));
+const desktop = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const requireDesktop = createRequire(new URL("../package.json", import.meta.url));
-const { chromium, expect } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
+const { _electron, expect } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
 const profile = await mkdtemp(path.join(tmpdir(), "openreel-panel-smoke-"));
-const executable = process.env.OPENREEL_SMOKE_EXECUTABLE || requireDesktop("electron");
-const args = ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir=" + profile];
-if (!process.env.OPENREEL_SMOKE_EXECUTABLE) args.push(path.resolve(desktop));
-const child = spawn(executable, args, {
-  cwd: path.resolve(desktop),
+const packaged = process.env.OPENREEL_SMOKE_EXECUTABLE;
+const app = await _electron.launch({
+  executablePath: packaged || requireDesktop("electron"),
+  cwd: desktop,
+  args: [...(packaged ? [] : [desktop]), "--user-data-dir=" + profile],
   env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1" },
-  stdio: "ignore",
+  timeout: 90_000,
 });
-const exited = once(child, "exit");
-let browser;
-let page;
+
+async function inEditor(expression) {
+  return app.evaluate(({ BrowserWindow }, js) => {
+    const contents = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/"))?.webContents;
+    return contents ? contents.executeJavaScript(js, true) : null;
+  }, expression);
+}
+
+async function clickControl(selector, name, prefix = false) {
+  const spec = JSON.stringify({ selector, name, prefix });
+  await expect.poll(() => inEditor(`(() => {
+    const { selector, name, prefix } = ${spec};
+    const control = [...document.querySelectorAll(selector)].find(el => {
+      const label = (el.getAttribute("aria-label") || el.textContent || "").trim();
+      return el.getClientRects().length && (prefix ? label.startsWith(name) : label === name);
+    });
+    if (!control) return false;
+    control.scrollIntoView({ block: "nearest" });
+    for (const type of ["pointerdown","mousedown","pointerup","mouseup","click"]) {
+      const EventClass = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+      control.dispatchEvent(new EventClass(type, { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }));
+    }
+    return true;
+  })()`), { message: "Open " + name, timeout: 25_000 }).toBe(true);
+}
 try {
-  let port;
-  await expect.poll(async () => {
-    if (child.exitCode !== null) throw new Error("Electron exited with code " + child.exitCode);
-    const registration = await readFile(path.join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
-    port = Number(registration.split("\n")[0]);
-    return port > 0;
-  }, { timeout: 60_000 }).toBe(true);
-  browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
-  const context = browser.contexts()[0];
-  await expect.poll(() => {
-    page = context.pages().find(window => window.url().startsWith("app://openreel/"));
-    return Boolean(page);
-  }, { timeout: 45_000 }).toBe(true);
-  page.setDefaultTimeout(15_000);
-  await page.addInitScript(() => {
-    localStorage.setItem("openreel-onboarding-complete", "true");
-    localStorage.setItem("openreel-mograph-tour-complete", "true");
-    localStorage.setItem("openreel.language", "en");
-  });
-  await page.reload();
-  await page.getByRole("button", { name: /Horizontal/ }).click({ timeout: 60_000 });
-  await page.locator('[data-tour="assets"] input[type="file"]').setInputFiles(path.join(desktop, "resources/samples/practice-cells.mp4"));
-  await page.getByRole("button", { name: "Media actions for practice-cells.mp4" }).click();
-  await page.getByRole("menuitem", { name: "Add to timeline" }).click();
-  await page.getByRole("button", { name: "Match Video" }).click({ timeout: 3000 }).catch(() => {});
-  await page.getByRole("button", { name: /Select clip practice-cells/ }).first().click();
-  await expect(page.locator('.workspace-inspector-tab-stack[data-clip-type="video"]')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("menuitem", { name: "View", exact: true }).click();
-  await page.getByRole("menuitem", { name: "AI assist", exact: true }).click();
-  await expect(page.getByText("Edit by chatting", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => inEditor("document.readyState"), { timeout: 60_000 }).toBe("complete");
+  await inEditor('localStorage.setItem("openreel-onboarding-complete","true");localStorage.setItem("openreel-mograph-tour-complete","true");localStorage.setItem("openreel.language","en");true');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents.reload());
+  await clickControl("button","Horizontal",true);
+  const input = '[data-tour="assets"] input[type="file"]';
+  await expect.poll(() => inEditor("!!document.querySelector(" + JSON.stringify(input) + ")"), { timeout: 25_000 }).toBe(true);
+  await app.evaluate(async ({ BrowserWindow }, { input, sample }) => {
+    const contents = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents;
+    const debuggerApi = contents.debugger;
+    debuggerApi.attach("1.3");
+    try {
+      const { root } = await debuggerApi.sendCommand("DOM.getDocument");
+      const { nodeId } = await debuggerApi.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: input });
+      await debuggerApi.sendCommand("DOM.setFileInputFiles", { nodeId, files: [sample] });
+    } finally { debuggerApi.detach(); }
+  }, { input, sample: path.join(desktop, "resources/samples/practice-cells.mp4") });
+  await clickControl("button","Media actions for practice-cells.mp4");
+  await clickControl('[role="menuitem"]',"Add to timeline");
+  if (await inEditor('[...document.querySelectorAll("button")].some(el => el.textContent.trim() === "Match Video")')) {
+    await clickControl("button","Match Video");
+  }
+  await clickControl('button,[role="button"]',"Select clip practice-cells",true);
+  await expect.poll(() => inEditor(`!!document.querySelector('.workspace-inspector-tab-stack[data-clip-type="video"]')`)).toBe(true);
+  await clickControl('[role="menuitem"]',"View");
+  await clickControl('[role="menuitem"]',"AI assist");
+  await expect.poll(() => inEditor('document.body.innerText.includes("Edit by chatting")'), { timeout: 15_000 }).toBe(true);
   console.log("Desktop AI assistant and video clip Inspector loaded.");
 } catch (error) {
-  if (browser) console.error("Window URLs", browser.contexts().flatMap(context => context.pages().map(window => window.url())));
-  if (page) console.error((await page.locator("body").innerText()).slice(0, 2500));
+  console.error("Renderer", await inEditor("document.body.innerText.slice(0,3500)").catch(String));
   throw error;
 } finally {
-  // The isolated profile contains an unsaved test edit. Terminate this test instance directly.
-  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-  await exited;
-  await browser?.close().catch(() => {});
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.destroy(); }).catch(() => {});
+  await app.close().catch(() => {});
   await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
 }
