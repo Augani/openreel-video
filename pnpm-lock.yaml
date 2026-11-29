@@ -7,6 +7,7 @@ settings:
 patchedDependencies:
   '@ffmpeg/core-mt@0.12.6': 1db576e198964d4a82c691ec4293b9ad610f72c6719dd47353a4b4c214f57406
   '@ffmpeg/core@0.12.6': 5bfd88f7e0c6a0492ec3a58252eb9a6afe8734f1583a55cd6a8d7212b95ebe32
+  mediabunny@1.25.3: fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9
 
 importers:
 
@@ -20,7 +21,7 @@ importers:
         version: 0.12.6(patch_hash=1db576e198964d4a82c691ec4293b9ad610f72c6719dd47353a4b4c214f57406)
       mediabunny:
         specifier: ^1.25.3
-        version: 1.25.3
+        version: 1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9)
     devDependencies:
       '@astryxdesign/cli':
         specifier: ^0.1.1
@@ -520,7 +521,7 @@ importers:
         version: 0.12.2
       '@mediabunny/aac-encoder':
         specifier: 1.35.1
-        version: 1.35.1(mediabunny@1.25.3)
+        version: 1.35.1(mediabunny@1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9))
       '@mediapipe/tasks-vision':
         specifier: ^0.10.35
         version: 0.10.35
@@ -532,7 +533,7 @@ importers:
         version: 3.14.2
       mediabunny:
         specifier: ^1.25.3
-        version: 1.25.3
+        version: 1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9)
       onnxruntime-web:
         specifier: 1.22.0-dev.20250409-89f8206ba4
         version: 1.22.0-dev.20250409-89f8206ba4
@@ -7069,9 +7070,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@mediabunny/aac-encoder@1.35.1(mediabunny@1.25.3)':
+  '@mediabunny/aac-encoder@1.35.1(mediabunny@1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9))':
     dependencies:
-      mediabunny: 1.25.3
+      mediabunny: 1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9)
 
   '@mediapipe/tasks-vision@0.10.35': {}
 
@@ -10076,7 +10077,7 @@ snapshots:
     dependencies:
       '@types/mdast': 4.0.4
 
-  mediabunny@1.25.3:
+  mediabunny@1.25.3(patch_hash=fefb02fd1312fa604f586dad1b0edf6242ffa9dc07ed9cd223737d2590ffcab9):
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.11
       '@types/dom-webcodecs': 0.1.13

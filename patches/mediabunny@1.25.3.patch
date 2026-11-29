@@ -1,0 +1,219 @@
+diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213ce94f39ad 100755
+--- a/dist/bundles/mediabunny.cjs
++++ b/dist/bundles/mediabunny.cjs
+@@ -15299,6 +15299,7 @@ var Mediabunny = (() => {
+         maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
+         maxWorkerCount: 4,
+         runWorker: this._runWorker.bind(this),
++        onWorkerRemoved: (worker) => this._releaseReader(worker),
+         prefetchProfile: PREFETCH_PROFILES.fileSystem
+       });
+     }
+@@ -15327,6 +15328,9 @@ var Mediabunny = (() => {
+       while (worker.currentPos < worker.targetPos && !worker.aborted) {
+         if (reader) {
+           const { done, value } = await reader.read();
++          if (worker.aborted) {
++            break;
++          }
+           if (done) {
+             this._orchestrator.forgetWorker(worker);
+             throw new Error("Blob reader stopped unexpectedly before all requested data was read.");
+@@ -15346,8 +15350,18 @@ var Mediabunny = (() => {
+         }
+       }
+       worker.running = false;
++      if (worker.aborted) {
++        this._releaseReader(worker);
++      }
+     }
+     /** @internal */
++    _releaseReader(worker) {
++      const reader = this._readers.get(worker);
++      if (reader) {
++        this._readers.delete(worker);
++        void reader.cancel().catch(() => {});
++      }
++    }
+     _dispose() {
+       this._orchestrator.dispose();
+     }
+@@ -16093,6 +16107,7 @@ var Mediabunny = (() => {
+         }
+         oldestWorker.aborted = true;
+         this.workers.splice(oldestIndex, 1);
++        this.options.onWorkerRemoved?.(oldestWorker);
+       }
+       return worker;
+     }
+@@ -16164,6 +16179,7 @@ var Mediabunny = (() => {
+           // These should typically be equal when the worker's idle
+         )) {
+           this.workers.splice(i, 1);
++          this.options.onWorkerRemoved?.(otherWorker);
+           i--;
+         }
+       }
+@@ -16172,6 +16188,7 @@ var Mediabunny = (() => {
+       const index = this.workers.indexOf(worker);
+       assert(index !== -1);
+       this.workers.splice(index, 1);
++      this.options.onWorkerRemoved?.(worker);
+     }
+     insertIntoCache(entry) {
+       if (this.options.maxCacheSize === 0) {
+@@ -16242,6 +16259,7 @@ var Mediabunny = (() => {
+     dispose() {
+       for (const worker of this.workers) {
+         worker.aborted = true;
++        this.options.onWorkerRemoved?.(worker);
+       }
+       this.workers.length = 0;
+       this.cache.length = 0;
+diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d49b5463f 100755
+--- a/dist/bundles/mediabunny.mjs
++++ b/dist/bundles/mediabunny.mjs
+@@ -15183,6 +15183,7 @@ var BlobSource = class extends Source {
+       maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
+       maxWorkerCount: 4,
+       runWorker: this._runWorker.bind(this),
++      onWorkerRemoved: (worker) => this._releaseReader(worker),
+       prefetchProfile: PREFETCH_PROFILES.fileSystem
+     });
+   }
+@@ -15211,6 +15212,9 @@ var BlobSource = class extends Source {
+     while (worker.currentPos < worker.targetPos && !worker.aborted) {
+       if (reader) {
+         const { done, value } = await reader.read();
++        if (worker.aborted) {
++          break;
++        }
+         if (done) {
+           this._orchestrator.forgetWorker(worker);
+           throw new Error("Blob reader stopped unexpectedly before all requested data was read.");
+@@ -15230,8 +15234,18 @@ var BlobSource = class extends Source {
+       }
+     }
+     worker.running = false;
++    if (worker.aborted) {
++      this._releaseReader(worker);
++    }
+   }
+   /** @internal */
++  _releaseReader(worker) {
++    const reader = this._readers.get(worker);
++    if (reader) {
++      this._readers.delete(worker);
++      void reader.cancel().catch(() => {});
++    }
++  }
+   _dispose() {
+     this._orchestrator.dispose();
+   }
+@@ -15977,6 +15991,7 @@ var ReadOrchestrator = class {
+       }
+       oldestWorker.aborted = true;
+       this.workers.splice(oldestIndex, 1);
++      this.options.onWorkerRemoved?.(oldestWorker);
+     }
+     return worker;
+   }
+@@ -16048,6 +16063,7 @@ var ReadOrchestrator = class {
+         // These should typically be equal when the worker's idle
+       )) {
+         this.workers.splice(i, 1);
++        this.options.onWorkerRemoved?.(otherWorker);
+         i--;
+       }
+     }
+@@ -16056,6 +16072,7 @@ var ReadOrchestrator = class {
+     const index = this.workers.indexOf(worker);
+     assert(index !== -1);
+     this.workers.splice(index, 1);
++    this.options.onWorkerRemoved?.(worker);
+   }
+   insertIntoCache(entry) {
+     if (this.options.maxCacheSize === 0) {
+@@ -16126,6 +16143,7 @@ var ReadOrchestrator = class {
+   dispose() {
+     for (const worker of this.workers) {
+       worker.aborted = true;
++      this.options.onWorkerRemoved?.(worker);
+     }
+     this.workers.length = 0;
+     this.cache.length = 0;
+diff --git a/dist/modules/src/source.js b/dist/modules/src/source.js
+index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6174017ae 100755
+--- a/dist/modules/src/source.js
++++ b/dist/modules/src/source.js
+@@ -127,6 +127,7 @@ export class BlobSource extends Source {
+             maxCacheSize: options.maxCacheSize ?? (8 * 2 ** 20 /* 8 MiB */),
+             maxWorkerCount: 4,
+             runWorker: this._runWorker.bind(this),
++            onWorkerRemoved: (worker) => this._releaseReader(worker),
+             prefetchProfile: PREFETCH_PROFILES.fileSystem,
+         });
+     }
+@@ -165,6 +166,9 @@ export class BlobSource extends Source {
+         while (worker.currentPos < worker.targetPos && !worker.aborted) {
+             if (reader) {
+                 const { done, value } = await reader.read();
++                if (worker.aborted) {
++                  break;
++                }
+                 if (done) {
+                     this._orchestrator.forgetWorker(worker);
+                     throw new Error('Blob reader stopped unexpectedly before all requested data was read.');
+@@ -185,8 +189,18 @@ export class BlobSource extends Source {
+             }
+         }
+         worker.running = false;
++        if (worker.aborted) {
++          this._releaseReader(worker);
++        }
+     }
+     /** @internal */
++    _releaseReader(worker) {
++      const reader = this._readers.get(worker);
++      if (reader) {
++        this._readers.delete(worker);
++        void reader.cancel().catch(() => {});
++      }
++    }
+     _dispose() {
+         this._orchestrator.dispose();
+     }
+@@ -1018,6 +1032,7 @@ class ReadOrchestrator {
+             }
+             oldestWorker.aborted = true;
+             this.workers.splice(oldestIndex, 1);
++            this.options.onWorkerRemoved?.(oldestWorker);
+         }
+         return worker;
+     }
+@@ -1088,6 +1103,7 @@ class ReadOrchestrator {
+             }
+             if (closedIntervalsOverlap(start, end, otherWorker.currentPos, otherWorker.targetPos)) {
+                 this.workers.splice(i, 1);
++                this.options.onWorkerRemoved?.(otherWorker);
+                 i--;
+             }
+         }
+@@ -1096,6 +1112,7 @@ class ReadOrchestrator {
+         const index = this.workers.indexOf(worker);
+         assert(index !== -1);
+         this.workers.splice(index, 1);
++        this.options.onWorkerRemoved?.(worker);
+     }
+     insertIntoCache(entry) {
+         if (this.options.maxCacheSize === 0) {
+@@ -1176,6 +1193,7 @@ class ReadOrchestrator {
+     dispose() {
+         for (const worker of this.workers) {
+             worker.aborted = true;
++            this.options.onWorkerRemoved?.(worker);
+         }
+         this.workers.length = 0;
+         this.cache.length = 0;
