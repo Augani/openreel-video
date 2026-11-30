@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain .mjs build script without types
 import { buildTestPlugins } from "../scripts/build-vst3-testplugins.mjs";
 import { PluginBlocklist } from "../src/main/plughost/blocklist";
@@ -264,19 +264,22 @@ ui("VST3 plugin window (macOS, ui mode)", () => {
     const sessionId = await host.openUi(uiPlugin!.id, { title: "adelay_ui", values: { "101": 0 } }, (e) => events.push(e));
     expect(events[0]).toMatchObject({ type: "opened", sessionId });
     // the test editor performs a user edit (Delay -> 0.25) 300 ms after it is attached
-    await new Promise((r) => setTimeout(r, 900));
-    expect(events.find((e) => e.type === "paramChanged")).toMatchObject({ key: DELAY_PARAM, value: 0.25 });
+    await vi.waitFor(() => {
+      expect(events.find((e) => e.type === "paramChanged")).toMatchObject({ key: DELAY_PARAM, value: 0.25 });
+    }, { timeout: 10_000 });
     await host.setUiParameter(sessionId, DELAY_PARAM, 0.5);
-    await new Promise((r) => setTimeout(r, 400));
-    expect(events.filter((e) => e.type === "paramChanged").at(-1)).toMatchObject({ key: DELAY_PARAM, value: 0.5 });
+    await vi.waitFor(() => {
+      expect(events.filter((e) => e.type === "paramChanged").at(-1)).toMatchObject({ key: DELAY_PARAM, value: 0.5 });
+    }, { timeout: 10_000 });
     host.closeUi(sessionId);
-    await new Promise((r) => setTimeout(r, 1500));
+    await vi.waitFor(() => {
+      expect(events.some((e) => e.type === "closed")).toBe(true);
+    }, { timeout: 10_000 });
     const final = events.find((e) => e.type === "state");
     expect(typeof final?.state).toBe("string");
     expect(final?.parameters?.find((p) => p.key === DELAY_PARAM)?.value).toBe(0.5);
     // the processor's own state followed the edits (the helper pushed them through one silent block)
     expect(Buffer.from(final!.state as string, "base64").readFloatLE(9)).toBeCloseTo(0.5, 6);
-    expect(events.some((e) => e.type === "closed")).toBe(true);
     // a plugin without an editor reports it instead of opening an empty window
     const plain = scan.plugins.find((p) => p.path === bundle("adelay"));
     await expect(host.openUi(plain!.id, { title: "adelay" }, () => undefined)).rejects.toThrow(/no editor/);
