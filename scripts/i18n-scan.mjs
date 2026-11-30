@@ -17,6 +17,7 @@ export const DEFAULT_DIRS = {
   image: ["apps/image/src"],
   desktop: ["apps/desktop/src"],
   ui: ["packages/ui/src"],
+  core: ["packages/core/src/export/encoder-choice.ts"],
 };
 
 const ATTRIBUTES = new Set([
@@ -159,9 +160,18 @@ export function scanFile(filePath) {
       if (translationFunctions.has(fn)) {
         const index = fn === "translate" ? 1 : 0;
         const argument = node.arguments[index];
-        const key = argument ? stringValue(argument) : null;
-        const line = lineOf(sourceFile, node);
-        if (key !== null && !isIgnored(lines, line)) result.calls.push({ line, key, fn });
+        const addKey = expression => {
+          if (!expression) return;
+          if (ts.isConditionalExpression(expression)) {
+            addKey(expression.whenTrue);
+            addKey(expression.whenFalse);
+            return;
+          }
+          const key = stringValue(expression);
+          const line = lineOf(sourceFile, expression);
+          if (key !== null && !isIgnored(lines, line)) result.calls.push({ fn, key, line });
+        };
+        addKey(argument);
       }
     } else if (ts.isPropertyAssignment(node)) {
       const name = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)

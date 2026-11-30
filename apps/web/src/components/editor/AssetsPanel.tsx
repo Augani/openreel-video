@@ -30,7 +30,7 @@ import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { isPremiereProjectFile, openTimelineFileForImport } from "../../services/timeline-interchange";
 import { isCaptionFileName } from "../../services/caption-file-names";
-import { RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize, type MediaItem } from "@openreel/core";
+import { MEDIA_COLUMNS, RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize, type MediaItem } from "@openreel/core";
 import { enqueueImportBatch, takeNextImportBatch, type PendingImportBatch } from "../../services/import-batch-queue";
 import { importCinemaDngSequence, looksLikeCinemaDngFrame } from "../../services/cinemadng-sequence";
 import { AspectRatioMatchDialog } from "./dialogs/AspectRatioMatchDialog";
@@ -1506,7 +1506,7 @@ export const AssetsPanel: React.FC = () => {
               </span>
               <ShadcnButton variant="ghost" className="p-0 h-auto text-[11px] text-fg-muted" aria-label={t("Sort media")} onClick={cycleNameSort}>
                 {panelSort && panelSort.column !== "name"
-                  ? t("Sort: {column} {direction}", { column: t(panelSort.column), direction: panelSort.direction === "asc" ? "↑" : "↓" })
+                  ? t("Sort: {column} {direction}", { column: t(MEDIA_COLUMNS.find(({ id }) => id === panelSort.column)?.title ?? panelSort.column), direction: panelSort.direction === "asc" ? "↑" : "↓" })
                   : t("Sort: {order} ▾", { order: sortOrder === "none" ? t("Recent") : sortOrder === "asc" ? "A–Z" : "Z–A" })}
               </ShadcnButton>
             </div>
