@@ -107,7 +107,7 @@ export const EncoderPicker: React.FC<EncoderPickerProps> = ({ codec, width, heig
       </RadioGroup>
       {blocked && selectedOption && (
         <p role="alert" data-testid="encoder-unavailable-note" className="mt-2 text-[11px] text-error">
-          {t("{encoder} is unavailable here.", { encoder: t(selectedOption.label) })} {selectedOption.detail} {t("Choose")}{" "}
+          {t("{encoder} is not available here:", { encoder: t(selectedOption.label) })} {selectedOption.detail} {t("Choose")}{" "}
           <button type="button" className="underline" onClick={() => onChange("auto")}>
             {t("Auto")}
           </button>{" "}
