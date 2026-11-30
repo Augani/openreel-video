@@ -1,6 +1,6 @@
 # OpenReel Video
 
-**[English](README.md) | [简体中文](README.zh-CN.md)**
+**[English](README.md) | [简体中文](README.zh-CN.md) | [Tiếng Việt](README.vi.md)**
 
 > **Open-source video editing for desktop computers and desktop browsers.**
 
