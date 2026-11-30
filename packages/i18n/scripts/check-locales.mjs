@@ -7,6 +7,8 @@ const english = read("en");
 const required = Object.keys(english);
 const locales = ["cs", "fr", "tr", "vi", "zh-CN"];
 const placeholders = text => (text.match(/\{\w+\}/g) ?? []).sort().join(" ");
+// Translating a filename extension can send users looking for a file the editor cannot open.
+const fileExtensions = /\.(?:orplugin|openreel(?:-template)?|xmp|cube|mogrt|webm|srt|zip|mp4|csp|spi[13]d|otio|fcpxml|jpe?g|png|aac|wav|json|mov|mp3|mxf|svg|dng|aaf|ac3|ec3|vst3|wasm)\b/gi;
 const [flag, requested] = process.argv.slice(2);
 if (flag && (flag !== "--missing" || !locales.includes(requested))) {
   console.error("Usage: node " + fileURLToPath(import.meta.url) + " [--missing <locale>]");
@@ -18,6 +20,14 @@ for (const locale of requested ? [requested] : locales) {
     if (!Object.hasOwn(english, key) || typeof value !== "string" || !value.trim() || placeholders(key) !== placeholders(value)) {
       console.error(locale + " has an invalid translation for " + JSON.stringify(key));
       process.exitCode = 1;
+      continue;
+    }
+    for (const extension of new Set(key.match(fileExtensions) ?? [])) {
+      const translatedExtensions = value.match(fileExtensions) ?? [];
+      if (!translatedExtensions.some(candidate => candidate.toLowerCase() === extension.toLowerCase())) {
+        console.error(locale + " is missing " + extension + " in " + JSON.stringify(key));
+        process.exitCode = 1;
+      }
     }
   }
   const missing = required.filter(key => !Object.hasOwn(dictionary, key));
