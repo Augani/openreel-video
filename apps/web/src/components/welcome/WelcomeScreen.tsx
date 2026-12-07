@@ -15,6 +15,7 @@ import {
   Monitor,
   Square,
   FolderOpen,
+  FileUp,
 } from "@/icons/lucide-compat";
 import { Switch, Label } from "@openreel/ui";
 import { Button } from "@openreel/ui";
@@ -32,7 +33,9 @@ import { useOnboardingStore } from "../../stores/onboarding-store";
 import { PathBand } from "../onboarding/shell/PathBand";
 import { isDesktopRuntime, useOnboardingGate } from "../onboarding/shell/useOnboardingGate";
 import { withUserProjectCreation } from "../onboarding/shell/project-intent";
+import { toast } from "../../stores/notification-store";
 import { useT } from "@openreel/i18n/react";
+import { translateNow } from "@openreel/i18n/translate";
 
 const isDesktop =
   typeof window !== "undefined" && window.openreel?.platform === "desktop";
@@ -199,6 +202,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
   const [creating, setCreating] = useState(false),
     [creationError, setCreationError] = useState<string | null>(null);
   const creation = useRef<AbortController | null>(null);
+  const draftInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => () => creation.current?.abort(), []);
 
   useEditorPreload(true);
@@ -262,6 +266,56 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
   const handleProjectSelected = useCallback(() => {
     navigate("editor");
   }, [navigate]);
+
+  const handleImportDraftFiles = useCallback(
+    async (files: File[]) => {
+      if (!files.length || creating) return;
+      dismissBand();
+      setCreating(true);
+      setCreationError(null);
+      try {
+        const { detectAndImportDraftFiles } = await import(
+          "../../services/draft-file-import"
+        );
+        const result = await detectAndImportDraftFiles(files);
+        navigate("editor");
+        const summary = translateNow(
+          "Imported {tracks} tracks, {clips} clips and {captions} captions.",
+          {
+            tracks: String(result.report.trackCount),
+            clips: String(result.report.clipCount),
+            captions: String(result.report.subtitleCount),
+          },
+        );
+        const title =
+          result.kind === "automation"
+            ? translateNow("Automation draft")
+            : result.report.missingMedia.length
+              ? translateNow("Jianying draft imported with missing media")
+              : translateNow("Jianying draft imported");
+        if (result.report.missingMedia.length) {
+          toast.warning(
+            title,
+            `${summary} ${translateNow("Missing: {names}", {
+              names: result.report.missingMedia.slice(0, 4).join("、"),
+            })}`,
+          );
+        } else {
+          toast.success(title, summary);
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : translateNow("Try again with a draft ZIP that contains the media.");
+        setCreationError(message);
+        toast.error(translateNow("Could not open this draft"), message);
+      } finally {
+        setCreating(false);
+      }
+    },
+    [creating, dismissBand, navigate],
+  );
 
   useEffect(() => {
     if (skipWelcomeScreen && !initialTab && !bandOpen) {
@@ -538,6 +592,32 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
                   {<FolderOpen size={16} aria-hidden />}
                 </span>
                 <span className="truncate">{t("Open editor")}</span>
+              </Button>
+              <input
+                ref={draftInputRef}
+                type="file"
+                multiple
+                accept=".json,.zip,application/json,application/zip,video/*,audio/*,image/*"
+                aria-hidden="true"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  void handleImportDraftFiles(files);
+                }}
+              />
+              <Button
+                onClick={() => draftInputRef.current?.click()}
+                type="button"
+                aria-label={t("Import draft")}
+                disabled={creating}
+                className="inline-flex min-w-0 items-center justify-center gap-1.5 font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg rounded-xl"
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                  {<FileUp size={16} aria-hidden />}
+                </span>
+                <span className="truncate">{t("Import draft")}</span>
               </Button>
             </div>
           </div>

@@ -10,7 +10,7 @@ import { MobileHomeIcon } from "./MobileHomeIcon";
 import { checkForRecovery, autoSaveManager, type AutoSaveMetadata } from "../../services/auto-save";
 import { saveCurrentProjectForReplacement } from "../../services/project-replacement";
 import { getProjectPreview } from "../../services/project-preview-cache";
-import { importJianyingDraftFiles } from "../../services/jianying-draft-import";
+import { detectAndImportDraftFiles } from "../../services/draft-file-import";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useSettingsStore } from "../../stores/settings-store";
@@ -134,7 +134,7 @@ export function MobileProjectHome({ initialTab }: { initialTab?: "templates" | "
     setOpening("jianying");
     try {
       await preserveCurrent();
-      const result = await importJianyingDraftFiles(files);
+      const result = await detectAndImportDraftFiles(files);
       useEditorWorkspaceStore.getState().setSection("media");
       navigate("editor");
       const summary = translateNow(
@@ -145,15 +145,21 @@ export function MobileProjectHome({ initialTab }: { initialTab?: "templates" | "
           captions: String(result.report.subtitleCount),
         },
       );
+      const title =
+        result.kind === "automation"
+          ? translateNow("Automation draft")
+          : result.report.missingMedia.length
+            ? translateNow("Jianying draft imported with missing media")
+            : translateNow("Jianying draft imported");
       if (result.report.missingMedia.length) {
         toast.warning(
-          translateNow("Jianying draft imported with missing media"),
+          title,
           `${summary} ${translateNow("Missing: {names}", {
             names: result.report.missingMedia.slice(0, 4).join("、"),
           })}`,
         );
       } else {
-        toast.success(translateNow("Jianying draft imported"), summary);
+        toast.success(title, summary);
       }
     } catch (error) {
       toast.error(

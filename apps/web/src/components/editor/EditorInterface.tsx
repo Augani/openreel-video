@@ -28,6 +28,7 @@ import { WorkspaceSaveDialog } from "./WorkspaceSaveDialog";
 import { ClipSpeedDialog } from "./ClipSpeedDialog";
 import { ProjectLockBanner } from "./ProjectLockBanner";
 import { MissingFontsBanner } from "./MissingFontsBanner";
+import { AutomationHandoffBanner } from "./AutomationHandoffBanner";
 import { applyPendingWorkspace } from "../../services/workspace-apply";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { applySpatialInterpolationToClip } from "../../services/spatial-path-edit";
@@ -567,6 +568,7 @@ export const EditorInterface: React.FC = () => {
       <Toolbar />
       <ProjectLockBanner />
       <MissingFontsBanner />
+      <AutomationHandoffBanner />
 
       {phone && compactPanel !== "timeline" && <div className="mobile-panel-heading">
         <ShadcnButton variant="ghost" onClick={() => openCompactPanel("timeline")}>{t("Back to timeline")}</ShadcnButton>
