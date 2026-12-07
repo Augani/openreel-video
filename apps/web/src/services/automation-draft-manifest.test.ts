@@ -228,4 +228,55 @@ describe("automation-draft-manifest", () => {
     expect((init?.headers as Record<string, string>)?.Authorization).toBe("Bearer tok-99");
     expect(useAutomationHandoffStore.getState().session?.deliveredAt).toBeTypeOf("number");
   });
+
+  it("loads proxyUrl for browser preview while preserving original url in serialized callback manifest", async () => {
+    const manifestWithProxy: AutomationDraftManifestV1 = {
+      ...sampleManifest,
+      media: [
+        {
+          id: "m-1",
+          name: "clip.mp4",
+          type: "video",
+          url: "./media/clip.mp4",
+          proxyUrl: "./media/clip.proxy.mp4",
+          duration: 12,
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/draft.json")) {
+        return new Response(JSON.stringify(manifestWithProxy), { status: 200 });
+      }
+      if (url.endsWith("/media/clip.proxy.mp4")) {
+        return new Response(new Blob(["proxy-bytes"], { type: "video/mp4" }), {
+          status: 200,
+        });
+      }
+      return new Response("Unexpected fetch", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await loadAutomationManifestFromUrl(
+      "https://cdn.example.com/jobs/42/draft.json",
+    );
+    expect(result.report.matchedMedia).toBe(1);
+    expect(
+      fetchMock.mock.calls.some(([target]) =>
+        String(target).endsWith("/media/clip.proxy.mp4"),
+      ),
+    ).toBe(true);
+    expect(
+      fetchMock.mock.calls.some(([target]) =>
+        String(target).endsWith("/media/clip.mp4"),
+      ),
+    ).toBe(false);
+
+    const serialized = serializeProjectToAutomationManifest(
+      result.project,
+      useAutomationHandoffStore.getState().session,
+    );
+    expect(serialized.media[0].url).toBe("./media/clip.mp4");
+  });
 });

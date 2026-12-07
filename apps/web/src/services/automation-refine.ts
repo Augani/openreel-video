@@ -54,12 +54,13 @@ export async function deleteSubtitleAndCutSegment(
       return { removedSubtitle: true, cutClips: 0 };
     }
 
+    const isCutTargetTrack = (track: { locked: boolean; type: string; role?: string }) =>
+      !track.locked &&
+      (track.type === "video" || (track.type === "audio" && track.role !== "music"));
+
     const candidateTargets = useProjectStore
       .getState()
-      .project.timeline.tracks.filter(
-        (track) =>
-          !track.locked && (track.type === "video" || track.type === "audio"),
-      )
+      .project.timeline.tracks.filter(isCutTargetTrack)
       .flatMap((track) =>
         track.clips
           .filter((clip) => {
@@ -101,10 +102,7 @@ export async function deleteSubtitleAndCutSegment(
 
     const idsToDelete = useProjectStore
       .getState()
-      .project.timeline.tracks.filter(
-        (track) =>
-          !track.locked && (track.type === "video" || track.type === "audio"),
-      )
+      .project.timeline.tracks.filter(isCutTargetTrack)
       .flatMap((track) =>
         track.clips
           .filter((clip) => {
@@ -118,7 +116,23 @@ export async function deleteSubtitleAndCutSegment(
       );
 
     if (idsToDelete.length > 0) {
-      await useProjectStore.getState().rippleDeleteClips(idsToDelete);
+      const musicTracksToUnlock = useProjectStore
+        .getState()
+        .project.timeline.tracks.filter(
+          (track) =>
+            !track.locked &&
+            track.type === "audio" &&
+            track.role === "music" &&
+            track.syncLock !== false,
+        );
+      for (const track of musicTracksToUnlock) {
+        await useProjectStore.getState().setTrackSyncLock(track.id, false);
+      }
+
+      const rippleResult = await useProjectStore.getState().rippleDeleteClips(idsToDelete);
+      if (!rippleResult.success) {
+        return { removedSubtitle: true, cutClips: 0 };
+      }
 
       const remainingSubtitles = useProjectStore
         .getState()
@@ -141,6 +155,35 @@ export async function deleteSubtitleAndCutSegment(
             },
           },
         });
+      }
+
+      // Preserve continuous BGM tracks: shorten the trailing clip instead of
+      // cutting a jump out of the middle of the music.
+      const musicTracks = useProjectStore
+        .getState()
+        .project.timeline.tracks.filter(
+          (track) =>
+            !track.locked &&
+            track.type === "audio" &&
+            track.role === "music" &&
+            track.clips.length > 0,
+        );
+      for (const track of musicTracks) {
+        const trailingClip = [...track.clips].sort(
+          (a, b) => b.startTime + b.duration - (a.startTime + a.duration),
+        )[0];
+        if (!trailingClip) continue;
+        const speed = trailingClip.speed && trailingClip.speed > 0 ? trailingClip.speed : 1;
+        const minOutPoint = trailingClip.inPoint + 0.1 * speed;
+        const nextOutPoint = Math.max(
+          minOutPoint,
+          trailingClip.outPoint - cutDuration * speed,
+        );
+        if (nextOutPoint < trailingClip.outPoint) {
+          await useProjectStore
+            .getState()
+            .trimClip(trailingClip.id, undefined, nextOutPoint);
+        }
       }
     }
 

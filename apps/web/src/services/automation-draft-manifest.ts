@@ -24,6 +24,8 @@ export interface AutomationDraftMedia {
   name: string;
   type: "video" | "audio" | "image";
   url?: string;
+  proxyUrl?: string;
+  fileSize?: number;
   duration?: number;
   width?: number;
   height?: number;
@@ -92,6 +94,8 @@ export interface AutomationImportReport {
   matchedMedia: number;
   missingMedia: string[];
   duration: number;
+  totalMediaBytes: number;
+  largeMediaWarning: boolean;
 }
 
 export interface AutomationImportResult {
@@ -207,12 +211,15 @@ export function parseAutomationManifest(raw: unknown): AutomationDraftManifestV1
     }
     const id = nonEmptyText(item.id) || `media-${index + 1}`;
     const url = nonEmptyText(item.url) || undefined;
+    const proxyUrl = nonEmptyText(item.proxyUrl) || undefined;
     const name = nonEmptyText(item.name) || (url ? basename(url) : "") || id;
     return {
       id,
       name,
       type: inferMediaType(item.type),
       url,
+      proxyUrl,
+      fileSize: item.fileSize !== undefined ? Math.max(0, finite(item.fileSize, 0)) : undefined,
       duration: item.duration !== undefined ? Math.max(0.1, finite(item.duration, 0.1)) : undefined,
       width: item.width !== undefined ? Math.max(0, finite(item.width, 0)) : undefined,
       height: item.height !== undefined ? Math.max(0, finite(item.height, 0)) : undefined,
@@ -392,28 +399,47 @@ async function buildAndLoadAutomationProject(
     channels: 2,
   });
 
+  const MOBILE_MEDIA_WARN_BYTES = 150 * 1024 * 1024;
+  const isMobileViewport =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 600px)").matches;
+
   const mediaUrlById: Record<string, string> = {};
   const mediaItems: MediaItem[] = [];
   const mediaById = new Map<string, MediaItem>();
   const missingMedia: string[] = [];
   const localFiles = options.localFiles ?? [];
+  let totalMediaBytes = 0;
 
   for (const [index, entry] of manifest.media.entries()) {
     options.onProgress?.(`正在加载素材 ${index + 1}/${manifest.media.length}: ${entry.name}`);
     let blob: Blob | null = findLocalFile(entry, localFiles);
-    const resolvedUrl = entry.url
+    const previewSourceUrl = entry.proxyUrl || entry.url || "";
+    const resolvedPreviewUrl = previewSourceUrl
+      ? resolveMediaUrl(previewSourceUrl, options.manifestUrl)
+      : "";
+    const resolvedFullUrl = entry.url
       ? resolveMediaUrl(entry.url, options.manifestUrl)
       : "";
     if (entry.url) {
       mediaUrlById[entry.id] = entry.url;
     }
 
-    if (!blob && resolvedUrl) {
-      blob = await fetchMediaBlob(resolvedUrl);
+    if (!blob && resolvedPreviewUrl) {
+      blob = await fetchMediaBlob(resolvedPreviewUrl);
+      if (!blob && entry.proxyUrl && resolvedFullUrl && resolvedFullUrl !== resolvedPreviewUrl) {
+        blob = await fetchMediaBlob(resolvedFullUrl);
+      }
     }
 
     if (!blob) {
       missingMedia.push(entry.name);
+    } else {
+      totalMediaBytes += blob.size;
+    }
+    if (!blob && entry.fileSize) {
+      totalMediaBytes += entry.fileSize;
     }
 
     const metadata: MediaMetadata = {
@@ -421,7 +447,7 @@ async function buildAndLoadAutomationProject(
       width: entry.width ?? (entry.type === "audio" ? 0 : width),
       height: entry.height ?? (entry.type === "audio" ? 0 : height),
       frameRate: entry.type === "video" ? (entry.frameRate ?? frameRate) : 0,
-      codec: extension(entry.name || resolvedUrl).replace(".", "") || entry.type,
+      codec: extension(entry.name || resolvedPreviewUrl || resolvedFullUrl).replace(".", "") || entry.type,
       sampleRate: entry.type === "audio" ? 48_000 : 0,
       channels: entry.type === "audio" ? 2 : 0,
       fileSize: blob?.size ?? 0,
@@ -496,6 +522,7 @@ async function buildAndLoadAutomationProject(
       name: rawTrack.name || `轨道 ${trackIndex + 1}`,
       role,
       mode: "standard",
+      ...(role === "music" ? { syncLock: false } : {}),
       clips,
       transitions: [],
       locked: rawTrack.locked === true,
@@ -587,6 +614,8 @@ async function buildAndLoadAutomationProject(
       matchedMedia: preparedItems.filter((item) => !item.isPlaceholder).length,
       missingMedia,
       duration,
+      totalMediaBytes,
+      largeMediaWarning: isMobileViewport && totalMediaBytes > MOBILE_MEDIA_WARN_BYTES,
     },
   };
 }

@@ -7251,5 +7251,6 @@
   "Quick refine": "Quick refine",
   "Replace all": "Replace all",
   "Replaced {count} subtitles": "Replaced {count} subtitles",
-  "Sentence cut from timeline": "Sentence cut from timeline"
+  "Sentence cut from timeline": "Sentence cut from timeline",
+  "Draft media is large for mobile. Consider using proxy preview or editing on desktop.": "Draft media is large for mobile. Consider using proxy preview or editing on desktop."
 }

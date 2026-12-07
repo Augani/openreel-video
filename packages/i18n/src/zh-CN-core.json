@@ -219,5 +219,6 @@
   "Replace with": "替换为",
   "Replaced {count} subtitles": "已替换 {count} 条字幕",
   "Sentence cut from timeline": "已从时间线裁掉该句",
-  "Subtitles": "字幕文案"
+  "Subtitles": "字幕文案",
+  "Draft media is large for mobile. Consider using proxy preview or editing on desktop.": "草稿素材体积较大，建议开启代理预览或切到电脑端编辑。"
 }

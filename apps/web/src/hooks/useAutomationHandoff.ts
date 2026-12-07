@@ -92,6 +92,14 @@ export function useAutomationHandoff(): {
         } else {
           toast.success(translateNow("Automation draft"), summary);
         }
+        if (result.report.largeMediaWarning) {
+          toast.warning(
+            translateNow("Automation draft"),
+            translateNow(
+              "Draft media is large for mobile. Consider using proxy preview or editing on desktop.",
+            ),
+          );
+        }
       } catch (error) {
         if (!mountedRef.current) return;
         toast.error(

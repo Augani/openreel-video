@@ -153,6 +153,72 @@ describe("automation-refine", () => {
     expect(clips[1]).toMatchObject({ startTime: 2, duration: 5 });
   });
 
+  it("keeps continuous BGM music tracks uncut in the middle and trims their tail instead", async () => {
+    const base = createTestProject();
+    const withMusic = {
+      ...base,
+      mediaLibrary: {
+        items: [
+          ...base.mediaLibrary.items,
+          {
+            ...base.mediaLibrary.items[0],
+            id: "m-bgm",
+            name: "bgm.mp3",
+            type: "audio" as const,
+            metadata: {
+              ...base.mediaLibrary.items[0].metadata,
+              hasVideo: false,
+              hasAudio: true,
+              frameRate: 0,
+            },
+          },
+        ],
+      },
+      timeline: {
+        ...base.timeline,
+        tracks: [
+          ...base.timeline.tracks,
+          {
+            id: "track-music",
+            type: "audio" as const,
+            name: "BGM",
+            role: "music" as const,
+            mode: "standard" as const,
+            locked: false,
+            hidden: false,
+            muted: false,
+            solo: false,
+            transitions: [],
+            clips: [
+              {
+                ...base.timeline.tracks[0].clips[0],
+                id: "clip-bgm",
+                mediaId: "m-bgm",
+                trackId: "track-music",
+                volume: 0.25,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    useProjectStore.getState().loadProject(withMusic);
+
+    const result = await deleteSubtitleAndCutSegment("sub-2");
+    expect(result).toEqual({ removedSubtitle: true, cutClips: 1 });
+
+    const state = useProjectStore.getState().project;
+    expect(state.timeline.tracks[0].clips).toHaveLength(2);
+    const musicClips = state.timeline.tracks[1].clips;
+    expect(musicClips).toHaveLength(1);
+    expect(musicClips[0]).toMatchObject({
+      id: "clip-bgm",
+      startTime: 0,
+      duration: 7,
+      outPoint: 7,
+    });
+  });
+
   it("emits an empty subtitles array for clean no-subtitle draft serialization", () => {
     const project = useProjectStore.getState().project;
     const clean = serializeProjectToAutomationManifest(project, null, {
