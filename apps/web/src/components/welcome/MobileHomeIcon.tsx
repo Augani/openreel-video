@@ -6,6 +6,7 @@ const paths = {
   record: "M12 20a8 8 0 1 0 0-16a8 8 0 1 0 0 16M12 15a3 3 0 1 0 0-6a3 3 0 1 0 0 6",
   ai: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z",
   templates: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  draft: "M7 3h7l4 4v14H7zM14 3v5h4M10 12h5M10 16h5",
   projects: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v18M17 3v18M3 12h18",
   learn: "M12 20a8 8 0 1 0 0-16a8 8 0 1 0 0 16M10 9l5 3-5 3z",
 };
