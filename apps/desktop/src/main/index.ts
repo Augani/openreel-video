@@ -6,6 +6,7 @@ import { initialWindowBounds } from "./window-bounds";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
+import { macDownloadArgs } from "../shared/apple-silicon";
 import { AUDIO_WARM_ARGUMENT } from "../shared/audio-warm";
 import { registerAppSchemePrivileges, handleAppScheme, handleAudioWarmScheme, APP_INDEX } from "./protocol";
 import { installNavigationGuard } from "./nav-guard";
@@ -244,7 +245,10 @@ function createWindow(options: { hidden?: boolean } = {}): BrowserWindow {
       spellcheck: false,
       v8CacheOptions: "bypassHeatCheck",
       // The editor windows only: the preload starts the audio warm-up frame when it sees this.
-      additionalArguments: [AUDIO_WARM_ARGUMENT],
+      additionalArguments: [
+        AUDIO_WARM_ARGUMENT,
+        ...macDownloadArgs(process.platform, app.isPackaged && app.runningUnderARM64Translation, app.getVersion()),
+      ],
       ...(hidden ? { backgroundThrottling: false } : {}),
     },
   });

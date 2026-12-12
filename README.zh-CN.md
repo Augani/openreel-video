@@ -6,6 +6,8 @@ OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：�
 
 **[在线编辑器](https://openreel-3pq.pages.dev/)** | **[桌面版下载](https://github.com/Augani/openreel-video/releases/latest)** | **[Android 安装包](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[English](README.md)** | **[贡献指南](CONTRIBUTING.md)** | **[讨论区](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
 
+在 Mac 上下载前，请先打开 **苹果菜单 → 关于本机**。搭载 Apple 芯片（M 系列）的 Mac 请选择 **arm64.dmg**，搭载 Intel 处理器的 Mac 请选择 **x64.dmg**。在 Apple 芯片上运行 Intel 版本可能会明显拖慢启动和时间线编辑。
+
 我们正在恢复 OpenReel 的常用域名。在此期间，请通过 [Cloudflare 临时网站](https://open-reel.niiyeboah1996.workers.dev/)访问 OpenReel，或使用上方的编辑器和下载链接。[域名恢复进展](https://github.com/Augani/openreel-video/issues/149)
 
 ![代码行数](https://img.shields.io/badge/Lines%20of%20Code-130k+-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Status](https://img.shields.io/badge/Status-Beta-orange) ![Open Source](https://img.shields.io/badge/Open%20Source-100%25-brightgreen) ![简体中文](https://img.shields.io/badge/UI-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-brightgreen)

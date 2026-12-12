@@ -1,49 +1,69 @@
 /**
- * Loaded into the Electron main process (`electron --require this.cjs <app>`) by the perf harness's
- * `trace` scenario. Starts a Chromium content trace before the app module runs so the renderer's
- * script compile / evaluate and main-thread tasks are recorded from the very first byte, which a
- * CDP session attached after launch cannot do. The harness stops it through
- * `globalThis.__openreelStopTrace(file)` once the page has settled.
- *
- * Race this file closes: `contentTracing.startRecording` resolves asynchronously (every process has
- * to acknowledge it), while the app's own `whenReady` handler creates the window and calls
- * `loadURL` in the same tick. On the fast lazy-engine build about one run in four had a renderer
- * that evaluated its entry chunk before recording began, so the `openreel:entry` mark was missing.
- * The fix is ordering, not a retry: `BrowserWindow.prototype.loadURL` / `loadFile` wait for the
- * recording to be confirmed, so the renderer cannot run a single line of app code before it.
- * (The BrowserWindow itself, and therefore the window-creation cost, is still created on time.)
+ * Loaded only by perf-harness with Electron --require. Electron 45 writes
+ * contentTracing output as Perfetto protobuf. The analyzer needs trace-event
+ * JSON, so request that format directly from the Chromium tracing service.
+ * Hold the first navigation until recording starts to include the entry chunk.
  */
-const { app, contentTracing, BrowserWindow } = require("electron");
+const { BrowserWindow } = require("electron");
+const fs = require("node:fs/promises");
 
-let releaseLoads;
-const traceStarted = new Promise((resolve) => {
-  releaseLoads = resolve;
-});
+let session;
+let starting;
+let startError;
 
-for (const method of ["loadURL", "loadFile"]) {
-  const original = BrowserWindow.prototype[method];
-  BrowserWindow.prototype[method] = function (...args) {
-    return traceStarted.then(() => original.apply(this, args));
-  };
-}
-
-app
-  .whenReady()
-  .then(() =>
-    contentTracing.startRecording({
-      included_categories: [
+async function start(contents) {
+  session = contents.debugger;
+  session.attach();
+  await session.sendCommand("Tracing.start", {
+    transferMode: "ReturnAsStream",
+    streamFormat: "json",
+    traceConfig: {
+      recordMode: "recordUntilFull",
+      includedCategories: [
         "devtools.timeline",
         "disabled-by-default-devtools.timeline",
         "v8",
         "blink.user_timing",
         "loading",
-        // Extra categories for investigations only (OPENREEL_PERF_TRACE_EXTRA="v8.wasm,disabled-by-default-v8.cpu_profiler").
-        ...(process.env.OPENREEL_PERF_TRACE_EXTRA ? process.env.OPENREEL_PERF_TRACE_EXTRA.split(",") : []),
+        ...(process.env.OPENREEL_PERF_TRACE_EXTRA?.split(",") ?? []),
       ],
-      recording_mode: "record-until-full",
-    }),
-  )
-  .catch((error) => console.error("[perf-trace] startRecording failed", error))
-  .finally(releaseLoads);
+    },
+  });
+}
 
-globalThis.__openreelStopTrace = (file) => contentTracing.stopRecording(file);
+for (const method of ["loadURL", "loadFile"]) {
+  const original = BrowserWindow.prototype[method];
+  BrowserWindow.prototype[method] = function (...args) {
+    starting ??= start(this.webContents).catch(error => { startError = error; });
+    return starting.then(() => original.apply(this, args));
+  };
+}
+
+globalThis.__openreelStopTrace = async (file) => {
+  if (startError) throw startError;
+  if (!session) throw new Error("No editor navigation to trace");
+  let timeout;
+  const complete = new Promise((resolve, reject) => {
+    timeout = setTimeout(() => reject(new Error("Timed out stopping desktop trace")), 30000);
+    session.on("message", (_event, method, params) => {
+      if (method === "Tracing.tracingComplete") resolve(params.stream);
+    });
+  });
+  try {
+    const [handle] = await Promise.all([complete, session.sendCommand("Tracing.end")]);
+    const output = await fs.open(file, "w");
+    try {
+      for (;;) {
+        const chunk = await session.sendCommand("IO.read", { handle });
+        await output.writeFile(chunk.base64Encoded ? Buffer.from(chunk.data, "base64") : chunk.data);
+        if (chunk.eof) break;
+      }
+    } finally {
+      await output.close();
+      await session.sendCommand("IO.close", { handle });
+    }
+  } finally {
+    clearTimeout(timeout);
+    session.detach();
+  }
+};

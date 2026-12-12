@@ -10,6 +10,7 @@ import { keyboardShortcuts } from "../services/keyboard-shortcuts";
 import { useOnboardingStore } from "../stores/onboarding-store";
 
 const mocks = vi.hoisted(() => ({
+  createRunner: vi.fn(() => ({})),
   openProject: vi.fn(),
   activateProject: vi.fn(),
   releaseFile: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock("../services/agent/host-singleton", () => ({
   getLiveEditorHost: () => ({ setJobRunner: () => {} }),
 }));
 vi.mock("../services/agent/export-job-runner", () => ({
-  createExportJobRunner: () => ({}),
+  createExportJobRunner: mocks.createRunner,
 }));
 import { DesktopApp } from "./DesktopApp";
 
@@ -204,6 +205,24 @@ describe("Desktop shared application", () => {
 });
 
 describe("deferred agent stack", () => {
+  it("leaves MCP unloaded through idle time and shares initialization across simultaneous requests", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", (callback: () => void) => window.setTimeout(callback, 0));
+    vi.stubGlobal("cancelIdleCallback", window.clearTimeout.bind(window));
+    try {
+      window.location.hash = "#/editor";
+      render(<DesktopApp />);
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(mocks.createRunner).not.toHaveBeenCalled();
+      await Promise.all(["one", "two"].map(callId => mcpHandler({ callId, kind: "listTools" })));
+      expect(mocks.createRunner).toHaveBeenCalledOnce();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("answers an MCP request that arrives before the deferred stack loads instead of dropping it", async () => {
     render(<DesktopApp />);
     expect(mcpHandler).toBeTypeOf("function");

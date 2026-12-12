@@ -46,6 +46,10 @@ const opt = (name, def) => {
 };
 const root = path.resolve(opt("root", thisRepo));
 const label = opt("label", path.basename(root));
+const executable = opt("executable", null);
+if (executable && opt("only", "").split(",").includes("trace")) {
+  throw new Error("--only trace requires the development Electron executable for the trace preload");
+}
 const outFile = opt("out", null);
 const only = new Set((opt("only", "cold,import,scrub,playback,memory,bench")).split(","));
 const traceRuns = Number(opt("trace-runs", 3));
@@ -167,9 +171,10 @@ async function launch(extraArgs = [], launchRoot = root, existingUserData = null
   const load = sampleLoad();
   const t0 = Date.now();
   const app = await _electron.launch({
-    args: [...extraArgs, path.join(launchRoot, "apps/desktop"), `--user-data-dir=${userData}`, "--js-flags=--expose-gc"],
+    executablePath: executable ? path.resolve(executable) : undefined,
+    args: [...extraArgs, ...(executable ? [] : [path.join(launchRoot, "apps/desktop")]), `--user-data-dir=${userData}`, "--js-flags=--expose-gc"],
     // Keeps first-run onboarding out of every measurement (set OPENREEL_FORCE_ONBOARDING=1 to measure it).
-    env: { ...process.env, OPENREEL_PERF: "1" },
+    env: { ...process.env, OPENREEL_PERF: "1", OPENREEL_MCP_ENDPOINT_FILE: path.join(userData, "perf-mcp.json") },
     timeout: 90000,
   });
   const startupLogs = [];
@@ -782,7 +787,6 @@ async function main() {
     playwright: "1.60.0",
     commit: (() => { try { return execFileSync("git", ["-C", root, "rev-parse", "--short", "HEAD"]).toString().trim(); } catch { return "?"; } })(),
   };
-  ensureClip();
 
   if (only.has("cold")) {
     // dwell 0 = click the instant the welcome screen is up (worst case);
@@ -825,6 +829,13 @@ async function main() {
           clickToEditorInteractiveMs: tEditor - tClick,
           clickToEditorInPageMs: inPage,
         });
+        if (!results.env.application) {
+          results.env.application = await app.evaluate(({ app }) => ({
+            version: app.getVersion(), packaged: app.isPackaged, arch: process.arch,
+            translated: app.runningUnderARM64Translation === true,
+          }));
+          if (results.env.application.translated) log("Running under ARM64 translation. Compare with a native build.");
+        }
         await closeApp(app);
         log(name, "run", i, JSON.stringify(runs[i]));
       }
@@ -835,7 +846,7 @@ async function main() {
 
   if (only.has("trace")) {
     // Load-robust CPU-time metrics: a Chromium content trace (started in the main process before the
-    // renderer exists, see perf-trace-preload.cjs) of launch -> welcome -> click -> editor, analysed
+    // first navigation, see perf-trace-preload.cjs) of launch -> welcome -> click -> editor, analysed
     // by perf-trace.mjs. Wall-clock numbers are recorded alongside for A/B comparison only.
     for (const [name, dwell, primed] of [["traceCold", 0, false], ["traceDwell", 3000, false], ["traceCached", 0, true]]) {
       if (name === "traceCached" && !only.has("traceCached") && !only.has("trace-cached")) continue;
@@ -872,9 +883,9 @@ async function main() {
         }).catch(() => ({}));
         await sleep(300);
         const file = path.join(work, `trace-${name}-${i}.json`);
-        await app.evaluate(async (_e, f) => { await globalThis.__openreelStopTrace(f); }, file);
         let metrics;
         try {
+          await app.evaluate(async (_e, f) => { await globalThis.__openreelStopTrace(f); }, file);
           metrics = analyzeTrace(JSON.parse(fs.readFileSync(file, "utf8")));
         } catch (error) {
           fs.rmSync(file, { force: true });
@@ -905,6 +916,7 @@ async function main() {
   }
 
   if (["import", "scrub", "playback", "memory", "session"].some((s) => only.has(s))) {
+    ensureClip();
     const { app, page } = await (async () => {
       const l = await launch();
       const page = await l.app.firstWindow();

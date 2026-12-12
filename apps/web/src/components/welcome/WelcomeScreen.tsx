@@ -360,6 +360,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
   // First-run mode (the path band is showing) compacts the page so the band, the format cards and the
   // footer all fit the 1024x700 minimum window without scrolling (spec 2.1 "Fit").
   const compact = gate.showBand;
+  const nativeDownload = isDesktopRuntime() ? window.openreel?.appleSiliconDownload : undefined;
   return (
     <div className="fixed inset-0 z-50 bg-background overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(34,197,94,0.05),transparent_60%)]" />
@@ -406,6 +407,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
               )}
             </div>
 
+            {nativeDownload && (
+              <p className="mb-4 rounded-md border border-border bg-bg-1 px-3 py-2 text-center text-sm text-text-secondary">
+                {t("You’re running the Intel version on an Apple silicon Mac.")}{" "}
+                <a href={nativeDownload} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline">
+                  {t("Download the faster Apple silicon version")}
+                </a>
+              </p>
+            )}
             <PathBand />
 
             {compact && (

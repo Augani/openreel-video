@@ -274,7 +274,7 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
           } ${
             isSelected
               ? "ring-1 ring-accent border-accent z-10"
-              : "border-purple-400/50 hover:border-purple-300/70 hover:brightness-110"
+              : "border-purple-400/50 hover:border-purple-300/70 hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30"
           } border`}
           style={{
             backgroundColor: "var(--c-text)",
@@ -282,7 +282,6 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
             width: `max(1px, calc(${Math.max(width, 40)}px - var(--timeline-clip-inset, 0px) * 2))`,
             marginLeft: "var(--timeline-clip-inset, 0px)",
             willChange: isInteracting ? 'transform, width' : 'auto',
-            transition: isInteracting ? 'none' : 'opacity 150ms, box-shadow 150ms',
           }}
         >
           {isSelected && !locked && <TimelineTouchMoveHandle label={t("Move {value}", { value: textClip.text || "Text" })} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}

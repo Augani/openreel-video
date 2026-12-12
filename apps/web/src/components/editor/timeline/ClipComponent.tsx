@@ -1058,14 +1058,14 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           onDrop={handleDrop}
           className={`group absolute top-[4px] rounded-[4px] overflow-hidden ${
             isDragging
-              ? `cursor-grabbing z-50 ${isInvalidDrop ? "opacity-50 ring-2 ring-red-500" : "opacity-90 shadow-lg"}`
+              ? `cursor-grabbing z-50 ${isInvalidDrop ? "opacity-50 ring-2 ring-red-500" : "opacity-90 outline outline-1 outline-accent"}`
               : "cursor-grab"
           } ${
             isSelected && !isDragging
               ? isApplyingEffect
                 ? "ring-2 ring-amber-400 z-10"
                 : "ring-2 ring-accent z-10"
-              : !isDragging ? "hover:brightness-[1.04]" : ""
+              : !isDragging ? "hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30" : ""
           } ${clipStyle.bg} border ${clipStyle.border} ${
             track.locked ? "cursor-not-allowed opacity-60" : ""
           }`}
@@ -1082,7 +1082,6 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             marginLeft: "var(--timeline-clip-inset, 0px)",
             height: `${Math.max(20,(trackHeights.get(track.id) ?? 62)-8)}px`,
             willChange: isInteracting ? 'transform, width' : 'auto',
-            transition: isInteracting ? 'none' : 'opacity 150ms, box-shadow 150ms',
             // Cross-track targeting uses timeline geometry. Keep the release
             // click on this clip so it cannot clear selection on the background.
             pointerEvents: 'auto',

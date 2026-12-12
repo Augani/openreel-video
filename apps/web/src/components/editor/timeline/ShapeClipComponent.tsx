@@ -290,14 +290,13 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
           } ${
             isSelected
               ? `ring-2 ring-${colorClass}-400 border-${colorClass}-400 z-10`
-              : `border-${colorClass}-500/30 hover:border-${colorClass}-500/60 hover:brightness-110`
+              : `border-${colorClass}-500/30 hover:border-${colorClass}-500/60 hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30`
           } bg-${colorClass}-500/20 border`}
           style={{
             transform: `translateX(${left}px)`,
             width: `max(1px, calc(${Math.max(width, 40)}px - var(--timeline-clip-inset, 0px) * 2))`,
             marginLeft: "var(--timeline-clip-inset, 0px)",
             willChange: isInteracting ? 'transform, width' : 'auto',
-            transition: isInteracting ? 'none' : 'opacity 150ms, box-shadow 150ms',
           }}
         >
           {isSelected && !locked && <TimelineTouchMoveHandle label={t("Move graphic")} onPointerDown={(event) => touchGesture.start(event, handleMouseDown)} />}

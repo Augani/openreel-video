@@ -188,7 +188,9 @@ export const EditorInterface: React.FC = () => {
   usePreviewProxyPreference();
   useEffect(() => startProxyIngest(), []);
   useMediaWaveforms(initialized);
-  useIdlePanelPrefetch(initialized);
+  // Electron reads panels from disk. Keep their module evaluation out of
+  // the first edit, while still hiding network latency on the web.
+  useIdlePanelPrefetch(initialized && window.openreel?.platform !== "desktop");
 
   const sourceTab = useSourceMonitorStore((state) => state.tab);
   const audioChannelsOpen = useAudioChannelsStore((state) => state.open);

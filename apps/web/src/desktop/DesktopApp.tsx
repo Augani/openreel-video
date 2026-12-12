@@ -23,9 +23,8 @@ import { installOnboardingSync } from "../components/onboarding/shell/onboarding
 import { handleProjectOpenedOnWelcomeRoute, isWelcomeRoute } from "../components/onboarding/shell/agent-flip";
 import { withUserProjectCreation } from "../components/onboarding/shell/project-intent";
 
-const loadOnboardingHost = () => import("../components/onboarding/shell/OnboardingHost");
 // Sheets (and their chunks) only load once something asks for one; the host is just a router.
-const OnboardingHost = lazy(loadOnboardingHost);
+const OnboardingHost = lazy(() => import("../components/onboarding/shell/OnboardingHost"));
 
 function mark(name: string): void {
   try {
@@ -33,31 +32,6 @@ function mark(name: string): void {
   } catch {
     // Marks are diagnostics only.
   }
-}
-
-/**
- * Settles when the editor warm-up (editor chunk, engine init, effects bridge) has finished or
- * failed. The agent/MCP stack (an ~860 KB chunk plus its registry) waits for it: it used to load on
- * the first animation frame, i.e. in the middle of the warm-up, and its compile + evaluate time
- * (measured with the perf-trace metrics) landed on the cold-start path.
- */
-let resolveWarmupSettled: () => void = () => {};
-const warmupSettled = new Promise<void>((resolve) => {
-  resolveWarmupSettled = resolve;
-});
-const AGENT_STACK_MAX_WAIT_MS = 6000;
-// After the editor route mounts, wait this long (then an idle slot) before loading the agent stack.
-const AGENT_STACK_SETTLE_MS = 1200;
-// On the welcome screen, load the agent stack after this long without the editor opening.
-const AGENT_STACK_WELCOME_WAIT_MS = 8000;
-
-function whenIdle(callback: () => void, timeout: number): () => void {
-  if (typeof window.requestIdleCallback === "function") {
-    const handle = window.requestIdleCallback(callback, { timeout });
-    return () => window.cancelIdleCallback(handle);
-  }
-  const handle = window.setTimeout(callback, 0);
-  return () => window.clearTimeout(handle);
 }
 
 export function DesktopApp(): JSX.Element {
@@ -89,7 +63,6 @@ export function DesktopApp(): JSX.Element {
         })
         .finally(() => {
           mark("openreel:warm-done");
-          resolveWarmupSettled();
         });
     };
     const useIdle = typeof window.requestIdleCallback === "function";
@@ -104,15 +77,8 @@ export function DesktopApp(): JSX.Element {
   useEffect(() => {
     mark(editorRoute ? "openreel:editor-mounted" : "openreel:welcome-visible");
   }, [editorRoute]);
-  // Onboarding: warm the host chunk at idle (after welcome-visible; skipped once the user is in the
-  // editor), keep the main-process mirror in step, and mount the host only when a sheet is requested.
+  // Returning users need no onboarding code until they open a sheet.
   const sheetRequested = useOnboardingStore((state) => Boolean(state.openSheet));
-  useEffect(() => {
-    if (editorRoute) return;
-    return whenIdle(() => {
-      if (!window.location.hash.startsWith("#/editor")) void loadOnboardingHost().catch(() => undefined);
-    }, 2500);
-  }, [editorRoute]);
   useEffect(() => installOnboardingSync(), []);
   useEffect(() => {
     const update = () =>
@@ -243,14 +209,13 @@ export function DesktopApp(): JSX.Element {
   // Also back the export_* job tools with a runner that renders via the export
   // engine to a local file (the app's export folder, or the agent's outputPath inside the allowed
   // roots) and returns its path, size and SHA-256. Nothing is uploaded.
-  // Loaded once the editor warm-up has settled and the main thread is idle, so the agent stack
-  // stays off both the startup path and the enter-editor path.
+  // Connect IPC immediately, but only load the registry and export runner when
+  // the first request arrives. An idle callback can still interrupt a drag or
+  // playback once module evaluation starts.
   useEffect(() => {
-    let cancelled = false;
-    let cancelIdle: (() => void) | undefined;
     type Listener = typeof import("../services/agent/mcp-listener");
     let loading: Promise<Listener> | undefined;
-    // Memoised: the idle path and an early MCP request share one load.
+    // Concurrent requests share one initialization. A failed import can retry.
     const loadAgentStack = (): Promise<Listener> => {
       loading ??= Promise.all([
         import("../services/agent/host-singleton"),
@@ -259,62 +224,16 @@ export function DesktopApp(): JSX.Element {
       ]).then(([host, jobs, listener]) => {
         host.getLiveEditorHost().setJobRunner(jobs.createExportJobRunner());
         return listener;
+      }).catch((error) => {
+        loading = undefined;
+        throw error;
       });
       return loading;
     };
-    // The IPC handler is registered immediately (it is tiny); a request that arrives before the
-    // deferred stack has loaded triggers the load and waits for it instead of being dropped by the
-    // main process (webContents.send has no queue, so a late listener would time the call out).
-    const mcp = window.openreel?.mcp;
-    const uninstall = mcp?.onRequest(async (req) => {
+    return window.openreel?.mcp?.onRequest(async (req) => {
       const listener = await loadAgentStack();
       return listener.handleMcpBridgeRequest(req);
     });
-    const maxWait = window.setTimeout(resolveWarmupSettled, AGENT_STACK_MAX_WAIT_MS);
-    const inEditor = () => window.location.hash.startsWith("#/editor");
-    let scheduled = false;
-    let welcomeTimer: number | undefined;
-    let settleTimer: number | undefined;
-    const scheduleAgentStack = () => {
-      if (scheduled || cancelled) return;
-      scheduled = true;
-      window.removeEventListener("hashchange", onHash);
-      window.clearTimeout(welcomeTimer);
-      // A beat after the editor mounted, then an idle slot: the ~1 MB agent chunk's compile + evaluate must
-      // not run between the click on "New project" and the editor being interactive.
-      settleTimer = window.setTimeout(() => {
-        if (cancelled) return;
-        cancelIdle = whenIdle(() => {
-          loadAgentStack().catch((error) => {
-            console.warn("[desktop] agent/MCP bridge failed to load", error);
-          });
-        }, 1500);
-      }, AGENT_STACK_SETTLE_MS);
-    };
-    function onHash(): void {
-      if (inEditor()) scheduleAgentStack();
-    }
-    void warmupSettled.then(() => {
-      if (cancelled) return;
-      // The stack is only needed once something drives the editor, and an MCP request that arrives earlier
-      // loads it on demand (above). So it follows the editor opening; a session that stays on the welcome
-      // screen still gets it after a while, so the first agent call after a long idle is not cold.
-      if (inEditor()) {
-        scheduleAgentStack();
-        return;
-      }
-      window.addEventListener("hashchange", onHash);
-      welcomeTimer = window.setTimeout(scheduleAgentStack, AGENT_STACK_WELCOME_WAIT_MS);
-    });
-    return () => {
-      cancelled = true;
-      window.clearTimeout(maxWait);
-      window.clearTimeout(welcomeTimer);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("hashchange", onHash);
-      cancelIdle?.();
-      uninstall?.();
-    };
   }, []);
 
   // Answer the native unsaved-changes guard on window close / quit: report

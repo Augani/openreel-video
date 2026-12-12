@@ -161,7 +161,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
         onSelect(anchorId, event.shiftKey || event.metaKey || event.ctrlKey);
       }}
       className={`absolute top-1 bottom-1 rounded-[4px] overflow-hidden cursor-grab group border ${
-        isSelected ? "ring-1 ring-accent border-accent z-10" : "border-sky-400/50 hover:border-sky-300/70 hover:brightness-110"
+        isSelected ? "ring-1 ring-accent border-accent z-10" : "border-sky-400/50 hover:border-sky-300/70 hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-white/30"
       }`}
       style={{
         backgroundColor: "color-mix(in srgb, #0ea5e9 38%, var(--bg-2, #1b1b1d))",
@@ -169,7 +169,6 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
         width: `max(1px, calc(${Math.max(width, 40)}px - var(--timeline-clip-inset, 0px) * 2))`,
         marginLeft: "var(--timeline-clip-inset, 0px)",
         willChange: interacting ? "transform, width" : "auto",
-        transition: interacting ? "none" : "opacity 150ms, box-shadow 150ms",
       }}
     >
       {introWidth > 2 && (

@@ -10,6 +10,21 @@ pnpm --filter @openreel/desktop perf:budget        # 3 harness runs, fail when a
 pnpm --filter @openreel/desktop perf:budget -- --from a.json b.json   # check saved runs, no launch
 ```
 
+## Measuring an installed build
+
+Use `--executable` to compare the actual installed binary with a local build. Each
+launch uses a temporary profile and MCP endpoint. Close the app first. On Apple
+silicon, check `env.application` in the cold results for `arch: "arm64"` and
+`translated: false`. If it reports translation, repeat with the matching Apple
+silicon release before investigating editor performance.
+
+```bash
+node apps/desktop/scripts/perf-harness.mjs --executable /Applications/OpenReel.app/Contents/MacOS/OpenReel --only cold,bench --cold-runs 3 --out installed.json
+```
+
+Use the development Electron executable for `--only trace` because the trace
+preload has to run before navigation.
+
 ## Scenarios
 
 | `--only` | What it measures |
@@ -209,9 +224,11 @@ Wall-clock numbers move 2-5x when other builds share the machine (load average 4
 the same build read 2.7-6.5 s spawn-to-editor), so the gate also records **renderer main-thread CPU
 time** from a Chromium content trace. `--only trace` (scenarios `traceCold` = click at once,
 `traceDwell` = click after 3 s) launches the app with `scripts/perf-trace-preload.cjs`
-(`electron --require`, starts `contentTracing` once `app` is ready, before the window exists),
-clicks "New project", stops the trace and `scripts/perf-trace.mjs` reads it. Every trace event
-carries `tdur`/`tts` (thread CPU time), which does not grow when the core is shared, unlike wall time.
+(`electron --require`, requests a JSON stream via Chromium's debugging protocol before navigation),
+clicks "New project", stops the trace and `scripts/perf-trace.mjs` reads it. The analyzer uses the
+renderer thread clock (`tts`) and event CPU durations (`tdur`). When Chromium
+backdates navigation to before renderer creation, CPU measurement starts at the
+first available thread clock. Wall time still includes the full navigation.
 
 | Metric (ms unless noted) | Meaning |
 |---|---|

@@ -730,6 +730,8 @@ declare global {
       renderCache?: OpenReelRenderCacheBridge;
       plughost?: OpenReelPlughostBridge;
       platform: "desktop";
+      /** Matching native installer when the Intel build is running through Rosetta. */
+      appleSiliconDownload?: string;
       publicOrigin: string;
       /** True for perf/e2e/CI/agent launches (computed in main, read synchronously in preload). Suppresses onboarding. */
       automation?: boolean;

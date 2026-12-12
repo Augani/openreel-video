@@ -27,7 +27,7 @@ vi.mock("../../hooks/useAnalytics", () => ({
   AnalyticsEvents: { PROJECT_CREATED: "project_created" },
 }));
 
-type OpenReelWindow = { openreel?: { platform: "desktop" } };
+type OpenReelWindow = { openreel?: { platform: "desktop"; appleSiliconDownload?: string } };
 const win = window as unknown as OpenReelWindow;
 
 beforeEach(() => {
@@ -50,6 +50,18 @@ afterEach(() => {
 });
 
 describe("WelcomeScreen first-run band", () => {
+  it("offers the native download in the welcome page only on translated Macs", () => {
+    const { rerender } = render(<WelcomeScreen />);
+    expect(screen.queryByText(/Apple silicon/)).toBeNull();
+
+    const url = "https://github.com/Augani/openreel-video/releases/download/v2.0.0/OpenReel-2.0.0-arm64.dmg";
+    win.openreel = { platform: "desktop", appleSiliconDownload: url };
+    rerender(<WelcomeScreen />);
+    const link = screen.getByRole("link", { name: /Apple silicon/ });
+    expect(link).toHaveAttribute("href", url);
+    expect(screen.getByTestId("welcome-scroller")).toContainElement(link);
+  });
+
   it("shows the band above the format cards without hiding or renaming them", () => {
     render(<WelcomeScreen />);
     expect(screen.getByRole("group", { name: "Choose how to start" })).toBeInTheDocument();

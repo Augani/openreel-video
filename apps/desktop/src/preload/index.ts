@@ -1,11 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CHANNELS } from "../shared/channels";
+import { appleSiliconDownload } from "../shared/apple-silicon";
 import { AUDIO_WARM_ARGUMENT } from "../shared/audio-warm";
 import { installAudioWarmFrame } from "./audio-warm-frame";
 import type { McpBridgeRequest } from "../shared/mcp";
 
 contextBridge.exposeInMainWorld("openreel", {
   platform: "desktop",
+  appleSiliconDownload: appleSiliconDownload(process.argv),
   publicOrigin: "https://openreel-3pq.pages.dev",
   // Synchronous so it is known before first render. Anything but `true` (including a failed call) is false.
   automation: ((): boolean => {

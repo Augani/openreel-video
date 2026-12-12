@@ -40,6 +40,21 @@ describe("analyzeTrace", () => {
     expect(m.totalCpuMs).toBe(720);
   });
 
+  it("uses the first renderer thread clock when Chromium backdates navigationStart", () => {
+    const events = syntheticTrace();
+    Object.assign(events[0], { tts: undefined });
+    events.push(span("RunTask", 10_000, 100, 80));
+    const m = analyzeTrace(events.reverse());
+    expect(m.startupWallMs).toBe(300);
+    expect(m.startupCpuMs).toBe(174);
+    expect(m.totalCpuMs).toBe(714);
+  });
+
+  it("rejects missing CPU clocks instead of silently reporting null", () => {
+    const events = syntheticTrace().map(e => ({ ...e, tts: undefined }));
+    expect(() => analyzeTrace(events)).toThrow(/thread clocks/);
+  });
+
   it("attributes agent-stack compile time to the warm-up window, not the enter window", () => {
     const m = analyzeTrace(syntheticTrace());
     expect(m.agentStackCompileBeforeClickCpuMs).toBe(7);

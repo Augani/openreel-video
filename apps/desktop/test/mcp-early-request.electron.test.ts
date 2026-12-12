@@ -8,7 +8,7 @@ import path from "node:path";
  * Real Electron (Playwright `_electron`): an MCP client that talks to the app in the first
  * moments after the window is created must get a correct answer, not a timeout.
  *
- * The renderer defers the agent/MCP stack (an ~860 KB chunk) until the editor warm-up settled, and
+ * The renderer defers the agent/MCP stack (an ~860 KB chunk) until the first request, and
  * main's bridge sends a request over IPC to a window that may still be loading. Fix under test
  * (17a08df1 and the renderer-ready queue in the main bridge): the IPC handler is registered
  * immediately and the request waits for the stack instead of being dropped.
