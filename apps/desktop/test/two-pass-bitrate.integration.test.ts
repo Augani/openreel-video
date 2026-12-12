@@ -1,3 +1,4 @@
+import { exportProbe, exportSidecar } from "./export-sidecar";
 import { vi } from "vitest";
 import { execFileSync } from "node:child_process";
 
@@ -11,8 +12,8 @@ function findOnPath(name: string): string | null {
   }
 }
 
-const ffmpegBin = findOnPath("ffmpeg");
-const ffprobeBin = findOnPath("ffprobe");
+const ffmpegBin = exportSidecar ?? findOnPath("ffmpeg");
+const ffprobeBin = exportProbe(ffmpegBin ?? undefined) ?? findOnPath("ffprobe");
 vi.mock("../src/main/sidecar/ffmpeg-path", () => ({ resolveFfmpegPath: () => ffmpegBin ?? "ffmpeg" }));
 
 import { describe, it, expect } from "vitest";

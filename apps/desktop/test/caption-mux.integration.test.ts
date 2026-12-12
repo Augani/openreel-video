@@ -1,3 +1,4 @@
+import { exportProbe, exportSidecar } from "./export-sidecar";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,8 +9,8 @@ vi.mock("../src/main/sidecar/ffmpeg-path", () => ({ resolveFfmpegPath: () => "ff
 
 import { buildFfmpegArgs, type ExportArgs } from "../src/main/sidecar/export-job";
 
-const FFMPEG = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => existsSync(p));
-const FFPROBE = FFMPEG?.replace(/ffmpeg$/, "ffprobe");
+const FFMPEG = exportSidecar ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => existsSync(p));
+const FFPROBE = exportProbe(FFMPEG);
 
 const SRT = "1\n00:00:01,000 --> 00:00:02,500\nHello broadcast\n\n2\n00:00:03,000 --> 00:00:04,500\nSecond cue\n";
 // "Hello" at 1.00 s to 3.00 s (29.97 non-drop), hand-checked in core scc.test.ts.

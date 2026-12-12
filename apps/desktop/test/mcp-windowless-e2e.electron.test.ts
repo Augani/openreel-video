@@ -16,6 +16,8 @@
  *   VITE_OPENREEL_E2E=1 pnpm --filter @openreel/desktop build
  *   OPENREEL_DESKTOP_MCP_E2E=1 pnpm exec vitest run test/mcp-windowless-e2e.electron.test.ts   (from apps/desktop)
  */
+import { spawnShim } from "./mcp-e2e-helpers";
+import { exportSidecar } from "./export-sidecar";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -150,7 +152,7 @@ d("MCP windowless workflow (real Electron, window minimized / hidden)", () => {
     const { _electron } = loadPlaywright();
     app = await _electron.launch({
       args: [desktopDir, `--user-data-dir=${userData}`],
-      env: { ...process.env, OPENREEL_MCP_ENDPOINT_FILE: endpointFile, OPENREEL_FFMPEG_PATH: FFMPEG },
+      env: { ...process.env, OPENREEL_MCP_ENDPOINT_FILE: endpointFile, OPENREEL_FFMPEG_PATH: exportSidecar ?? FFMPEG },
       timeout: 120_000,
     });
     for (let i = 0; i < 400; i++) {
@@ -299,6 +301,30 @@ d("MCP windowless workflow (real Electron, window minimized / hidden)", () => {
     expect(metadata.isError, metadata.text).toBe(false);
     expect(metadata.data.samples[0].mode).toBe("source");
   }, 60_000);
+
+  it("discovers tools and receives images through the compact stdio shim, preserving path checks", async () => {
+    const shim = spawnShim(path.join(work, "mcp-endpoint.json"), ["--compact"]);
+    const invoke = async (name: string, args: object) => {
+      const response = await shim.request({ method: "tools/call", params: { name, arguments: args } });
+      expect(response.error).toBeUndefined();
+      return response.result;
+    };
+    try {
+      const list = await shim.request({ method: "tools/list" });
+      expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["search_editor_tools", "run_editor_tool"]);
+      const schema = await invoke("search_editor_tools", { query: "inspect_frames" });
+      expect(schema.structuredContent.inputSchema.properties.frames.type).toBe("array");
+      const frame = await invoke("run_editor_tool", { name: "inspect_frames", argumentsJson: JSON.stringify({ frames: [8] }) });
+      expect(frame.content[1]).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+      const refused = await invoke("run_editor_tool", {
+        name: "import_media_from_path", argumentsJson: JSON.stringify({ paths: [path.join(outside, "secret.mp4")] }),
+      });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toContain("OUTSIDE_ALLOWED_ROOTS");
+    } finally {
+      shim.kill();
+    }
+  }, 90_000);
 
   it("exports to an outputPath with the window minimized, and again hidden", async () => {
     await setWindow("minimize");

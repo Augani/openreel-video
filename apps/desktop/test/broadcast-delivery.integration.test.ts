@@ -8,16 +8,17 @@
  *  - 8 mono PCM tracks (stereo mix on 1-2, silence after) in MXF and MOV, with the stream count and channel content checked;
  *  - a start timecode written to MXF and MOV (including drop frame) and read back by the importer's probe.
  *
- * Skipped when ffmpeg / ffprobe are not installed (Homebrew path, or OPENREEL_FFMPEG_PATH next to an ffprobe)
+ * Skipped when ffmpeg / ffprobe are not installed
  * or the ffmpeg lacks libx264 / mpeg2video (the AVC-Intra tests need libx264).
  */
+import { exportProbe, exportSidecar } from "./export-sidecar";
 import { vi } from "vitest";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-const ffmpegCandidates = [process.env.OPENREEL_FFMPEG_PATH, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].filter((p): p is string => Boolean(p));
+const ffmpegCandidates = [exportSidecar, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].filter((p): p is string => Boolean(p));
 const ffmpegBin = ffmpegCandidates.find((p) => existsSync(p));
-const ffprobeBin = ffmpegBin ? path.join(path.dirname(ffmpegBin), "ffprobe") : undefined;
+const ffprobeBin = exportProbe(ffmpegBin);
 if (ffmpegBin) process.env.OPENREEL_FFMPEG_PATH = ffmpegBin;
 
 vi.mock("electron", () => ({ app: { isPackaged: false } }));

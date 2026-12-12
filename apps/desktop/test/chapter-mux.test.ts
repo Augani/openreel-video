@@ -1,3 +1,4 @@
+import { exportProbe, exportSidecar } from "./export-sidecar";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,8 +12,8 @@ import { buildFfmpegArgs, canHoldChapters, chapterMuxArgs, type ExportArgs } fro
 import { isChaptersMetadata } from "../src/main/ipc/export";
 import { chaptersToFfMetadata, deliveryChapters } from "../../../packages/core/src/export/chapters";
 
-const FFMPEG = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => existsSync(p));
-const FFPROBE = FFMPEG?.replace(/ffmpeg$/, "ffprobe");
+const FFMPEG = exportSidecar ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => existsSync(p));
+const FFPROBE = exportProbe(FFMPEG);
 
 const base = (extra: Partial<ExportArgs> = {}): ExportArgs =>
   ({

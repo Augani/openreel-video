@@ -86,8 +86,8 @@ export interface ShimProcess {
   kill(): void;
 }
 
-export function spawnShim(endpointFile: string): ShimProcess {
-  const child: ChildProcessWithoutNullStreams = spawn(process.execPath, [builtShim], {
+export function spawnShim(endpointFile: string, args: string[] = []): ShimProcess {
+  const child: ChildProcessWithoutNullStreams = spawn(process.execPath, [builtShim, ...args], {
     env: { ...process.env, OPENREEL_MCP_ENDPOINT_FILE: endpointFile },
     stdio: ["pipe", "pipe", "pipe"],
   });

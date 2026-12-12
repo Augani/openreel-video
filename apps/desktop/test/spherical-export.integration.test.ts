@@ -4,13 +4,14 @@
  * finished file, shifting every chunk offset. ffprobe reads the side data back and ffmpeg decodes every frame, which would
  * fail if an offset were wrong. Skipped when ffmpeg / ffprobe are not installed.
  */
+import { exportProbe, exportSidecar } from "./export-sidecar";
 import { vi } from "vitest";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-const ffmpegCandidates = [process.env.OPENREEL_FFMPEG_PATH, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].filter((p): p is string => Boolean(p));
+const ffmpegCandidates = [exportSidecar, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].filter((p): p is string => Boolean(p));
 const ffmpegBin = ffmpegCandidates.find((p) => existsSync(p));
-const ffprobeBin = ffmpegBin ? path.join(path.dirname(ffmpegBin), "ffprobe") : undefined;
+const ffprobeBin = exportProbe(ffmpegBin);
 if (ffmpegBin) process.env.OPENREEL_FFMPEG_PATH = ffmpegBin;
 
 vi.mock("electron", () => ({ app: { isPackaged: false } }));
