@@ -1,6 +1,6 @@
 # Connecting an agent to OpenReel (MCP)
 
-The OpenReel desktop app runs a local [Model Context Protocol](https://modelcontextprotocol.io) server. Any MCP client can create projects, import media, edit, and export through the same tools as the built-in chat. The app does not need an editor window in front, or even visible.
+The OpenReel desktop app runs a local [Model Context Protocol](https://modelcontextprotocol.io) server. Any MCP client can create projects, import media, edit, and export through the desktop tool catalog. The app does not need an editor window in front, or even visible.
 
 Everything below is also in the app: **Settings → MCP** has live copy buttons, a live tool count and a connection indicator, and first-run onboarding offers the same steps as a "Connect an agent" card.
 
@@ -30,6 +30,16 @@ Open **Settings → MCP**. The snippets there already contain your real path. Fo
 | Development build | `apps/desktop/dist/mcp-shim/index.js` |
 
 If a path contains spaces, quote it in a shell. The snippets in the app do this for you.
+
+## Compact mode
+
+If your client has a small tool limit or context window, add `"--compact"` after the shim path in the existing `args` array and restart the client.
+
+```json
+{"mcpServers":{"openreel":{"command":"node","args":["/path/to/mcp-shim/index.js","--compact"]}}}
+```
+
+This opt-in mode advertises two functions. Search with `search_editor_tools` and `{"query":"overlay"}`. Search an exact name such as `inspect_frames` to receive the full schema. Call `run_editor_tool` with `{"name":"inspect_frames","argumentsJson":"{\"frames\":[0,24]}"}`. The shim forwards the named call to the running editor. Path checks, approval policy, error messages and image results still travel through the desktop server. Treat the run function as capable of destructive edits. For clients that manage approvals by individual tool name, use the default full catalog.
 
 ## Claude Code
 

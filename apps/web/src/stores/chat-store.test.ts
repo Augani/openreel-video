@@ -70,7 +70,7 @@ vi.mock("./project-store", () => ({
   },
 }));
 
-import { useChatStore } from "./chat-store";
+import { useChatStore, withoutFrameImages } from "./chat-store";
 import { useChatHistoryStore } from "./chat-history-store";
 
 type RunTurnImpl = (input: RunTurnInput) => Promise<RunTurnResult>;
@@ -1049,4 +1049,14 @@ describe("continue notice contract", () => {
       expect(CONTINUE_NOTICE_PATTERN.test(notice)).toBe(true);
     }
   });
+});
+
+it("does not replay frame images on later turns or after changing model providers", () => {
+  const history = withoutFrameImages([{ role: "tool", results: [{
+    isError: false, toolUseId: "a", content: [
+      { type: "text", text: "measurements" },
+      { type: "image", source: { type: "base64", data: "private-frame", media_type: "image/jpeg" } },
+    ],
+  }] }]);
+  expect(history).toEqual([{ role: "tool", results: [{ isError: false, toolUseId: "a", content: "measurements" }] }]);
 });

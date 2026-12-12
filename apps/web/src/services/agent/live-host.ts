@@ -185,9 +185,10 @@ function normalizeRenderQueueScale(
 export class LiveEditorHost implements EditingHost {
   private jobRunner?: JobRunner;
   private appliedInTxn = 0;
-  readonly multicam: MulticamHostBridge = createMulticamHostBridge((timeMs) =>
-    this.runJob("exportFrame", { time: timeMs / 1_000 }),
-  );
+  readonly multicam: MulticamHostBridge = createMulticamHostBridge(async (timeMs) => {
+    const frame = await this.inspectFrames({ times: [timeMs / 1_000] });
+    return { ok: frame.ok, data: frame.data, image: frame.image, error: frame.error?.message };
+  });
 
   readonly sceneDetection = createSceneDetectionBridge();
   readonly scopes = createScopesBridge();
@@ -208,6 +209,16 @@ export class LiveEditorHost implements EditingHost {
 
   setJobRunner(runner: JobRunner): void {
     this.jobRunner = runner;
+  }
+
+  getFullProject(): Project {
+    this.requireOpenProject();
+    return useProjectStore.getState().getFullProject();
+  }
+
+  async inspectFrames(request: import("@openreel/agent/visual-tools").FrameRequest) {
+    const { inspectFrames } = await import("./frame-inspection");
+    return inspectFrames(this.getFullProject(), request);
   }
 
   getProject(): Project {

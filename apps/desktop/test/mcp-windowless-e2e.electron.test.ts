@@ -282,6 +282,24 @@ d("MCP windowless workflow (real Electron, window minimized / hidden)", () => {
     expect(clips.text).toContain(mediaId);
   }, 120_000);
 
+  it("returns an MCP image and compact metadata without a visible monitor", async () => {
+    await setWindow("hide");
+    const response = await rpc({
+      jsonrpc: "2.0", id: nextId++, method: "tools/call",
+      params: { name: "inspect_frames", arguments: { frames: [0, 12, 24], maxSize: 256 } },
+    });
+    expect(response.error).toBeUndefined();
+    const [text, picture] = response.result.content;
+    expect(response.result.isError, text.text).not.toBe(true);
+    expect(text.text).not.toContain("base64");
+    expect(JSON.parse(text.text.split("\n\n")[1]).samples.map((sample: { frame: number }) => sample.frame)).toEqual([0, 12, 24]);
+    expect(picture).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+    expect(Buffer.from(picture.data, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
+    const metadata = await call("inspect_frames", { mediaId, times: [0.5], includeImage: false });
+    expect(metadata.isError, metadata.text).toBe(false);
+    expect(metadata.data.samples[0].mode).toBe("source");
+  }, 60_000);
+
   it("exports to an outputPath with the window minimized, and again hidden", async () => {
     await setWindow("minimize");
     await sleep(300);

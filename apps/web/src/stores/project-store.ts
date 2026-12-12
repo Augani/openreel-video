@@ -756,8 +756,21 @@ let autoSaveInitializationPromise: Promise<void> | null = null;
 let autoSaveNotificationsInitialized = false;
 
 /**
- * Create the project store
+ * Actions dispatched through executeAction (agent tools, MCP, batch actions)
+ * that change what the effects bridge renders for a clip: its effect stack or
+ * its colour grade. The bridge is a derived cache of the project, so it has to
+ * be refreshed with the action or the paused preview keeps the old look.
  */
+const EFFECTS_BRIDGE_SYNC_ACTIONS = new Set<string>([
+  "clip/setColorGrading",
+  "clip/duplicate",
+  "clip/restore",
+  "clip/rippleRestore",
+  "clip/merge",
+]);
+const actionNeedsEffectsBridgeSync = (type: string): boolean =>
+  type.startsWith("effect/") || EFFECTS_BRIDGE_SYNC_ACTIONS.has(type);
+
 const TITLE_ENGINE_SYNC_ACTIONS = new Set<string>([
   "text/update",
   "style/applyText",
@@ -3024,6 +3037,10 @@ export const useProjectStore = create<ProjectState>()(
             syncOverlayEnginesFromProject(publishedProject);
             syncProjectEffectsBridge(publishedProject, previousProject);
             syncProjectTransitionsBridge(publishedProject, previousProject);
+          } else if (actionNeedsEffectsBridgeSync(action.type)) {
+            // The dedicated store methods (addVideoEffect, updateColorGrading...)
+            // sync the bridge themselves; actions that arrive here directly do not.
+            syncProjectEffectsBridge(publishedProject);
           }
           if (TITLE_ENGINE_SYNC_ACTIONS.has(action.type)) {
             // Keep the TitleEngine copy of text clips current so later

@@ -88,6 +88,8 @@ interface SettingsState {
   agentAutoConfirm: boolean;
   /** Agent chat: plan tools without applying mutations. */
   agentDryRun: boolean;
+  /** Allow the in-app assistant to send requested source and timeline images. */
+  agentFrameImages: boolean;
 
   // Session-scoped API caches (cleared on session lock, not persisted)
   cachedElevenLabsVoices: Array<{ voice_id: string; name: string; category: string; labels: Record<string, string>; preview_url?: string }> | null;
@@ -110,6 +112,7 @@ interface SettingsState {
   setMcpAutoAllowTrustedLocal: (enabled: boolean) => void;
   setAgentAutoConfirm: (enabled: boolean) => void;
   setAgentDryRun: (enabled: boolean) => void;
+  setAgentFrameImages: (enabled: boolean) => void;
   setDefaultAggregator: (provider: AggregatorProvider) => void;
   setElevenLabsModel: (model: string) => void;
   addFavoriteVoice: (voice: { voiceId: string; name: string; previewUrl?: string }) => void;
@@ -149,6 +152,7 @@ export const useSettingsStore = create<SettingsState>()(
         mcpAutoAllowTrustedLocal: true,
         agentAutoConfirm: false,
         agentDryRun: false,
+        agentFrameImages: true,
 
         cachedElevenLabsVoices: null,
         cachedElevenLabsModels: null,
@@ -183,6 +187,8 @@ export const useSettingsStore = create<SettingsState>()(
           set({ mcpAutoAllowTrustedLocal: enabled }),
 
         setAgentAutoConfirm: (enabled: boolean) => set({ agentAutoConfirm: enabled }),
+
+        setAgentFrameImages: (enabled: boolean) => set({ agentFrameImages: enabled }),
 
         setAgentDryRun: (enabled: boolean) => set({ agentDryRun: enabled }),
 
@@ -301,6 +307,7 @@ export const useSettingsStore = create<SettingsState>()(
           mcpAutoAllowTrustedLocal: state.mcpAutoAllowTrustedLocal,
           agentAutoConfirm: state.agentAutoConfirm,
           agentDryRun: state.agentDryRun,
+          agentFrameImages: state.agentFrameImages,
         }),
       },
     ),

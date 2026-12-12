@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { MobileBlocker, isMobileBrowser, supportsBrowserEditing } from "./components/MobileBlocker";
 import "./index.css";
 import { AppProviders } from "./components/AppProviders";
 import { registerServiceWorker } from "./services/service-worker";
@@ -17,19 +18,25 @@ performance.mark("openreel:entry");
 initWebI18n();
 followLanguageDictionary();
 
-// Camera RAW is developed off the main thread.
-installRawWorker();
-startRawThumbnailSync();
+const isDesktop =
+  typeof window !== "undefined" && window.openreel?.platform === "desktop";
 
-if (import.meta.env.VITE_OPENREEL_E2E === "1") {
+const mobile = !isDesktop && isMobileBrowser(navigator);
+const blocked = mobile || (!isDesktop && !supportsBrowserEditing());
+
+if (!blocked) {
+  installRawWorker();
+  startRawThumbnailSync();
+  void registerServiceWorker();
+  void initCustomFonts();
+}
+
+if (!blocked && import.meta.env.VITE_OPENREEL_E2E === "1") {
   void import("./e2e-hook").then(async (module) => {
     await module.prepareE2EHook();
     module.installE2EHook();
   });
 }
-
-const isDesktop =
-  typeof window !== "undefined" && window.openreel?.platform === "desktop";
 
 // Desktop native decode, path hydration and the ffmpeg export backend are desktop-only, so they load as a
 // separate chunk instead of sitting in the web entry. The first render waits for them (in parallel with the
@@ -64,13 +71,6 @@ if (isDesktop) void import("./services/native-plugin-report").then((report) => r
 // chunk's synchronous evaluation compete with (and delay) the welcome screen's first
 // render by ~300 ms on a cold launch.
 
-registerServiceWorker().then((registration) => {
-  if (registration) {
-  }
-});
-
-void initCustomFonts();
-
 const root = document.getElementById("root")!;
 
 async function renderCompositionWindow(compositionId: string): Promise<void> {
@@ -85,6 +85,10 @@ async function renderCompositionWindow(compositionId: string): Promise<void> {
 }
 
 async function renderApplication(): Promise<void> {
+  if (blocked) {
+    ReactDOM.createRoot(root).render(<MobileBlocker mobile={mobile} />);
+    return;
+  }
   // A hidden worker window of a parallel export renders segments or audio and shows nothing.
   const worker = isDesktop ? segmentWorkerFromHash(window.location.hash) : null;
   if (worker) {

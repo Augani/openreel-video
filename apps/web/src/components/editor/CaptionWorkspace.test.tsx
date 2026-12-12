@@ -12,6 +12,7 @@ import type { Clip, MediaItem } from "@openreel/core";
 let phone = true;
 const resizeListeners = new Set<() => void>();
 beforeEach(() => {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone) Mobile");
   phone = true; resizeListeners.clear();
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: phone, media: query, onchange: null,
     addEventListener: (_type: string, listener: unknown) => resizeListeners.add(listener as () => void),

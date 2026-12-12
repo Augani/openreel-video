@@ -2,7 +2,7 @@
 
 # OpenReel Agent — Capability Reference
 
-The agent exposes **494 tools** spanning read/observe, project, track, clip, transform, effect, color, speed, audio, subtitle, keyframe, transition, marker, text and graphics domains — plus `execute_action` and `batch_actions` escape hatches for any capability without a dedicated tool.
+The agent exposes **499 tools** spanning read/observe, project, track, clip, transform, effect, color, speed, audio, subtitle, keyframe, transition, marker, text and graphics domains — plus `execute_action` and `batch_actions` escape hatches for any capability without a dedicated tool.
 
 ## Tools
 
@@ -50,6 +50,9 @@ The agent exposes **494 tools** spanning read/observe, project, track, clip, tra
 - **sample_keyframes** (read-only) — Evaluate a clip's animated transform and keyframed values at clip-local times (seconds) with the same evaluator the preview and export use: easing, Bezier handles, Auto/Continuous tangents and spatial motion paths included. Returns { time, values } where values maps property to number (position.x, position.y, scale.x, ...).
 - **get_clip_time_interpolation** (read-only) — Read the Time Interpolation mode and Optical Flow quality of a clip.
 - **get_vr_properties** (read-only) — Read immersive video properties: the active sequence's VR properties, and for clipId / mediaId the effective, overridden and detected (spherical metadata or 2:1 hint) properties of the source.
+- **review_timeline** (read-only) — Check the active sequence for potential gaps across visible picture tracks, clips of at most shortFrames frames (default 3), missing source references and overlapping captions. Returns up to 50 findings with IDs and inspectAt seconds for inspect_frames. Use offset to page. These are structural hints, not proof of an error.
+- **inspect_frames** (read-only) — See the composited timeline including pending edits or pass mediaId for original footage. Supply times in seconds OR zero-based integer frames (1-9), default playhead or source start. Returns an ordered contact sheet and per-frame IDs and luma. compareEffects shows pairs with clip effects and grading bypassed then enabled (up to 4 times). maxSize is the longest tile edge, 96-1280. Set includeImage=false for text-only models. No seek or file export.
+- **describe_video_effects** (read-only) — List effect types for create_custom_effect, or pass up to 12 types to get exact parameter keys, ranges and animatable properties. Values for recipes are normalized.
 
 ## motion
 - **rig_humanoid_model** (expensive) — Run the desktop Blender rigging backend to create or repair a humanoid armature for a GLB/glTF model and export a rigged GLB. Use inspect_3d_model first to confirm meshes/armature/animations. Provide modelUrl directly, or resolve an existing model with compositionId+layerId(+objectId), sceneId+creationObjectId, or assetId. outputPath is optional; when omitted the desktop backend writes a temporary GLB and returns outputUrl/outputPath. overwriteExisting=true replaces an existing armature; false preserves one when present.
@@ -380,6 +383,7 @@ The agent exposes **494 tools** spanning read/observe, project, track, clip, tra
 - **delete_effect_preset** (destructive) — Delete a saved effect preset (clips that already used it keep their effects). One undo step.
 - **import_effect_presets** — Import effect presets from JSON text produced by export_effect_presets (or a single preset object). The file is validated strictly; presets are added to the project library and never overwrite existing ones. Returns the new presetIds. One undo step.
 - **reframe_360_to_flat** — Make a flat edit from 360 footage: adds a VR Projection effect (mode rectilinear) to the clip with a view aimed at pan (yaw, degrees to the right), tilt (degrees up), roll and fov (horizontal field of view, 10-170, default 90), and sets the clip to Cover so the view fills the sequence. The view aspect defaults to the sequence's, so use a flat sequence (for example 1920x1080); the clip's source layout (mono / over-under / side-by-side) is read from its VR Properties. Returns effectId: keyframe pan / tilt / roll / fov with the effect keyframe tools (angles interpolate along the shorter arc). One undo step.
+- **create_custom_effect** — Compose 1–12 editable effects in order, append to clipId and save a reusable named relative preset. Each step has type, params and optional animation points {param, at, value, easing}. at is a fraction of clip duration (0–1). Use describe_video_effects for normalized ranges. Returns presetId and effectIds. Verify with inspect_frames.
 
 ## color
 - **set_color_grading** — Set a clip's color grading (wheels/curves/lut/hsl/temp/tint).
@@ -501,6 +505,7 @@ The agent exposes **494 tools** spanning read/observe, project, track, clip, tra
 - **set_template_parameter** — Change exposed controls of a placed graphic. "graphicId" comes from insert_graphic_template / list_graphic_templates. Give either "parameterId" + "value" or "values" ({id: value, ...}) to set several at once in one undo step. Text controls take strings, color controls #hex / rgba(), slider/number controls numbers (clamped to the range), checkbox controls true/false (shows or hides a layer), position controls {"x":960,"y":540} in 1920x1080 design pixels.
 - **save_graphic_template** — Save a placed graphic (with its current control values as the new defaults, its edited layers and controls) as a reusable template in the user's library, listed by list_graphic_templates under category "custom". "graphicId" is the placed graphic, "name" the new template name. Does not change the project (no undo step). The user can export it as a .openreel-template file from the Inspector.
 - **set_sequence_frame_size** — Change the active sequence frame size ("width", "height" in pixels). By default ("scaleGraphics" true) every graphic template, text, shape and SVG clip of the sequence is rescaled so it keeps its proportion to the frame (a 1080p title stays inside a 640x360 frame); pass "scaleGraphics": false to change only the canvas. One undo step. Use update_project_settings for fps/sample rate.
+- **add_media_overlay** — Place a library image or video as picture-in-picture on a new top track. startTime, duration, optional sourceIn in seconds. Defaults to bottom-right, scale 0.3 of contained size, margin 0.04 of frame, opacity 1 and muted audio (volume 0). Returns clipId for further transforms, animation and effects.
 
 ## raw
 - **execute_action** (destructive) — Escape hatch: dispatch any underlying editor action by type + params. Use get_capabilities and the action catalog for valid types.

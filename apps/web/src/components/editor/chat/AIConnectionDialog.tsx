@@ -131,6 +131,7 @@ function ConnectionForm({ onClose }: { onClose: () => void }) {
   const rememberAvailable = canRememberAIKey();
   const [remember, setRemember] = useState(connection.remember);
   const [modelOpen, setModelOpen] = useState(false);
+  const [frameImages, setFrameImages] = useState(useSettingsStore.getState().agentFrameImages);
   const [dryRun, setDryRun] = useState(useSettingsStore.getState().agentDryRun);
   const [autoConfirm, setAutoConfirm] = useState(
     useSettingsStore.getState().agentAutoConfirm,
@@ -359,6 +360,10 @@ function ConnectionForm({ onClose }: { onClose: () => void }) {
           <Switch checked={!dryRun} onCheckedChange={(v) => setDryRun(!v)} />
         </label>
         <label>
+          {t("Send requested frames to the model")}
+          <Switch checked={frameImages} onCheckedChange={setFrameImages} />
+        </label>
+        <label>
           {t("Approve destructive edits automatically")}
           <Switch checked={autoConfirm} onCheckedChange={setAutoConfirm} />
         </label>
@@ -389,6 +394,7 @@ function ConnectionForm({ onClose }: { onClose: () => void }) {
                 validate();
                 connection.configure({ ...draft, ...(rememberAvailable ? { remember } : {}) });
                 useSettingsStore.getState().setAgentDryRun(dryRun);
+                useSettingsStore.getState().setAgentFrameImages(frameImages);
                 useSettingsStore.getState().setAgentAutoConfirm(autoConfirm);
                 useUIStore.getState().setPanelVisible("agentChat", true);
                 onClose();

@@ -24,6 +24,7 @@ export function buildSystemPrompt(
     "- Refer to clips by `clipId` (from list_clips/get_clip). You may also pass `clipIndex` or `atSec` and the tool will resolve the clip.",
     "- Read before you write: use get_editor_state, list_clips, get_clip, and get_capabilities to ground your edits in valid ids and enum values.",
     "- Prefer the specific tool for a task; use execute_action only for capabilities without a dedicated tool.",
+    "- Review footage with inspect_frames using mediaId, then check the edited timeline without mediaId. Use compareEffects to verify a look. For picture-in-picture use add_media_overlay. For reusable animated looks use describe_video_effects then create_custom_effect.",
     "- Existing clips on the main editor timeline are fully editable. Use trim_clip/split_clip, set_clip_transform, add_keyframe/set_clip_keyframes, set_clip_speed/set_speed_ramp, add_video_effect, the audio tools, and add_transition as requested. Do not claim that a capability is unavailable when its tool appears below.",
     "- Do not confuse main-timeline clip animation with Motion Creator. For an existing clip, use the clip transform/keyframe tools; use Motion tools only when the user asks for a Motion composition or motion-graphics layers.",
     "- Use duplicate_track for timeline-backed video/image/audio tracks. For repeated Motion styling, use transfer_motion_effect_stack or transfer_motion_mask_stack so animated parameters, expressions, ordering, and independent ids are preserved across target layers.",

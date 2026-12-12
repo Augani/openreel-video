@@ -7,7 +7,6 @@ import {
   Suspense,
 } from "react";
 import { ToastContainer } from "./components/Toast";
-import { MobileBlocker } from "./components/MobileBlocker";
 import { WelcomeScreen } from "./components/welcome";
 import { useUIStore } from "./stores/ui-store";
 import { useProjectStore } from "./stores/project-store";
@@ -277,7 +276,6 @@ function App() {
 
   return (
     <div className="h-screen h-[100dvh] w-screen bg-background text-text-primary overflow-hidden">
-      <MobileBlocker />
       <Suspense fallback={null}>
         <KieAIPollerHost />
       </Suspense>

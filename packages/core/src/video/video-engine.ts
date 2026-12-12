@@ -189,6 +189,10 @@ const DEFAULT_CACHE_CONFIG: FrameCacheConfig = {
 interface FrameRenderOptions {
   textClips?: TextClip[];
   shapeClips?: ShapeClip[];
+  svgClips?: Project["svgClips"];
+  stickerClips?: Project["stickerClips"];
+  /** Inspection must report offline footage instead of silently returning an empty frame. */
+  strictMedia?: boolean;
   realtime?: boolean;
   /** Export "Timecode burn-in": drawn last, over every track, adjustment layer and caption. */
   timecodeBurnIn?: TimecodeBurnInSettings;
@@ -997,10 +1001,10 @@ export class VideoEngine {
     this.sequencePixelAspect = normalizeSequencePar(settings.pixelAspectRatio);
     this.burnInSource = createBurnInSource(project);
 
-    const activeTextClips = this.getActiveTextClips(timeline, time);
-    const activeShapeClips = this.getActiveShapeClips(timeline, time);
-    const activeSVGClips = this.getActiveSVGClips(timeline, time);
-    const activeStickerClips = this.getActiveStickerClips(timeline, time);
+    const activeTextClips = this.getActiveTextClips(timeline, time, options.textClips);
+    const activeShapeClips = this.getActiveShapeClips(timeline, time, options.shapeClips);
+    const activeSVGClips = this.getActiveSVGClips(timeline, time, options.svgClips);
+    const activeStickerClips = this.getActiveStickerClips(timeline, time, options.stickerClips);
     const activeSubtitles = this.getActiveSubtitles(timeline, time);
 
 
@@ -1260,7 +1264,10 @@ export class VideoEngine {
           const mediaItem = mediaLibrary.items.find(
             (m) => m.id === clipInfo.mediaId,
           );
-          if (!mediaItem?.blob) continue;
+          if (!mediaItem?.blob) {
+            if (options.strictMedia) throw new Error("Media unavailable for clip " + clip.id);
+            continue;
+          }
 
           let bitmap: ImageBitmap | null = null;
           let bitmapFromCache = false;
@@ -1375,6 +1382,9 @@ export class VideoEngine {
             }
           }
 
+          if (options.strictMedia && !bitmap && !hdrNativeFrame) {
+            throw new Error("Unable to decode clip " + clip.id + " at " + time + "s");
+          }
           if (bitmap && mediaItem.type === "video" && !hdrNativeFrame && !conformedByFallback) {
             // Pixel aspect ratio and field order: the frame leaves here at display shape and deinterlaced.
             const conform = frameConformFor(mediaItem);
@@ -2565,8 +2575,11 @@ export class VideoEngine {
     drawOverlayLayerWithBlend(ctx, textLayerCanvas, textClip, width, height);
   }
 
-  private getActiveTextClips(timeline: Timeline, time: number): TextClip[] {
-    const allTextClips = titleEngine.getAllTextClips();
+  private getActiveTextClips(
+    timeline: Timeline,
+    time: number,
+    allTextClips = titleEngine.getAllTextClips(),
+  ): TextClip[] {
     const visibleTrackIds = new Set(
       timeline.tracks.filter((track) => !track.hidden).map((track) => track.id),
     );
@@ -2578,8 +2591,11 @@ export class VideoEngine {
     });
   }
 
-  private getActiveShapeClips(timeline: Timeline, time: number): ShapeClip[] {
-    const allShapeClips = graphicsEngine.getAllShapeClips();
+  private getActiveShapeClips(
+    timeline: Timeline,
+    time: number,
+    allShapeClips = graphicsEngine.getAllShapeClips(),
+  ): ShapeClip[] {
     const visibleTrackIds = new Set(
       timeline.tracks.filter((track) => !track.hidden).map((track) => track.id),
     );
@@ -2594,8 +2610,8 @@ export class VideoEngine {
   private getActiveSVGClips(
     timeline: Timeline,
     time: number,
+    allSVGClips = graphicsEngine.getAllSVGClips(),
   ): import("../graphics/types").SVGClip[] {
-    const allSVGClips = graphicsEngine.getAllSVGClips();
     const visibleTrackIds = new Set(
       timeline.tracks.filter((track) => !track.hidden).map((track) => track.id),
     );
@@ -2610,8 +2626,8 @@ export class VideoEngine {
   private getActiveStickerClips(
     timeline: Timeline,
     time: number,
+    allStickerClips = graphicsEngine.getAllStickerClips(),
   ): import("../graphics/types").StickerClip[] {
-    const allStickerClips = graphicsEngine.getAllStickerClips();
     const visibleTrackIds = new Set(
       timeline.tracks.filter((track) => !track.hidden).map((track) => track.id),
     );

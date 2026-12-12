@@ -23,6 +23,7 @@ export type JobKind =
   | "exportGif";
 
 export interface JobResult {
+  readonly image?: import("./types").ToolResultImage;
   readonly ok: boolean;
   readonly data?: unknown;
   readonly error?: string;
@@ -656,6 +657,9 @@ export interface ExportMotionSceneResult {
  * same registry, executor, and loop drive any environment.
  */
 export interface EditingHost {
+  /** Include engine-owned overlay collections when planning a snapshot edit. */
+  getFullProject?(): Project;
+  inspectFrames?(request: import("./visual-tools").FrameRequest): Promise<import("./types").ToolResult>;
   /** The authoritative, serializable project. */
   getProject(): Project;
   /** Dispatch an action through the action system; records undo. */

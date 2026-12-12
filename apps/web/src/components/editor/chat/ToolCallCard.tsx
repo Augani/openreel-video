@@ -73,6 +73,9 @@ function ToolCallDetails({ call }: { call: ToolCallView }): JSX.Element {
           {call.result.summary}
           {call.result.error && !call.result.ok ? ` — ${call.result.error.message}` : ""}
         </div>
+        {call.result.image && (
+          <img className="mt-2 w-full rounded" src={call.result.image.dataUrl} alt={call.result.summary} />
+        )}
         {call.result.data !== undefined && (
           <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-bg-2 p-1.5 text-[10px]">
             {JSON.stringify(call.result.data, null, 2)}

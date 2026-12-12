@@ -7,6 +7,7 @@ import { TitleEngine } from "@openreel/core/text/title-engine";
 import type { Project, Action } from "@openreel/core";
 import type { EditingHost, TxnHandle, TextOverlayOptions, UpdateTextOverlayOptions } from "@openreel/agent";
 import { useProjectStore } from "../../stores/project-store";
+import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
 import { getMediaBridge, initializeMediaBridge } from "../../bridges/media-bridge";
 
@@ -33,6 +34,12 @@ export class EditingSession implements EditingHost {
   committed = false;
   constructor(private signal?: AbortSignal) {}
   requireOpenProject(): void { if (!useProjectStore.getState().hasOpenProject) throw new Error("Open a project first"); }
+  async inspectFrames(request: import("@openreel/agent/visual-tools").FrameRequest) {
+    const { inspectFrames } = await import("./frame-inspection");
+    const allowImages = useSettingsStore.getState().agentFrameImages !== false;
+    return inspectFrames(this.getProject(), allowImages ? request : { ...request, includeImage: false }, this.signal);
+  }
+
   getProject(): Project { this.requireOpenProject(); return this.draft; }
   capabilities() { return CAPABILITY_MANIFEST; }
   beginTransaction(): TxnHandle {

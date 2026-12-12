@@ -1,6 +1,6 @@
 {
   "name": "openreel",
-  "version": "0.1.2",
+  "version": "2.0.0",
   "private": true,
   "description": "Professional video, audio, and photo editing in your browser",
   "type": "module",

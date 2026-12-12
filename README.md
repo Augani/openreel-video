@@ -2,7 +2,7 @@
 
 **[English](README.md) | [简体中文](README.zh-CN.md)**
 
-> **The open source CapCut alternative. Professional video editing in your browser. No uploads. No installs. 100% open source.**
+> **Open-source video editing for desktop computers and desktop browsers.**
 
 OpenReel Video is a fully-featured browser-based video editor that runs entirely client-side. Built with React, TypeScript, WebCodecs, and WebGPU for professional-grade video editing without the need for expensive software or cloud processing.
 
@@ -16,9 +16,15 @@ Choose the editor language in **Project settings → Editor → Language**. Czec
 
 ---
 
+## OpenReel 2.0
+
+[Review the editing workflows](docs/releases/v2.0.0.md) or [connect an agent](docs/AGENT-GUIDE.md). Ask the assistant to check cuts, compare frames, add picture-in-picture and build animated effects. Use [compact MCP](docs/MCP-SETUP.md#compact-mode) for a client with a small context window.
+
+On mobile, get OpenReel Video for [iPhone](https://apps.apple.com/app/openreel-video/id6770714857) or [Android](https://play.google.com/store/apps/details?id=com.pythonxi.openreelvideo).
+
 ## Why OpenReel?
 
-- **100% Client-Side** - Your videos never leave your device. No uploads, no cloud processing, complete privacy.
+- **Local editing** - Standard editing runs on your device. Optional AI chat sends instructions, edit metadata and requested preview frames to your chosen endpoint. You can disable frame sharing.
 - **No Installation** - Works in Chrome/Edge. Just open and start editing.
 - **Professional Features** - Multi-track timeline, keyframe animations, color grading, audio effects, and more.
 - **GPU Accelerated** - WebGPU and WebCodecs for smooth 4K editing and fast exports.

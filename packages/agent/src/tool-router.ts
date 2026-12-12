@@ -5,6 +5,7 @@ import type { RegisteredTool } from "./registry";
 export const DEFAULT_AGENT_TOOL_LIMIT = 120;
 
 const ALWAYS_AVAILABLE = new Set([
+  "inspect_frames",
   "get_editor_state",
   "list_media",
   "list_tracks",
@@ -36,7 +37,7 @@ const ALWAYS_AVAILABLE = new Set([
 const MOTION_TERMS = /\b(motion(?: creator| graphics?)?|composition|layer|after effects|lower third|title card|kinetic|lottie|svg|figma|particle|shader|mask|matte|precomp|camera|render frame)\b/i;
 const CREATION_TERMS = /\b(3d|three[- ]?d|product|character|scene|model|gltf|glb|rig|mesh|material|texture|bevel|displacement|x[- ]?ray|cloth|camera module|exploded|cinematic|decal|cutaway)\b/i;
 
-const TIMELINE_TERMS = /\b(timeline|clip|clips|footage|video|audio|transition|trim|split|cut|speed|slow(?:er| down)?|fast(?:er| forward)?|reverse|volume|sound|fade|effect|filter|color|zoom|scale|position|crop|opacity|rotate|keyframe|animate|animation)\b/i;
+const TIMELINE_TERMS = /\b(overlay|overlays|picture.in.picture|timeline|clip|clips|footage|video|audio|transition|trim|split|cut|speed|slow(?:er| down)?|fast(?:er| forward)?|reverse|volume|sound|fade|effect|filter|color|zoom|scale|position|crop|opacity|rotate|keyframe|animate|animation)\b/i;
 
 const TIMELINE_DOMAINS = new Set([
   "track",

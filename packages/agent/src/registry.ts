@@ -1,3 +1,4 @@
+import { visualTools } from "./visual-tools";
 import type { Action } from "@openreel/core/types/actions";
 import {
   DEFAULT_SHAPE_STYLE,
@@ -32285,7 +32286,7 @@ const HEAD_TOOLS: RegisteredTool[] = [
       }
       const result = await host.multicam.previewFrame(groupId, timeMs);
       return result.ok
-        ? ok("Rendered multicam preview frame", result.data)
+        ? { ...ok("Rendered multicam preview frame", result.data), image: result.image }
         : fail(result.error ?? "Preview frame failed", "PREVIEW_FAILED");
     },
   },
@@ -32315,7 +32316,7 @@ let registryMap: Map<string, RegisteredTool> | undefined;
 function registry(): Map<string, RegisteredTool> {
   if (!registryMap) {
     const lazy = readLazyGroups();
-    const tools: RegisteredTool[] = [...HEAD_TOOLS, lazy.exportVideo, EXPORT_AUDIO_TOOL, ...lazy.groups];
+    const tools: RegisteredTool[] = [...HEAD_TOOLS, lazy.exportVideo, EXPORT_AUDIO_TOOL, ...lazy.groups, ...visualTools];
     registryMap = new Map<string, RegisteredTool>(tools.map((t) => [t.name, t]));
   }
   return registryMap;

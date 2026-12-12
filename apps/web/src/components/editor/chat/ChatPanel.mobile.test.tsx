@@ -15,6 +15,7 @@ let phone = true;
 const listeners = new Set<() => void>();
 function resize(next: boolean) { act(() => { phone = next; for (const listener of listeners) listener(); }); }
 beforeEach(async () => {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone) Mobile");
   phone = true; listeners.clear();
   vi.spyOn(window,"matchMedia").mockImplementation(query => ({ matches: phone, media: query, onchange: null,
     addEventListener: (_type: string, listener: unknown) => listeners.add(listener as () => void),

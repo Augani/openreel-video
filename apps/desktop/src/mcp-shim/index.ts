@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { compactPoster } from "./compact";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
@@ -317,7 +318,8 @@ function main(): void {
 
   // The endpoint is read per request, so the shim can start before the app does and survive
   // token rotation or an app restart. A missing file becomes a clear error on the first call.
-  const post = createRetryingPoster({ readEndpoint, post: postRpc });
+  const upstream = createRetryingPoster({ readEndpoint, post: postRpc });
+  const post = process.argv.includes("--compact") ? compactPoster(upstream) : upstream;
   const rl = createInterface({ input: process.stdin });
   rl.on("line", (line) => {
     void forwardLine(line, post)

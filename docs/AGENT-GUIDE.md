@@ -8,23 +8,13 @@ three surfaces:
   Cline) to the running desktop app.
 - **Headless runner** — edit a stored project from a server/CLI with no app open.
 
-All three drive the same [capability set](./AGENT-CAPABILITIES.md) (the tool
-count in that generated reference is always current; the MCP panel and the
-`tools/list` response report it live), plus the
-`execute_action`/`batch_actions` escape hatches, so an agent can perform the
-full set of project-backed edits the web editor exposes: import media, build the
-timeline, trim, crop, transform, color-grade, mix audio, add
-text/shapes/subtitles, keyframe, manage transitions, build Motion Creator
-compositions and editable 3D scenes, and export the result.
+Desktop MCP exposes the [full tool catalog](./AGENT-CAPABILITIES.md). In-app chat works on an isolated draft with a smaller validated set of tools. Ask for available edits with `get_capabilities`. The headless runner can modify project data but needs a live renderer for frame inspection.
 
 ## Bring Your Own Key (web & desktop chat)
 
 1. Open **Settings → AI** and pick a provider (**OpenAI**, **Anthropic** or an
    OpenAI-compatible endpoint), a model, and paste your API key.
-2. The chat reads the connection from the in-app AI connection store. The key is
-   kept in memory for the current session only: it is not written to disk, and you
-   re-enter it after restarting the app. OpenReel does not store keys on its
-   servers. Requests go **directly from the app to the provider** (or to your
+2. The chat reads the connection from the in-app AI connection store. The key is held in memory by default. Desktop users can opt into **Remember on this device** to keep a key in the OS keychain. Requests go **directly from the app to the provider** (or to your
    endpoint) using HTTPS, or HTTP on localhost; there is no OpenReel proxy in the
    path, on web or on desktop.
 3. Open or create a project, then open the **AI Editor** panel (the robot icon
@@ -66,10 +56,31 @@ A text-only OpenAI-compatible model can chat, but cannot control the editor.
 - **Stop** — aborts the in-flight turn and rolls back any partial edits.
 - **Token meter** — shows cumulative input/output tokens for the conversation.
 
-The chat automatically sends only the relevant portion of OpenReel's complete
-tool registry on each turn. This keeps requests within provider function limits
-while retaining access to every editor domain across requests. Follow-up turns
-also keep tools used earlier in the conversation available.
+### Visual editing
+
+In-app chat and desktop MCP share the following tools. A model must support tool calls. To see pictures it must also accept image input. In chat, **Send requested frames to the model** is on by default. Turn it off in the AI connection dialog to send measurements and IDs without images. External MCP clients control their own forwarding of images. Keep untrusted clients disconnected.
+
+1. Use `list_media` and `list_clips` to find IDs. Call `review_timeline` for candidate issues. Use `inspectAt` from a finding or request adjacent frames directly.
+2. Call `inspect_frames` with `{"frames":[29,30,31]}` for zero-based frames or `{"times":[0.5,2.5,5]}` for seconds. Add `mediaId` for library footage. Omit it for the active sequence. A request accepts 1–9 samples, with the end time excluded. The returned sheet follows request order, left to right. A single frame has no time label. Set `includeImage` to false for measurements only. In chat, expand a completed tool call to see its picture.
+3. For an inset, pass `{"mediaId":"YOUR_MEDIA_ID","startTime":1,"duration":2,"position":"top-right","scale":0.32}` to `add_media_overlay`. The video starts muted on a new top track. Use the returned clip ID to adjust it.
+4. Use `describe_video_effects` to list ingredients. Pass `{"types":["saturation","vignette"]}` to retrieve parameter ranges. For example, call `create_custom_effect` with the following arguments.
+
+```json
+{
+  "name": "Memory fade",
+  "clipId": "YOUR_CLIP_ID",
+  "steps": [
+    {"type":"saturation","animation":[
+      {"param":"value","at":0,"value":1},
+      {"param":"value","at":1,"value":0}
+    ]},
+    {"type":"vignette","params":{"amount":0.3}}
+  ]
+}
+```
+
+5. Reuse the returned `presetId` with `apply_effect_preset` on another clip. Relative keyframes stretch to fit each shot. Save the project to preserve the preset library.
+6. Check the result with `inspect_frames` and `{"times":[0.25,1.5],"compareEffects":true}`. Each row shows bypass on the left and the edited result on the right. Compare up to four times. Luma is an approximate 0–255 value averaged over a 32 × 18 grid. `meanRgbChange` describes the difference from the previous sample, or the paired bypass image. Avoid interpreting it as a quality score.
 
 ### Troubleshooting
 

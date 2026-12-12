@@ -1,6 +1,6 @@
 {
- "count": 494,
- "total": "7be0229962f84501c78775da2f7f1e5e440a4f862635c66c4b9b952d6d940906",
+ "count": 499,
+ "total": "c3c527ee5e5aa91779960b7e73176b89d12b27a42639e60fca3ed65ada77a09a",
  "tools": [
   "get_editor_state:4bec3e3c3b0bfb2c",
   "list_media:3109aee5b9063093",
@@ -495,6 +495,11 @@
   "add_spectral_magic_wand:2ea106be742c3346",
   "add_spectral_harmonic_region:fa5ff3fa545e8a7c",
   "reduce_reverb:214f6748284d40ff",
-  "set_speech_background_balance:4508a157b85c01b7"
+  "set_speech_background_balance:4508a157b85c01b7",
+  "review_timeline:42ca82cc2df83a71",
+  "inspect_frames:95c7aedf73eddde3",
+  "describe_video_effects:cea872ce157f3f29",
+  "create_custom_effect:6c4dd6287e8a636c",
+  "add_media_overlay:94f05d0a2d302ad1"
  ]
 }

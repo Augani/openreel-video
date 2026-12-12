@@ -15,6 +15,7 @@ vi.mock("@openreel/core", async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone) Mobile");
   vi.spyOn(window,"matchMedia").mockImplementation(query => ({ matches: query === "(max-width: 600px) and (hover: none) and (pointer: coarse)", media: query, onchange: null,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => true }));
   vi.mocked(checkBrowserExportCapability).mockResolvedValue({ supported: true, reason: null });

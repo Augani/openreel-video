@@ -119,6 +119,16 @@ function conversationFromMessages(messages: ChatMessage[]): LoopMessage[] {
   });
 }
 
+/** Tool history keeps the measurements and IDs. Do not resend old footage
+ * on every turn or to a different provider after a model switch. */
+export function withoutFrameImages(messages: LoopMessage[]): LoopMessage[] {
+  return messages.map(message => message.role !== "tool" ? message : {
+    ...message, results: message.results.map(result => typeof result.content === "string" ? result : {
+      ...result, content: result.content.flatMap(block => block.type === "text" ? [block.text] : []).join("\n"),
+    }),
+  });
+}
+
 function saveConversationSnapshot(state: ChatState): void {
   if (
     !state.currentConversationId ||
@@ -303,7 +313,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         host,
         llm,
         tools,
-        system: EDITING_SYSTEM,
+        system: useSettingsStore.getState().agentFrameImages === false
+          ? EDITING_SYSTEM + " Images are disabled. Use numerical inspection results and never claim to see the frames."
+          : EDITING_SYSTEM,
         messages: get().conversation,
         execute: executeEditingTool,
         readOnly: editingToolReadOnly,
@@ -359,7 +371,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           toolCalls: message.toolCalls.map((tc) => !result.committed && tc.status === "retrying" ? { ...tc, status: "error" } : tc),
         };
       }),
-      conversation: result.committed ? result.messages : [],
+      conversation: result.committed ? withoutFrameImages(result.messages) : [],
       status: wasAborted
         ? "idle"
         : result.stoppedReason === "error"

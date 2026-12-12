@@ -84,6 +84,7 @@ export const MCP_INSTRUCTIONS = [
   "2. Create a project with create_project, or open one with open_project_file.",
   "3. Bring media in with import_media_from_path (absolute file or folder paths).",
   "4. Edit with the typed tools. Call get_capabilities for valid enums and ranges. Prefer batch_actions for many small edits.",
+  "Use review_timeline for edit checks and inspect_frames to review source media and compare timeline frames before and after changes. Use add_media_overlay for picture-in-picture and describe_video_effects then create_custom_effect for reusable animated looks.",
   "5. Call get_export_options, then export_video with an outputPath.",
   "6. Exports are long running: poll get_render_status or list_export_jobs instead of waiting on one call.",
   "",
