@@ -10,6 +10,7 @@ import { MobileHomeIcon } from "./MobileHomeIcon";
 import { checkForRecovery, autoSaveManager, type AutoSaveMetadata } from "../../services/auto-save";
 import { saveCurrentProjectForReplacement } from "../../services/project-replacement";
 import { getProjectPreview } from "../../services/project-preview-cache";
+import { detectAndImportDraftFiles } from "../../services/draft-file-import";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useSettingsStore } from "../../stores/settings-store";
@@ -56,6 +57,7 @@ export function MobileProjectHome({ initialTab }: { initialTab?: "templates" | "
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  const jianyingInput = useRef<HTMLInputElement>(null);
   const operation = useRef(false);
   const { navigate } = useRouter();
   const settingsOpen = useSettingsStore(s => s.settingsOpen);
@@ -126,6 +128,49 @@ export function MobileProjectHome({ initialTab }: { initialTab?: "templates" | "
     } catch { toast.error(translateNow("Could not start the project"), translateNow("Your current project is still available. Try again.")); }
     finally { operation.current = false; setOpening(null); }
   };
+  const importJianying = async (files: File[]) => {
+    if (!files.length || operation.current) return;
+    operation.current = true;
+    setOpening("jianying");
+    try {
+      await preserveCurrent();
+      const result = await detectAndImportDraftFiles(files);
+      useEditorWorkspaceStore.getState().setSection("media");
+      navigate("editor");
+      const summary = translateNow(
+        "Imported {tracks} tracks, {clips} clips and {captions} captions.",
+        {
+          tracks: String(result.report.trackCount),
+          clips: String(result.report.clipCount),
+          captions: String(result.report.subtitleCount),
+        },
+      );
+      const title =
+        result.kind === "automation"
+          ? translateNow("Automation draft")
+          : result.report.missingMedia.length
+            ? translateNow("Jianying draft imported with missing media")
+            : translateNow("Jianying draft imported");
+      if (result.report.missingMedia.length) {
+        toast.warning(
+          title,
+          `${summary} ${translateNow("Missing: {names}", {
+            names: result.report.missingMedia.slice(0, 4).join("、"),
+          })}`,
+        );
+      } else {
+        toast.success(title, summary);
+      }
+    } catch (error) {
+      toast.error(
+        translateNow("Could not import the Jianying draft"),
+        error instanceof Error ? error.message : translateNow("Try again with a draft ZIP that contains the media."),
+      );
+    } finally {
+      operation.current = false;
+      setOpening(null);
+    }
+  };
   const openDraft = async (save: AutoSaveMetadata) => {
     if (operation.current) return;
     // A draft card for the open project resumes its live state, including unsaved edits.
@@ -165,10 +210,12 @@ export function MobileProjectHome({ initialTab }: { initialTab?: "templates" | "
             </DropdownMenuContent>
           </DropdownMenu>
           <Input ref={fileInput} className="sr-only" type="file" tabIndex={-1} multiple accept="video/*,image/*" aria-label={t("Media for a new project")} onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void importFiles(files); }}/>
+          <Input ref={jianyingInput} className="sr-only" type="file" tabIndex={-1} multiple accept=".zip,application/zip,.json,video/*,image/*,audio/*" aria-label={t("Jianying draft ZIP")} onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void importJianying(files); }}/>
           <div className="mobile-project-quick">
             <Button variant="ghost" disabled={opening !== null} onClick={() => void openEditor("record")}><span><MobileHomeIcon name="record"/></span><strong>{t("Record")}</strong><small>{t("Camera or screen")}</small></Button>
             <Button variant="ghost" disabled={opening !== null} className="is-ai" onClick={() => void openEditor("ai")}><span><MobileHomeIcon name="ai"/></span><strong>{t("AI edit")}</strong><small>{t("Describe it, we cut it")}</small></Button>
             <Button variant="ghost" onClick={() => setTab("templates")}><span><MobileHomeIcon name="templates"/></span><strong>{t("Templates")}</strong><small>{t("Swap in your clips")}</small></Button>
+            <Button variant="ghost" disabled={opening !== null} className="is-draft" onClick={() => jianyingInput.current?.click()}><span>{opening === "jianying" ? <LoaderCircle className="animate-spin"/> : <MobileHomeIcon name="draft"/>}</span><strong>{t("Import Jianying draft")}</strong><small>{t("ZIP with draft and media")}</small></Button>
           </div>
           <section className="mobile-project-drafts" aria-label={t("Drafts")}>
             <div className="mobile-project-section-title"><h2>{t("Drafts")}</h2><Button variant="ghost" onClick={() => setShowAll(!showAll)}>{showAll ? t("Show less") : t("See all")}</Button></div>

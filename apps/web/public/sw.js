@@ -10,15 +10,20 @@
  * - 35.4: Inform user that AI requires internet connectivity
  */
 
-const CACHE_NAME = "openreel-v2";
-const STATIC_CACHE_NAME = "openreel-static-v2";
-const DYNAMIC_CACHE_NAME = "openreel-dynamic-v2";
+const CACHE_NAME = "openreel-v3";
+const STATIC_CACHE_NAME = "openreel-static-v3";
+const DYNAMIC_CACHE_NAME = "openreel-dynamic-v3";
+const SERVICE_WORKER_BASE = new URL("./", self.location.href);
 
 /**
  * Static assets to cache on install
  * These are the core application files needed for offline functionality
  */
-const STATIC_ASSETS = ["/", "/index.html", "/manifest.json"];
+const STATIC_ASSETS = [
+  SERVICE_WORKER_BASE.href,
+  new URL("index.html", SERVICE_WORKER_BASE).href,
+  new URL("manifest.json", SERVICE_WORKER_BASE).href,
+];
 
 /**
  * Patterns for assets that should be cached dynamically
@@ -193,7 +198,7 @@ self.addEventListener("fetch", (event) => {
               return cachedResponse;
             }
             // Fall back to index.html for SPA routing
-            return caches.match("/index.html");
+            return caches.match(new URL("index.html", SERVICE_WORKER_BASE).href);
           });
         })
     );

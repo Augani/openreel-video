@@ -15,6 +15,7 @@ import { isDesktopRuntime } from "./components/onboarding/shell/useOnboardingGat
 import { useRouter } from "./hooks/use-router";
 import { useCollabInvite } from "./hooks/useCollabInvite";
 import { useProjectRecovery } from "./hooks/useProjectRecovery";
+import { useAutomationHandoff } from "./hooks/useAutomationHandoff";
 import { SOCIAL_MEDIA_PRESETS, type SocialMediaCategory } from "@openreel/core";
 
 import { getLoadedEditor, loadEditorModule } from "./editor-loader";
@@ -86,6 +87,7 @@ function App() {
   const hasOpenProject = useProjectStore((state) => state.hasOpenProject);
   const { isChecking, showDialog, availableSaves, recover, dismiss, clearAll } =
     useProjectRecovery();
+  const { isLoadingManifest, manifestMessage } = useAutomationHandoff();
 
   const { route, params, navigate, parsedDimensions, fps } = useRouter();
   const hasHandledNewRoute = useRef(false);
@@ -228,6 +230,8 @@ function App() {
       isChecking ||
       showDialog ||
       isRecovering ||
+      isLoadingManifest ||
+      Boolean(params.manifest) ||
       hasOpenProject
     )
       return;
@@ -239,6 +243,8 @@ function App() {
     isChecking,
     showDialog,
     isRecovering,
+    isLoadingManifest,
+    params.manifest,
     hasOpenProject,
     createNewProject,
   ]);
@@ -285,6 +291,8 @@ function App() {
         >
           <SharePage shareId={params.shareId!} />
         </Suspense>
+      ) : isLoadingManifest ? (
+        <LoadingSpinner message={manifestMessage} />
       ) : showWelcome ? (
         <WelcomeScreen initialTab={initialTab} />
       ) : !hasOpenProject ? (
