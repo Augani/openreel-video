@@ -7,6 +7,15 @@ import {
   type RecordingResult,
 } from "../services/screen-recorder";
 
+/**
+ * Whether getDisplayMedia() failed because the user dismissed the desktop app's screen/window picker:
+ * Electron rejects a cancelled pick with AbortError ("Invalid capture constraints"). NotAllowedError is
+ * left alone, since it also means the OS refused screen-recording permission and that must be shown.
+ */
+export function isPickerDismissal(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === "AbortError";
+}
+
 interface RecorderState {
   status: RecordingStatus;
   duration: number;
@@ -124,6 +133,11 @@ export const useRecorderStore = create<RecorderState>((set, get) => {
         });
         return true;
       } catch (error) {
+        if (isPickerDismissal(error)) {
+          // The user closed the screen picker: go back to the settings, not an error.
+          set({ status: "idle", error: null });
+          return false;
+        }
         const message =
           error instanceof Error ? error.message : "Permission denied";
         set({ status: "error", error: message });
