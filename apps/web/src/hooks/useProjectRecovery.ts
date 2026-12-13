@@ -8,21 +8,28 @@ interface RecoveryState {
   showDialog: boolean;
 }
 
-export function useProjectRecovery() {
-  const [state, setState] = useState<RecoveryState>({
-    isChecking: true,
+export function useProjectRecovery(enabled = true) {
+  const [state, setState] = useState<RecoveryState>(() => ({
+    isChecking: enabled,
     availableSaves: [],
     showDialog: false,
-  });
+  }));
 
   const recoverFromAutoSave = useProjectStore((s) => s.recoverFromAutoSave);
 
   useEffect(() => {
+    if (!enabled) {
+      setState({ isChecking: false, availableSaves: [], showDialog: false });
+      return;
+    }
+
+    let active = true;
     const checkForRecovery = async () => {
       try {
         await autoSaveManager.initialize();
         const saves = await autoSaveManager.checkForRecovery();
 
+        if (!active) return;
         if (saves.length > 0) {
           setState({
             isChecking: false,
@@ -38,6 +45,7 @@ export function useProjectRecovery() {
         }
       } catch (error) {
         console.warn("[Recovery] Failed to check for saves:", error);
+        if (!active) return;
         setState({
           isChecking: false,
           availableSaves: [],
@@ -47,7 +55,10 @@ export function useProjectRecovery() {
     };
 
     checkForRecovery();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
 
   const recover = useCallback(
     async (saveId: string) => {
