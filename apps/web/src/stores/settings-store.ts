@@ -36,7 +36,7 @@ export const SERVICE_REGISTRY: readonly ServiceConfig[] = [
     id: "atlascloud",
     label: "Atlas Cloud",
     description: "OpenAI-compatible models for AI-assisted editing",
-    docsUrl: "https://www.atlascloud.ai/console/api-keys",
+    docsUrl: "https://www.atlascloud.ai/console/api-keys?utm_source=github&utm_medium=link&utm_campaign=openreel-video",
   },
   {
     id: "kie-ai",
