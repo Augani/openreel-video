@@ -111,6 +111,8 @@ export function timecodeToFrames(timecode: string, rate: FrameRate): number {
   const match = /^(\d+):(\d{1,2}):(\d{1,2})[:;.](\d+)$/.exec(timecode.trim());
   if (!match) throw new Error(`Invalid timecode "${timecode}"`);
   const [h, m, s, f] = match.slice(1).map(Number);
+  if (m >= 60 || s >= 60)
+    throw new Error(`Invalid timecode "${timecode}": minutes and seconds must be below 60`);
   if (f >= rate.timebase) throw new Error(`Frame field ${f} exceeds timebase ${rate.timebase}`);
   const tb = rate.timebase;
   let frames = ((h * 60 + m) * 60 + s) * tb + f;

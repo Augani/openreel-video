@@ -82,6 +82,18 @@ describe("timecode", () => {
     expect(resolveFrameRate(24, { dropFrame: true }).dropFrame).toBe(false);
   });
 
+  it.each(["00:60:00:00", "00:00:60:00", "00:99:99:00", "00:60:01;02"])(
+    "rejects out-of-range minutes or seconds in %s",
+    (tc) => {
+      const rate = tc.includes(";") ? resolveFrameRate(29.97, { dropFrame: true }) : resolveFrameRate(30);
+      expect(() => timecodeToFrames(tc, rate)).toThrow(/Invalid timecode/);
+    },
+  );
+
+  it("accepts the last frame of the hour", () => {
+    expect(timecodeToFrames("00:59:59:29", resolveFrameRate(30))).toBe(107999);
+  });
+
   it("rejects dropped-frame labels and malformed input", () => {
     const df = resolveFrameRate(29.97, { dropFrame: true });
     expect(() => timecodeToFrames("00:01:00;00", df)).toThrow();

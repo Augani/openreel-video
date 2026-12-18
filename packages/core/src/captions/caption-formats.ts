@@ -153,12 +153,15 @@ function decodeEntities(value: string): string {
 /** Cue payload -> plain text plus the speaker of a `<v Name>` tag. */
 function readCuePayload(payload: string): { text: string; speaker?: string } {
   let speaker: string | undefined;
-  const voice = /<v(?:\.[^\s>]*)?\s+([^>]+)>/.exec(payload);
+  const voice = /<v(?:\.[^\s<>]+)?[ \t]+([^<>\r\n]+)>/i.exec(payload);
   if (voice) speaker = decodeEntities(voice[1]).trim() || undefined;
   const text = decodeEntities(
     payload
       .replace(/<\d{1,3}:\d{2}[.:]\d{2,3}(?:[.,]\d{1,3})?>/g, "")
-      .replace(/<[^>]+>/g, ""),
+      // Only remove supported markup. Literal comparisons and unknown tags are cue text.
+      .replace(/<\/?(?:b|i|u|s|tt|c|ruby|rt)(?:\.[^\s<>]+)?>/gi, "")
+      .replace(/<\/?(?:v|lang|font)(?:\.[^\s<>]+)?(?:[ \t]+[^<>\r\n]*)?>/gi, "")
+      .replace(/<br\s*\/?>/gi, "\n"),
   )
     .split("\n")
     .map((line) => line.trim())
