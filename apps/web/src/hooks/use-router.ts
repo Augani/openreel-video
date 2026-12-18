@@ -19,7 +19,13 @@ interface RouteParams {
   tab?: string;
   shareId?: string;
   compositionId?: string;
+  manifest?: string;
+  callback?: string;
+  taskId?: string;
+  token?: string;
 }
+
+const HANDOFF_QUERY_KEYS = ["manifest", "callback", "taskId", "token"] as const;
 
 interface RouterState {
   route: AppRoute;
@@ -36,6 +42,15 @@ function parseHash(hash: string): RouterState {
     searchParams.forEach((value, key) => {
       params[key as keyof RouteParams] = value;
     });
+  }
+  if (typeof window !== "undefined" && window.location.search) {
+    const locationSearch = new URLSearchParams(window.location.search);
+    for (const key of HANDOFF_QUERY_KEYS) {
+      const value = locationSearch.get(key);
+      if (value && !params[key]) {
+        params[key] = value;
+      }
+    }
   }
 
   const pathParts = path.split("/");

@@ -7,6 +7,9 @@ import { desktopPreloadPlugin } from "./vite-plugins/desktop-preload";
 import { ortRuntimePlugin } from "./vite-plugins/ort-runtime";
 
 const isDesktop = process.env.OPENREEL_DESKTOP === "1";
+const webBase = isDesktop
+  ? "./"
+  : `${(process.env.OPENREEL_WEB_BASE || "/").replace(/\/+$/, "")}/`;
 
 /**
  * Desktop: the small @openreel/ui components the welcome entry does not use (dialog, dropdown-menu, tabs, slider, toggle, card,
@@ -41,7 +44,7 @@ function desktopHtmlPlugin() {
 }
 
 export default defineConfig({
-  base: isDesktop ? "./" : "/",
+  base: webBase,
   plugins: [react(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
   assetsInclude: ["**/*.wasm"],
   resolve: {
