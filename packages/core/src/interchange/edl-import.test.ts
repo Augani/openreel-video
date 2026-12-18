@@ -31,6 +31,16 @@ const media = (id: string, name: string, startTimecode: number, duration: number
   }) as MediaItem;
 
 describe("EDL import", () => {
+  it("warns and skips only the event with an invalid timecode", () => {
+    const { sequence, report } = parseEdl(
+      "001  BAD V C 00:00:60:00 00:01:01:00 01:00:00:00 01:00:01:00\n" +
+      "002  GOOD V C 00:00:00:00 00:00:01:00 01:00:01:00 01:00:02:00\n",
+      { frameRate: 30 },
+    );
+    expect(report.warnings.join(" ")).toMatch(/Event 1: Invalid timecode.*skipped/);
+    expect(sequence.tracks[0].clips.map((clip) => clip.mediaKey)).toEqual(["GOOD"]);
+  });
+
   it("detects an EDL and nothing else", () => {
     expect(looksLikeEdl(EDL)).toBe(true);
     expect(detectInterchangeFormat(EDL)).toBe("edl");

@@ -128,18 +128,19 @@ describe("MCC export", () => {
 });
 
 const FFMPEG = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => existsSync(p));
-const HAS_MCC =
-  !!FFMPEG &&
-  (() => {
-    try {
-      return /\bmcc\b/.test(execFileSync(FFMPEG, ["-hide_banner", "-formats"], { encoding: "utf8" }));
-    } catch {
-      return false;
-    }
-  })();
+// Some FFmpeg builds can read MacCaption files but have no MCC muxer.
+const mccFlags = (() => {
+  if (!FFMPEG) return "";
+  try {
+    const formats = execFileSync(FFMPEG, ["-hide_banner", "-formats"], { encoding: "utf8" });
+    return /^[ \t]*(D?E?)[ \t]+mcc\b/m.exec(formats)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
 
-describe.skipIf(!HAS_MCC)("MCC cross-checked with ffmpeg's MacCaption demuxer, muxer and CEA-608 decoder", () => {
-  it("ffmpeg reads the file we write and shows the same text and timing", () => {
+describe("MCC cross-checked with ffmpeg's MacCaption demuxer, muxer and CEA-608 decoder", () => {
+  it.skipIf(!mccFlags.includes("D"))("ffmpeg reads the file we write and shows the same text and timing", () => {
     const dir = mkdtempSync(join(tmpdir(), "mcc-"));
     const path = join(dir, "c.mcc");
     writeFileSync(path, encodeMcc([cue("a", 1, 3, "Cross check")], { frameRate: 29.97, dropFrame: false }).content);
@@ -148,7 +149,7 @@ describe.skipIf(!HAS_MCC)("MCC cross-checked with ffmpeg's MacCaption demuxer, m
     expect(out).toMatch(/00:00:0[01],\d{3} --> 00:00:0[23],\d{3}/);
   });
 
-  it("we read the file ffmpeg's MCC muxer writes from an SCC", () => {
+  it.skipIf(!mccFlags.includes("E"))("we read the file ffmpeg's MCC muxer writes from an SCC", () => {
     const dir = mkdtempSync(join(tmpdir(), "mcc-"));
     const scc = join(dir, "h.scc");
     const mcc = join(dir, "h.mcc");

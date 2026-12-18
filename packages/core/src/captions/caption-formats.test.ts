@@ -29,6 +29,21 @@ describe("speaker names in exports", () => {
 });
 
 describe("caption formats", () => {
+  it("preserves literal angle brackets while stripping SRT formatting", () => {
+    const text = "Score is x < 10 and y > 5 today. I <3 you, a < b and c > d <welcome>";
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n<font color="red"><I>' + text + "</I></font>";
+    expect(parseCaptions(srt).subtitles[0].text).toBe(text);
+  });
+
+  it("keeps comparisons alongside WebVTT voices, classes and timestamps", () => {
+    const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" +
+      "<v Ann><c.red>x < 10 and y > 5</c> <00:01.500><b>today</b></v>";
+    expect(parseCaptions(vtt).subtitles[0]).toMatchObject({
+      speaker: "Ann",
+      text: "x < 10 and y > 5 today",
+    });
+  });
+
   it("exports WebVTT with voice tags and escaping", () => {
     const vtt = exportVtt(cues);
     expect(vtt.startsWith("WEBVTT\n\n")).toBe(true);

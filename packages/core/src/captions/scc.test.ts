@@ -342,6 +342,7 @@ describe.skipIf(!FFMPEG)("SCC decoded by ffmpeg's CEA-608 decoder (independent c
     writeFileSync(file, encodeScc(cues, { frameRate: 29.97, dropFrame: true, offsetSeconds: 3600 }).content);
     const srt = execFileSync(FFMPEG!, ["-v", "error", "-i", file, "-f", "srt", "-"], { encoding: "utf8" });
     const texts = srt
+      .replace(/\r\n/g, "\n")
       .split(/\n\n/)
       .map((block) => block.split("\n").slice(2).join("\n").replace(/<[^>]+>|\{\\[^}]*\}|\\h/g, "").trim())
       .filter(Boolean);
