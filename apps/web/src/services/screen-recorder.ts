@@ -50,6 +50,33 @@ const BITRATE_MAP: Record<VideoResolution | WebcamResolution, number> = {
   "4k": 40_000_000,
 };
 
+export interface MixedAudio {
+  track: MediaStreamTrack;
+  close: () => void;
+}
+
+/**
+ * One audio track carrying every input. A single input is passed through untouched; several are mixed
+ * with Web Audio, because MediaRecorder records only the first audio track of a stream.
+ */
+export function mixAudioTracks(
+  tracks: readonly MediaStreamTrack[],
+  createContext: () => AudioContext = () => new AudioContext(),
+): MixedAudio {
+  if (tracks.length === 1) return { track: tracks[0], close: () => {} };
+  const context = createContext();
+  const destination = context.createMediaStreamDestination();
+  for (const track of tracks) {
+    context.createMediaStreamSource(new MediaStream([track])).connect(destination);
+  }
+  return {
+    track: destination.stream.getAudioTracks()[0],
+    close: () => {
+      void context.close();
+    },
+  };
+}
+
 type RecordingEventType =
   | "start"
   | "stop"
@@ -67,6 +94,7 @@ export class ScreenRecorderService {
   private screenStream: MediaStream | null = null;
   private webcamStream: MediaStream | null = null;
   private micStream: MediaStream | null = null;
+  private audioMix: MixedAudio | null = null;
   private startTime: number = 0;
   private pausedDuration: number = 0;
   private pauseStartTime: number = 0;
@@ -158,16 +186,16 @@ export class ScreenRecorderService {
       .getVideoTracks()
       .forEach((track) => combinedStream.addTrack(track));
 
-    if (this.screenStream.getAudioTracks().length > 0) {
-      this.screenStream
-        .getAudioTracks()
-        .forEach((track) => combinedStream.addTrack(track));
-    }
-
-    if (this.micStream) {
-      this.micStream
-        .getAudioTracks()
-        .forEach((track) => combinedStream.addTrack(track));
+    // MediaRecorder records only the first audio track of a stream, so system audio and the microphone
+    // are mixed into one track; adding both separately silently dropped the microphone.
+    const audioTracks = [
+      ...this.screenStream.getAudioTracks(),
+      ...(this.micStream?.getAudioTracks() ?? []),
+    ];
+    if (audioTracks.length > 0) {
+      const mixed = mixAudioTracks(audioTracks);
+      this.audioMix = mixed;
+      combinedStream.addTrack(mixed.track);
     }
 
     const screenMimeType = this.getBestMimeType();
@@ -369,6 +397,8 @@ export class ScreenRecorderService {
     this.screenStream?.getTracks().forEach((track) => track.stop());
     this.webcamStream?.getTracks().forEach((track) => track.stop());
     this.micStream?.getTracks().forEach((track) => track.stop());
+    this.audioMix?.close();
+    this.audioMix = null;
 
     this.screenStream = null;
     this.webcamStream = null;

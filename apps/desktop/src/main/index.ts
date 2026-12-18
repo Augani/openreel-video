@@ -53,6 +53,7 @@ import { registerLinkedCompIpc } from "./linked-comp-windows";
 import { registerOnboardingIpc } from "./ipc/onboarding";
 import { registerOllamaIpc } from "./ipc/ollama";
 import { installMediaPermissionHandlers, registerMicrophoneIpc } from "./ipc/microphone";
+import { installDisplayMediaHandler } from "./ipc/display-media";
 import { registerSamplesIpc } from "./ipc/samples";
 import { registerFontsIpc } from "./ipc/fonts";
 import { registerMcpFilesIpc } from "./ipc/mcp-files";
@@ -560,6 +561,7 @@ app.whenReady().then(async () => {
   registerOllamaIpc();
   registerMicrophoneIpc();
   installMediaPermissionHandlers();
+  installDisplayMediaHandler();
   registerSamplesIpc();
   registerFontsIpc();
   registerMcpFilesIpc();
