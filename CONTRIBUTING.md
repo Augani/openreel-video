@@ -20,7 +20,7 @@ Be respectful, constructive, and professional. We're building something great to
 
 ### Prerequisites
 - Node.js 18 or higher
-- pnpm (recommended) or npm
+- pnpm 11.7.0 (the version pinned in the root `package.json`)
 - Git
 - Modern browser with WebCodecs support (Chrome 94+, Edge 94+)
 
@@ -42,27 +42,31 @@ pnpm dev
 
 ## Project Structure
 
+OpenReel is a pnpm workspace monorepo. Its main applications and shared packages live in `apps/` and `packages/`:
+
 ```
-openreel/
+openreel-video/
 ├── apps/
-│   └── web/               # Main web application
-│       ├── public/        # Static assets
-│       └── src/
-│           ├── components/  # React components
-│           ├── stores/      # State management (Zustand)
-│           ├── bridges/     # Core engine bridges
-│           └── services/    # Business logic
-├── packages/
-│   └── core/              # Shared core logic
-│       ├── src/
-│       │   ├── actions/     # Action system
-│       │   ├── video/       # Video processing
-│       │   ├── audio/       # Audio processing
-│       │   ├── graphics/    # Graphics & SVG
-│       │   ├── text/        # Text & titles
-│       │   └── export/      # Export engine
-│       └── types/         # TypeScript types
+│   ├── cloud/
+│   ├── desktop/
+│   ├── image/
+│   ├── studio/
+│   └── web/
+└── packages/
+    ├── agent/
+    ├── agent-runner/
+    ├── collab/
+    ├── core/
+    ├── creation-bindings/
+    ├── creation-core/
+    ├── creation-schema/
+    ├── fxpkg/
+    ├── i18n/
+    ├── image-core/
+    └── ui/
 ```
+
+Each workspace has its own `package.json`. Use the package name from that file when running a package-specific pnpm command.
 
 ## Coding Standards
 
@@ -204,19 +208,23 @@ git rebase origin/main
 
 ### Running Tests
 
+Run these commands from the repository root:
+
 ```bash
-# Run all tests (watch mode)
+# Run all package tests once
 pnpm test
 
-# Run tests once (CI mode)
-pnpm test:run
+# Run package tests in watch mode
+pnpm test:watch
 
-# Type checking
+# Type checking across the workspace
 pnpm typecheck
 
-# Linting
+# Linting across the workspace
 pnpm lint
 ```
+
+The root `package.json` defines `pnpm test` as a recursive run of each package's `test:run` script. The watch-mode command is `pnpm test:watch`; there is no root-level `pnpm test:run` script.
 
 ### Writing Tests
 
@@ -261,32 +269,7 @@ git push origin feat/your-feature-name
 
 ### 3. PR Template
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Tested locally
-- [ ] Added/updated tests
-- [ ] All tests passing
-
-## Screenshots (if applicable)
-[Add screenshots for UI changes]
-
-## Checklist
-- [ ] Code follows project style guidelines
-- [ ] Self-review completed
-- [ ] Comments added for complex code
-- [ ] Documentation updated
-- [ ] No console.log or debug code left
-- [ ] Tests pass
-```
+When you open a pull request, GitHub uses the repository's [pull request template](.github/pull_request_template.md). Follow that template and remove any sections that do not apply to your change.
 
 ### 4. Code Review Process
 
@@ -370,7 +353,7 @@ Changes to React components hot reload automatically. For core engine changes, y
 - Verify pnpm version
 
 **Issue**: Tests fail
-- Try running `pnpm test:run` for a single run
+- Run `pnpm test` for a single run, or `pnpm test:watch` to watch for changes
 - Check for console errors
 - Verify test environment setup
 - Run `pnpm typecheck` to check for type errors
