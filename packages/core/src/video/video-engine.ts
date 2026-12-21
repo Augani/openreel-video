@@ -2161,6 +2161,14 @@ export class VideoEngine {
     const drawX = -drawWidth * transform.anchor.x;
     const drawY = -drawHeight * transform.anchor.y;
 
+    // Match the preview (canvas-renderers): round the corners in draw units, capped at half the size.
+    const borderRadius = transform.borderRadius || 0;
+    if (borderRadius > 0) {
+      ctx.beginPath();
+      ctx.roundRect(drawX, drawY, drawWidth, drawHeight, Math.min(borderRadius, drawWidth / 2, drawHeight / 2));
+      ctx.clip();
+    }
+
     if (crop) {
       const sx = crop.x * frame.width;
       const sy = crop.y * frame.height;
@@ -4822,6 +4830,14 @@ export class VideoEngine {
       );
     const drawX = -drawWidth * transform.anchor.x;
     const drawY = -drawHeight * transform.anchor.y;
+
+    // Match the preview (canvas-renderers): round the corners in draw units, capped at half the size.
+    const borderRadius = transform.borderRadius || 0;
+    if (borderRadius > 0) {
+      ctx.beginPath();
+      ctx.roundRect(drawX, drawY, drawWidth, drawHeight, Math.min(borderRadius, drawWidth / 2, drawHeight / 2));
+      ctx.clip();
+    }
 
     if (crop) {
       const sx = crop.x * frame.width;
