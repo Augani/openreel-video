@@ -746,6 +746,8 @@ declare global {
           locale: import("@openreel/i18n").Locale;
         }): Promise<{ ok: boolean }>;
       };
+      localSpeech?(request: import("@openreel/core/audio/local-speech").LocalSpeechRequest):
+        Promise<import("@openreel/core/audio/local-speech").LocalSpeechResult>;
       ollama?: {
         probe(): Promise<OpenReelOllamaProbeResult>;
       };

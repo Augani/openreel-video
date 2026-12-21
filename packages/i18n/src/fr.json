@@ -7230,5 +7230,12 @@
   "Choose what to share": "Choisissez ce que vous voulez partager",
   "Screens": "Écrans",
   "Windows": "Fenêtres",
-  "Share": "Partager"
+  "Share": "Partager",
+  "The editor stopped unexpectedly.": "L’éditeur s’est arrêté de manière inattendue.",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "Rouvrez l’éditeur pour réessayer. Les modifications depuis le dernier enregistrement risquent d’être perdues.",
+  "Offline voice app on this computer": "Synthèse vocale hors ligne sur cet ordinateur",
+  "Voice ID": "Identifiant de la voix",
+  "Model and key are optional. The key stays in memory.": "Le modèle et la clé sont facultatifs. La clé reste en mémoire.",
+  "Load voices": "Charger les voix",
+  "Cannot list voices. Enter a voice ID manually.": "Impossible de lister les voix. Saisissez un identifiant de voix manuellement."
 }

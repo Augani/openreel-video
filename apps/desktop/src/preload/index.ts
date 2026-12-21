@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("openreel", {
     set: (payload: { preference: import("@openreel/i18n").LanguagePreference; locale: import("@openreel/i18n").Locale }) =>
       ipcRenderer.invoke(CHANNELS.languageSet, payload),
   },
+  localSpeech: (request: unknown) => ipcRenderer.invoke(CHANNELS.localSpeech, request),
   ollama: {
     probe: () => ipcRenderer.invoke(CHANNELS.ollamaProbe, undefined),
   },

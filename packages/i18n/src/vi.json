@@ -7230,5 +7230,12 @@
   "Choose what to share": "Chọn nội dung để chia sẻ",
   "Screens": "Màn hình",
   "Windows": "Cửa sổ",
-  "Share": "Chia sẻ"
+  "Share": "Chia sẻ",
+  "The editor stopped unexpectedly.": "Trình chỉnh sửa đã dừng đột ngột.",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "Mở lại trình chỉnh sửa để thử lại. Các thay đổi từ lần lưu gần nhất có thể bị mất.",
+  "Offline voice app on this computer": "Ứng dụng giọng nói ngoại tuyến trên máy này",
+  "Voice ID": "ID giọng nói",
+  "Model and key are optional. The key stays in memory.": "Mô hình và khóa là tùy chọn. Khóa chỉ nằm trong bộ nhớ.",
+  "Load voices": "Tải giọng nói",
+  "Cannot list voices. Enter a voice ID manually.": "Không thể liệt kê giọng nói. Hãy nhập ID giọng nói theo cách thủ công."
 }

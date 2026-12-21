@@ -7230,5 +7230,12 @@
   "Choose what to share": "Choose what to share",
   "Screens": "Screens",
   "Windows": "Windows",
-  "Share": "Share"
+  "Share": "Share",
+  "The editor stopped unexpectedly.": "The editor stopped unexpectedly.",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "Reopen the editor to try again. Changes since the last save may be lost.",
+  "Offline voice app on this computer": "Offline voice app on this computer",
+  "Voice ID": "Voice ID",
+  "Model and key are optional. The key stays in memory.": "Model and key are optional. The key stays in memory.",
+  "Load voices": "Load voices",
+  "Cannot list voices. Enter a voice ID manually.": "Cannot list voices. Enter a voice ID manually."
 }

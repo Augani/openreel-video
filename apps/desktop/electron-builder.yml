@@ -118,6 +118,7 @@ mac:
   # Without these the hardened runtime blocks the microphone silently (voice-over, webcam recording).
   extendInfo:
     NSMicrophoneUsageDescription: OpenReel uses the microphone to record voice-overs and narration into your project.
+    NSAudioCaptureUsageDescription: OpenReel records system audio when you choose to include it in a screen recording.
     NSCameraUsageDescription: OpenReel uses the camera to record webcam clips into your project.
     UTExportedTypeDeclarations:
       - UTTypeIdentifier: video.openreel.project

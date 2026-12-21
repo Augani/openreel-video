@@ -7230,5 +7230,12 @@
   "Choose what to share": "Paylaşılacak öğeyi seçin",
   "Screens": "Ekranlar",
   "Windows": "Pencereler",
-  "Share": "Paylaş"
+  "Share": "Paylaş",
+  "The editor stopped unexpectedly.": "Düzenleyici beklenmedik bir şekilde kapandı.",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "Tekrar denemek için düzenleyiciyi yeniden açın. Son kayıttan bu yana yapılan değişiklikler kaybolabilir.",
+  "Offline voice app on this computer": "Bu bilgisayardaki çevrimdışı ses uygulaması",
+  "Voice ID": "Ses kimliği",
+  "Model and key are optional. The key stays in memory.": "Model ve anahtar isteğe bağlıdır. Anahtar bellekte kalır.",
+  "Load voices": "Sesleri yükle",
+  "Cannot list voices. Enter a voice ID manually.": "Sesler listelenemiyor. Ses kimliğini elle girin."
 }

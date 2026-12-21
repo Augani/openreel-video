@@ -51,6 +51,7 @@ import { cloudFetch } from "./ipc/cloud";
 import { applyWindowControl, windowIsMaximized } from "./window-controls";
 import { registerLinkedCompIpc } from "./linked-comp-windows";
 import { registerOnboardingIpc } from "./ipc/onboarding";
+import { registerLocalSpeechIpc } from "./ipc/local-speech";
 import { registerOllamaIpc } from "./ipc/ollama";
 import { installMediaPermissionHandlers, registerMicrophoneIpc } from "./ipc/microphone";
 import { installDisplayMediaHandler } from "./ipc/display-media";
@@ -560,6 +561,7 @@ app.whenReady().then(async () => {
   });
   registerOnboardingIpc();
   registerOllamaIpc();
+  registerLocalSpeechIpc();
   registerMicrophoneIpc();
   installMediaPermissionHandlers();
   installDisplayMediaHandler();

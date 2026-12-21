@@ -6,12 +6,13 @@ import { translateNow } from "@openreel/i18n/translate";
 
 interface UseTtsActionsOptions {
   selectedVoice: string;
+  localVoiceName?: string;
   text: string;
   enhanceText: boolean;
   enhancedPreview: string | null;
   allVoices: ElevenLabsVoice[];
   favoriteVoices: Array<{ voiceId: string; name: string; previewUrl?: string }>;
-  generateWithElevenLabs: (text: string, voiceId: string, signal?: AbortSignal) => Promise<Blob>;
+  synthesizeSpeech: (text: string, voiceId: string, signal?: AbortSignal) => Promise<Blob>;
   enhanceViaLlm: (text: string, signal?: AbortSignal) => Promise<string>;
   setText: (text: string) => void;
   setError: (error: string | null) => void;
@@ -40,12 +41,13 @@ interface UseTtsActionsReturn {
 export function useTtsActions(options: UseTtsActionsOptions): UseTtsActionsReturn {
   const {
     selectedVoice,
+    localVoiceName,
     text,
     enhanceText,
     enhancedPreview,
     allVoices,
     favoriteVoices,
-    generateWithElevenLabs,
+    synthesizeSpeech,
     enhanceViaLlm,
     setText,
     setError,
@@ -113,12 +115,13 @@ export function useTtsActions(options: UseTtsActionsOptions): UseTtsActionsRetur
   }, [storeSetAudio, storeClearAudio]);
 
   const getSelectedVoiceName = useCallback((): string => {
+    if (localVoiceName) return localVoiceName;
     const fav = favoriteVoices.find((v) => v.voiceId === selectedVoice);
     if (fav) return fav.name;
     const apiVoice = allVoices.find((v) => v.voice_id === selectedVoice);
     if (apiVoice) return apiVoice.name;
     return "TTS";
-  }, [selectedVoice, favoriteVoices, allVoices]);
+  }, [selectedVoice, favoriteVoices, allVoices, localVoiceName]);
 
   const handleEnhance = useCallback(async () => {
     if (!text.trim()) {
@@ -160,7 +163,7 @@ export function useTtsActions(options: UseTtsActionsOptions): UseTtsActionsRetur
     try {
       const finalText = (enhanceText && enhancedPreview) ? enhancedPreview : text.trim();
 
-      const blob = await generateWithElevenLabs(finalText, selectedVoice, controller.signal);
+      const blob = await synthesizeSpeech(finalText, selectedVoice, controller.signal);
 
       storeSetAudio(blob);
 
@@ -174,7 +177,7 @@ export function useTtsActions(options: UseTtsActionsOptions): UseTtsActionsRetur
     } finally {
       setIsGenerating(false);
     }
-  }, [text, enhancedPreview, enhanceText, selectedVoice, generateWithElevenLabs, setError, storeSetAudio]);
+  }, [text, enhancedPreview, enhanceText, selectedVoice, synthesizeSpeech, setError, storeSetAudio]);
 
   const togglePlayback = useCallback(() => {
     if (!audioRef.current || !audioUrl) return;

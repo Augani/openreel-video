@@ -120,6 +120,7 @@ export const CHANNELS = {
   onboardingAutomation: "openreel:onboarding:automation",
   onboardingGet: "openreel:onboarding:get",
   onboardingSet: "openreel:onboarding:set",
+  localSpeech: "openreel:local-speech",
   ollamaProbe: "openreel:ollama:probe",
   microphoneStatus: "openreel:microphone:status",
   microphoneRequest: "openreel:microphone:request",

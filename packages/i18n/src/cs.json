@@ -7230,5 +7230,12 @@
   "Choose what to share": "Vyberte, co sdílet",
   "Screens": "Obrazovky",
   "Windows": "Okna",
-  "Share": "Sdílet"
+  "Share": "Sdílet",
+  "The editor stopped unexpectedly.": "Editor se neočekávaně ukončil.",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "Znovu otevřete editor. Změny od posledního uložení mohou být ztraceny.",
+  "Offline voice app on this computer": "Offline syntéza řeči na tomto počítači",
+  "Voice ID": "ID hlasu",
+  "Model and key are optional. The key stays in memory.": "Model a klíč jsou volitelné. Klíč zůstává v paměti.",
+  "Load voices": "Načíst hlasy",
+  "Cannot list voices. Enter a voice ID manually.": "Nelze načíst seznam hlasů. Zadejte ID hlasu ručně."
 }

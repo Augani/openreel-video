@@ -7230,5 +7230,12 @@
   "Choose what to share": "选择要共享的内容",
   "Screens": "屏幕",
   "Windows": "窗口",
-  "Share": "共享"
+  "Share": "共享",
+  "The editor stopped unexpectedly.": "编辑器意外停止。",
+  "Reopen the editor to try again. Changes since the last save may be lost.": "请重新打开编辑器再试。上次保存后的更改可能会丢失。",
+  "Offline voice app on this computer": "此电脑上的离线语音应用",
+  "Voice ID": "音色 ID",
+  "Model and key are optional. The key stays in memory.": "模型和密钥均为可选项。密钥仅保留在内存中。",
+  "Load voices": "加载音色",
+  "Cannot list voices. Enter a voice ID manually.": "无法列出音色，请手动输入音色 ID。"
 }

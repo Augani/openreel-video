@@ -23,6 +23,7 @@ import { InspectorToggle } from "./shell/InspectorControls";
 import { useSettingsStore } from "../../../stores/settings-store";
 import { useElevenLabsApi } from "./hooks/useElevenLabsApi";
 import { useTtsActions } from "./hooks/useTtsActions";
+import { LocalVoiceControls, useLocalVoice } from "./LocalVoiceControls";
 import { VoiceBrowser } from "./VoiceBrowser";
 import { ModelSelector } from "./ModelSelector";
 import { EnhancedTextPreview } from "./EnhancedTextPreview";
@@ -42,7 +43,8 @@ export const TextToSpeechPanel: React.FC = () => {
     favoriteVoices,
   } = useSettingsStore();
 
-  const hasElevenLabsKey = configuredServices.includes("elevenlabs");
+  const local = useLocalVoice();
+  const hasElevenLabsKey = !local.enabled && configuredServices.includes("elevenlabs");
 
   const [text, setText] = useState("");
   const [selectedVoice, setSelectedVoice] = useState<string>(
@@ -85,13 +87,14 @@ export const TextToSpeechPanel: React.FC = () => {
     addToTimeline,
     downloadAudio,
   } = useTtsActions({
-    selectedVoice,
+    selectedVoice: local.enabled ? local.voice.trim() : selectedVoice,
+    localVoiceName: local.enabled ? local.voice.trim() : undefined,
     text,
     enhanceText,
     enhancedPreview,
     allVoices,
     favoriteVoices,
-    generateWithElevenLabs,
+    synthesizeSpeech: local.enabled ? local.generate : generateWithElevenLabs,
     enhanceViaLlm,
     setText,
     setError,
@@ -120,16 +123,27 @@ export const TextToSpeechPanel: React.FC = () => {
               {t("Text to Speech")}
             </span>
             <span className="text-fg-2 font-normal block text-[9px]">
-              {t("User-keyed ElevenLabs voice generation")}
+              {local.enabled ? t("Offline voice app on this computer") : t("User-keyed ElevenLabs voice generation")}
             </span>
           </div>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={() => openSettings("api-keys")} type="button" aria-label={t("API Key Settings")} title={t("API Key Settings")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 text-fg-3 hover:text-fg">
+        {!local.enabled && <Button variant="ghost" size="icon-sm" onClick={() => openSettings("api-keys")} type="button" aria-label={t("API Key Settings")} title={t("API Key Settings")} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent hover:bg-bg-2 text-fg-3 hover:text-fg">
           {<Settings size={14} aria-hidden />}
-        </Button>
+        </Button>}
       </Card>
 
-      {!hasElevenLabsKey && (
+      <LocalVoiceControls
+        options={local}
+        disabled={isGenerating || isEnhancing}
+        onError={setError}
+        onChange={() => {
+          setEnhanceText(false);
+          setEnhancedPreview(null);
+          setError(null);
+        }}
+      />
+
+      {!local.enabled && !hasElevenLabsKey && (
         <Card className="min-w-0 rounded-[7px] shadow-none bg-status-warning/10 text-fg p-2 border border-amber-500/30">
           <span className="font-normal text-[10px] text-amber-400">
             {t("Add your ElevenLabs API key to enable speech generation. OpenReel no longer hosts a speech server.")}
@@ -165,7 +179,7 @@ export const TextToSpeechPanel: React.FC = () => {
           />
         </ShadcnLabel>
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
+          {!local.enabled && <div className="flex items-center gap-1.5">
             <InspectorToggle
               ariaLabel={t("Enhance for TTS")}
               checked={enhanceText}
@@ -176,7 +190,7 @@ export const TextToSpeechPanel: React.FC = () => {
               <Sparkles size={10} className={enhanceText ? "text-amber-400" : ""} aria-hidden />
               {t("Enhance for TTS")}
             </span>
-          </div>
+          </div>}
           <span className={cn("text-[12px] leading-5", "text-fg-2", "font-normal", `text-[9px] ${charCount > maxChars * 0.9 ? "text-red-400" : "text-fg-3"}`)}
           >
             {charCount}/{maxChars}
@@ -192,12 +206,12 @@ export const TextToSpeechPanel: React.FC = () => {
         )}
       </div>
 
-      <VoiceBrowser
+      {!local.enabled && <VoiceBrowser
         selectedVoice={selectedVoice}
         onSelectVoice={setSelectedVoice}
         allVoices={allVoices}
         isLoadingVoices={isLoadingVoices}
-      />
+      />}
 
       {error && (
         <Card className="min-w-0 rounded-[7px] shadow-none bg-status-error/10 text-fg p-2 flex items-center justify-between gap-2 border border-red-500/30"
@@ -232,7 +246,7 @@ export const TextToSpeechPanel: React.FC = () => {
         </Button>
       )}
 
-      <Button onClick={generateSpeech} type="button" aria-label={(isGenerating ? "Generating..." : "Generate Speech").trim() || undefined} disabled={(isGenerating || !hasElevenLabsKey || !text.trim() || !selectedVoice || (enhanceText && !enhancedPreview)) || (isGenerating)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] bg-accent text-accent-fg hover:bg-accent/90 w-full">
+      <Button onClick={generateSpeech} type="button" aria-label={(isGenerating ? "Generating..." : "Generate Speech").trim() || undefined} disabled={(isGenerating || !text.trim() || (local.enabled ? !local.baseUrl.trim() || !local.voice.trim() || local.loading : !hasElevenLabsKey || !selectedVoice) || (enhanceText && !enhancedPreview)) || (isGenerating)} className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-8 px-3 text-[12px] bg-accent text-accent-fg hover:bg-accent/90 w-full">
         {(isGenerating) ? <span aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent opacity-80" /> : <span className="flex h-4 w-4 shrink-0 items-center justify-center">{isGenerating ? (
             <Loader2 size={14} className="animate-spin" aria-hidden />
           ) : (
@@ -264,9 +278,9 @@ export const TextToSpeechPanel: React.FC = () => {
         />
       )}
 
-      <span className="text-fg-2 font-normal block text-[9px] text-center">
+      {!local.enabled && <span className="text-fg-2 font-normal block text-[9px] text-center">
         {t("Powered by ElevenLabs ·")} {getSelectedModelName()}
-      </span>
+      </span>}
     </div>
   );
 };
