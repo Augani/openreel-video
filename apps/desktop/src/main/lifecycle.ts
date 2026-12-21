@@ -12,6 +12,10 @@ const handling = new WeakSet<BrowserWindow>();
 // the window.
 let quitting = false;
 
+export function isQuitting(): boolean {
+  return quitting;
+}
+
 export function markQuitting(): void {
   quitting = true;
 }

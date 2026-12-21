@@ -64,6 +64,7 @@ import { readLanguageState, setCurrentLocale, writeLanguagePreference } from "./
 import { loadDictionary } from "@openreel/i18n/translate";
 import { OpenFileRouter } from "./open-files";
 import { attachUnsavedGuard, markQuitting } from "./lifecycle";
+import { loadEditorWithRecovery } from "./editor-recovery";
 import { initAutoUpdater } from "./updater";
 import { initCrashReporter, reportError } from "./crash-reporter";
 import { migrateGpuCacheOnUpgrade } from "./gpu-cache-migration";
@@ -281,7 +282,7 @@ function createWindow(options: { hidden?: boolean } = {}): BrowserWindow {
   win.webContents.on("did-start-loading", () => openFiles.rendererLoading());
   attachUnsavedGuard(win);
   installNavigationGuard(win, APP_INDEX);
-  win.loadURL(APP_INDEX);
+  loadEditorWithRecovery(win, APP_INDEX);
   return win;
 }
 

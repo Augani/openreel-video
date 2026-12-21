@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CHANNELS } from "../shared/channels";
 import { appleSiliconDownload } from "../shared/apple-silicon";
 import { AUDIO_WARM_ARGUMENT } from "../shared/audio-warm";
+import { installBootFallback } from "./boot-fallback";
 import { installAudioWarmFrame } from "./audio-warm-frame";
 import type { McpBridgeRequest } from "../shared/mcp";
 
@@ -419,7 +420,12 @@ contextBridge.exposeInMainWorld("openreel", {
 });
 
 // Editor windows only (see createWindow): warm the audio service in a throw-away frame process.
-installAudioWarmFrame(document as never, process.argv, AUDIO_WARM_ARGUMENT);
+if (process.argv.includes(AUDIO_WARM_ARGUMENT)) {
+  installBootFallback(document, () => location.replace("app://openreel/index.html?recovery=1"));
+  if (!new URLSearchParams(location.search).has("recovery")) {
+    installAudioWarmFrame(document as never, process.argv, AUDIO_WARM_ARGUMENT);
+  }
+}
 
 // A live plugin insert's MessagePort comes from the main process with the insert's session id. contextBridge cannot carry ports,
 // so it is handed to the page with window.postMessage (the documented route); the page transfers it into its AudioWorklet.

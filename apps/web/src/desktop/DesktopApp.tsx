@@ -40,6 +40,10 @@ export function DesktopApp(): JSX.Element {
   );
   useEffect(() => {
     mark("openreel:desktop-app-mounted");
+    // Recovery should reach the welcome screen without rerunning a failing
+    // speculative import or touching media devices. The editor still initializes
+    // normally when the user opens a project.
+    if (new URLSearchParams(window.location.search).get("recovery") === "1") return;
     // Warm the editor chunk and the engines (WebGPU adapter/device, audio,
     // playback, export: ~1.1 s measured in the real app) while the welcome
     // screen is showing, so "New project" does not wait for them. initialize()
@@ -47,17 +51,16 @@ export function DesktopApp(): JSX.Element {
     const warm = () => {
       mark("openreel:warm-start");
       void loadEditorModule()
-        .then((module) => {
+        .then(async () => {
           mark("openreel:warm-editor");
-          return module;
+          // On Windows, don't initialize graphics and audio drivers or compile
+          // shaders speculatively while the user is on the welcome screen.
+          if (/Win/i.test(navigator.platform)) return;
+          await useEngineStore.getState().initialize();
+          // Compile effect shaders in advance on supported welcome screens.
+          const bridge = await import("../bridges/effects-bridge");
+          await bridge.initializeEffectsBridge();
         })
-        .then(() => useEngineStore.getState().initialize())
-        // The effects bridge (GPU context + shader compile, ~40 ms of main-thread work) is
-        // otherwise the slowest step of editor init, after the click. The effects engine
-        // resizes itself to the frames it processes, so the default 1920x1080 start size is
-        // safe for every project format. A failure just leaves the editor to init it later.
-        .then(() => import("../bridges/effects-bridge"))
-        .then((bridge) => bridge.initializeEffectsBridge())
         .catch((error) => {
           console.warn("[desktop] editor warm-up failed", error);
         })

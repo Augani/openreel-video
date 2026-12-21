@@ -222,6 +222,12 @@ jobs:
             --no-progress --exclude "*" --include "OpenReel-*.exe" \
             --include "latest.yml" --include "*.blockmap"
 
+      - name: Verify packaged Windows renderer recovery
+        if: runner.os == 'Windows'
+        env:
+          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
+        run: node apps/desktop/scripts/smoke-recovery.mjs
+
       - name: Package + upload (Linux)
         if: runner.os == 'Linux'
         working-directory: apps/desktop
