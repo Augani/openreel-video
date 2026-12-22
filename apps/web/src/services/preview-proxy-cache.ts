@@ -1,6 +1,6 @@
 import { findMediaItem } from "./media-lookup";
 import { createStore } from "zustand/vanilla";
-import type { MediaItem, Project } from "@openreel/core";
+import type { MediaItem, NativeProxyPreview, Project } from "@openreel/core";
 
 export type PreviewProxyPreset = "low" | "medium" | "high";
 export interface PreviewProxyEntry {
@@ -30,7 +30,7 @@ export interface PreviewProxyState {
 }
 interface ProxyDependencies {
   loadOriginal: (projectId: string, item: MediaItem) => Promise<Blob>;
-  generate: (file: File, preset: PreviewProxyPreset, onProgress: (value: number) => void, signal: AbortSignal) => Promise<Blob>;
+  generate: (file: File, preset: PreviewProxyPreset, onProgress: (value: number) => void, signal: AbortSignal, preview?: NativeProxyPreview) => Promise<Blob>;
   inspect?: (blob: Blob) => Promise<{ width: number; height: number; duration?: number; frameRate?: number; codec?: string }>;
   maxBytes?: number;
   /** Resolved lazily at the first size check (desktop scales it with RAM). */
@@ -49,8 +49,8 @@ export function computeProxyCacheBytes(totalMemoryBytes: number | null, desktop:
 }
 
 /**
- * Native proxy jobs run in parallel on desktop: one per 4 logical cores, 1 to 2. Each job copies
- * the source to disk and transcodes it, so more than two at once only thrashes disk and CPU.
+ * Native proxy jobs run in parallel on desktop: one per 4 logical cores, 1 to 2.
+ * Each reads the full source, so more than two at once only thrashes disk and CPU.
  */
 export function computeProxyConcurrency(logicalCores: number, desktop: boolean): number {
   if (!desktop) return 1;
@@ -76,6 +76,8 @@ export class PreviewProxyCache {
   readonly store = createStore<PreviewProxyState>(() => ({ projectId: null, entries: {}, proxiesOn: true, revision: 0 }));
   private project: Project | null = null;
   private jobs = new Map<string, AbortController>();
+  // Transient JPEGs never enter project state, playback, export or the exact-frame cache.
+  private anchors = new WeakMap<AbortController, Map<number, Blob>>();
   private queue: Array<{ id: string; controller: AbortController }> = [];
   private active = 0;
   constructor(private dependencies: ProxyDependencies) {}
@@ -136,6 +138,30 @@ export class PreviewProxyCache {
     const state = this.store.getState();
     if (state.proxiesOn === on) return;
     this.store.setState({ proxiesOn: on, revision: state.revision + 1 });
+  }
+
+  /** A second decoder for the same full-resolution source would compete with this job. */
+  isPreparing(projectId: string, mediaId: string, original: Blob): boolean {
+    const state = this.store.getState();
+    const entry = state.entries[mediaId];
+    return state.projectId === projectId && state.proxiesOn && !!entry?.enabled &&
+      entry.source.blob === original && (entry.status === "queued" || entry.status === "encoding");
+  }
+
+  /** The active encoder may already have passed the requested point. */
+  pendingAnchor(projectId: string, mediaId: string, original: Blob, time: number, maxDistance: number): Blob | undefined {
+    if (!this.isPreparing(projectId, mediaId, original)) return;
+    const job = this.jobs.get(mediaId);
+    const samples = job && this.anchors.get(job);
+    if (!samples) return;
+    let best: Blob | undefined;
+    for (const [at, frame] of samples) {
+      const distance = Math.abs(time - at);
+      if (distance > maxDistance || (best && distance === maxDistance)) continue;
+      best = frame;
+      maxDistance = distance;
+    }
+    return best;
   }
 
   /** Registers proxy bytes loaded from the project's persistent store as a ready entry. */
@@ -229,11 +255,25 @@ export class PreviewProxyCache {
       const original = await this.dependencies.loadOriginal(projectId, entry.source);
       if (!isCurrent()) return;
       const file = toNamedFile(original, entry.source.name);
+      const duration = entry.source.metadata.duration;
+      let bytesReceived = 0;
+      const preview = Number.isFinite(duration) && duration > 0 && entry.source.blob === original ? {
+        duration,
+        onFrame: (time: number, jpeg: ArrayBuffer) => {
+          if (!isCurrent() || !Number.isFinite(time) || time < 0 || time >= duration) return;
+          if (!jpeg.byteLength || bytesReceived + jpeg.byteLength > 3 * 1024 * 1024) return;
+          const samples = this.anchors.get(controller) ?? new Map<number, Blob>();
+          if (samples.size >= 150) return;
+          bytesReceived += jpeg.byteLength;
+          samples.set(time, new Blob([jpeg], { type: "image/jpeg" }));
+          this.anchors.set(controller, samples);
+        },
+      } : undefined;
       const blob = await this.dependencies.generate(file, entry.preset, (value) => {
         if (!isCurrent()) return;
         const latest = this.store.getState().entries[id];
         if (latest) this.patch(id, { ...latest, progress: Math.max(0, Math.min(1, value)) });
-      }, controller.signal);
+      }, controller.signal, preview);
       if (!isCurrent()) return;
       const dimensions = await this.dependencies.inspect?.(blob);
       if (!isCurrent()) return;
@@ -254,6 +294,7 @@ export class PreviewProxyCache {
     } catch (error) {
       if (isCurrent()) this.patch(id, { ...entry, status: "error", enabled: false, error: error instanceof Error ? error.message : "Could not create a preview proxy." });
     } finally {
+      this.anchors.delete(controller);
       if (this.jobs.get(id) === controller) this.jobs.delete(id);
     }
   }

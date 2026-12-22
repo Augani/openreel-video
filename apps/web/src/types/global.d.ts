@@ -985,7 +985,7 @@ declare global {
         getAppInfo?(): Promise<OpenReelMcpAppInfo>;
       };
       media: {
-        generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high" }): Promise<{ outPath: string }>;
+        generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high" }, preview?: import("@openreel/core").NativeProxyPreview): Promise<{ outPath: string }>;
         transcode(args: {
           srcPath: string;
           container?: "mp4" | "webm" | "mov";

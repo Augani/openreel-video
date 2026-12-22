@@ -384,7 +384,15 @@ app.whenReady().then(async () => {
   registerWatchFoldersIpc();
   registerRenderCacheIpc();
   registerPlughostIpc();
-  handle(CHANNELS.mediaGenerateProxy, proxyArgsSchema, generateProxy);
+  handle(CHANNELS.mediaGenerateProxy, proxyArgsSchema, (args, event) => {
+    const frame = event.senderFrame;
+    const { anchors } = args;
+    if (!frame || !anchors) return generateProxy(args);
+    return generateProxy(args, {
+      duration: anchors.duration,
+      onFrame: (time, jpeg) => frame.send(CHANNELS.mediaProxyAnchor, { id: anchors.id, time, jpeg }),
+    });
+  });
   handle(CHANNELS.mediaTranscode, transcodeArgsSchema, transcode);
   handle(CHANNELS.mediaExtractAudioWav, extractAudioArgsSchema, extractAudioWav);
   handle(CHANNELS.mediaProbeAudioStreams, probeAudioArgsSchema, probeAudioStreams);

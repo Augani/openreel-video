@@ -35,13 +35,13 @@ export const previewProxyCache = new PreviewProxyCache({
       return computeProxyCacheBytes(null, false);
     }
   },
-  async generate(file, preset, onProgress, signal) {
+  async generate(file, preset, onProgress, signal, preview) {
     if (isDesktop()) {
       // Never fall back to ffmpeg.wasm on desktop; a missing native bridge is an error.
       if (!nativeMediaAvailable()) throw new Error("Native media tools are unavailable. Using the original.");
       signal.throwIfAborted();
       // The native job reports no progress; the entry stays "encoding" until it finishes.
-      const proxy = await proxyViaNative(file, preset);
+      const proxy = await proxyViaNative(file, preset, preview);
       signal.throwIfAborted();
       onProgress(1);
       return proxy;

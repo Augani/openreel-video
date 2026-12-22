@@ -73,4 +73,19 @@ describe("anamorphic thumbnail drawing", () => {
     await bridge.generateVideoElementThumbnails(new Blob(["v"]), 2, 160, 1);
     expect(canvases[0].height).toBe(120);
   });
+
+  it("requests a single early poster on the quick path, including the element fallback", async () => {
+    stubDom(1440, 1080);
+    const bridge = new MediaBridge();
+    const source = new Blob(["recording"]);
+    const posters = await bridge.generateThumbnailsForMedia(source, "video", { pixelAspect: 4 / 3, firstFrameOnly: true });
+    expect(posters).toHaveLength(1);
+    expect(posters[0].timestamp).toBeLessThanOrEqual(0.05);
+    const generate = vi.fn().mockResolvedValue([{ dataUrl: "blob:poster", timestamp: 0 }]);
+    Object.assign(bridge, { initialized: true, mediaImportService: { generateThumbnailsForMedia: generate } });
+    await bridge.generateThumbnailsForMedia(source, "video", { firstFrameOnly: true });
+    expect(generate).toHaveBeenLastCalledWith(source, "video", { count: 1, width: 160 });
+    await bridge.generateThumbnailsForMedia(source, "video");
+    expect(generate).toHaveBeenLastCalledWith(source, "video", { count: 10, width: 160 });
+  });
 });

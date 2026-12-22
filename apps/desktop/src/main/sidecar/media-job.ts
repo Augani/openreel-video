@@ -120,11 +120,13 @@ export class MediaJob {
   constructor(
     private readonly args: string[],
     private readonly onProgress?: (frame: number) => void,
+    private readonly onOutput?: (chunk: Buffer) => void,
   ) {}
 
   run(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.proc = spawn(resolveFfmpegPath(), this.args);
+      if (this.onOutput) this.proc.stdout.on("data", this.onOutput);
       this.proc.stderr.on("data", (chunk: Buffer) => {
         this.stderr += chunk.toString();
         if (this.stderr.length > 16384) this.stderr = this.stderr.slice(-4096);

@@ -82,6 +82,23 @@ describe.skipIf(!HAS_FFMPEG)("native media sidecar integration", () => {
     for (const f of created) await fs.rm(f, { force: true });
   });
 
+  it("emits usable JPEGs while keeping both tracks in the regular preview", async () => {
+    const frames: { time: number; jpeg: ArrayBuffer }[] = [];
+    const { outPath } = await generateProxy({ srcPath: src, preset: "medium" }, {
+      duration: 1, onFrame: (time, jpeg) => frames.push({ time, jpeg }),
+    });
+    created.push(outPath);
+    expect(frames.map(f => f.time)).toEqual([0, 0.5]);
+    const image = outPath + ".jpg";
+    created.push(image);
+    await fs.writeFile(image, new Uint8Array(frames[1].jpeg));
+    const thumb = await probeText(image);
+    expect(thumb.text).toMatch(/width=256|256x144/);
+    const proxy = await probeText(outPath);
+    expect(proxy.text).toMatch(/height=720|1280x720/);
+    expect(proxy.text).toMatch(/codec_type=audio|Stream #.*Audio/);
+  }, 90000);
+
   it("generateProxy scales to the preset height with video+audio", async () => {
     const { outPath } = await generateProxy({ srcPath: src, preset: "low" });
     created.push(outPath);

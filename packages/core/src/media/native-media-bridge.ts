@@ -4,6 +4,11 @@
 
 import { claimNativeSource } from "./native-frame-source";
 
+export interface NativeProxyPreview {
+  duration: number;
+  onFrame: (time: number, jpeg: ArrayBuffer) => void;
+}
+
 interface NativeMediaBridge {
   platform?: string;
   fs: {
@@ -16,7 +21,7 @@ interface NativeMediaBridge {
     releaseTemp?(path: string): Promise<boolean>;
   };
   media: {
-    generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high" }): Promise<{ outPath: string }>;
+    generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high" }, preview?: NativeProxyPreview): Promise<{ outPath: string }>;
     transcode(args: {
       srcPath: string;
       container?: "mp4" | "webm" | "mov";
@@ -165,11 +170,11 @@ async function readBackBlob(bridge: NativeMediaBridge, outPath: string, mime: st
   return new Blob([bytes], { type: mime });
 }
 
-export async function proxyViaNative(file: File | Blob, preset: "low" | "medium" | "high"): Promise<Blob> {
+export async function proxyViaNative(file: File | Blob, preset: "low" | "medium" | "high", preview?: NativeProxyPreview): Promise<Blob> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
   const { outPath } = await withInputPath(bridge, file, (srcPath) =>
-    bridge.media.generateProxy({ srcPath, preset }),
+    preview ? bridge.media.generateProxy({ srcPath, preset }, preview) : bridge.media.generateProxy({ srcPath, preset }),
   );
   return readBackBlob(bridge, outPath, "video/mp4");
 }

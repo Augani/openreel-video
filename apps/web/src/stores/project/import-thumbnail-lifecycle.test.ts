@@ -13,6 +13,8 @@ const { bridge, persisted, warning } = vi.hoisted(() => ({
   persisted: vi.fn(),
   warning: vi.fn(),
 }));
+const scheduleFilmstrip = vi.hoisted(() => vi.fn());
+vi.mock("../../services/import-filmstrip", () => ({ scheduleFilmstrip }));
 vi.mock("../../bridges/media-bridge", () => ({
   getMediaBridge: () => bridge,
   initializeMediaBridge: vi.fn(),
@@ -96,6 +98,31 @@ afterEach(() => {
 });
 
 describe("unpublished thumbnail ownership", () => {
+  it("publishes a large video after one picture and schedules a filmstrip only for the published item", async () => {
+    const state = store();
+    const file = new File(["video"], "feature.mp4");
+    Object.defineProperty(file, "size", { value: 80 * 1024 ** 2 });
+    bridge.generateThumbnailsForMedia.mockResolvedValue([{ timestamp: 0, dataUrl: "blob:poster" }]);
+    expect((await state.getState().importMedia(file)).success).toBe(true);
+    const item = state.getState().project.mediaLibrary.items[0];
+    expect(item).toMatchObject({ thumbnailUrl: "blob:poster", filmstripThumbnails: [{ timestamp: 0, url: "blob:poster" }] });
+    expect(bridge.generateThumbnailsForMedia).toHaveBeenCalledWith(file, "video", { firstFrameOnly: true });
+    await vi.dynamicImportSettled();
+    expect(scheduleFilmstrip).toHaveBeenCalledWith(state.getState().project.id, item);
+    expect(bridge.generateThumbnailsForMedia).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a full strip for a large video converted during import", async () => {
+    const state = store();
+    const file = new File(["video"], "feature.mov");
+    Object.defineProperty(file, "size", { value: 80 * 1024 ** 2 });
+    const playable = new Blob(["converted"]);
+    bridge.importFile.mockResolvedValue({ success: true, media: { ...decoded().media, blob: playable } });
+    bridge.generateThumbnailsForMedia.mockResolvedValue([{ timestamp: 0, dataUrl: "blob:frame" }]);
+    expect((await state.getState().importMedia(file)).success).toBe(true);
+    expect(bridge.generateThumbnailsForMedia).toHaveBeenCalledWith(playable, "video", undefined);
+    expect(scheduleFilmstrip).not.toHaveBeenCalled();
+  });
   it.each(["cancel", "project replacement", "session reload"])(
     "disposes created URLs and stops converting thumbnails after %s",
     async (reason) => {

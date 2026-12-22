@@ -46,6 +46,38 @@ describe("SeekAnchorService", () => {
     expect(closed.close).toHaveBeenCalled();
   });
 
+  it("opens only the ready proxy decoder, while other active sources keep their turn", async () => {
+    vi.useFakeTimers();
+    const sample = vi.fn(async (_blob: Blob) => ({ completed: true }));
+    const service = new SeekAnchorService(sample as never, 10, 0);
+    const original = new Blob(["4k"]), other = new Blob(["other"]), proxy = new Blob(["720p"]);
+    service.setBlobs([original, other], () => true, undefined, blob => blob === original);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(sample.mock.calls.map(([blob]) => blob)).toEqual([other]);
+    expect(service.status(original)).toBe("pending");
+    service.setBlobs([proxy, other], () => true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(sample.mock.calls.map(([blob]) => blob)).toEqual([other, proxy]);
+    expect(service.status(original)).toBe("unknown");
+    service.dispose();
+  });
+
+  it("resumes sampling the original when preview generation fails", async () => {
+    vi.useFakeTimers();
+    const sample = vi.fn(async () => ({ completed: true }));
+    const service = new SeekAnchorService(sample as never, 10);
+    const source = new Blob(["4k"]);
+    let preparing = true;
+    service.setBlobs([source], () => true, undefined, () => preparing);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(sample).not.toHaveBeenCalled();
+    preparing = false;
+    await vi.advanceTimersByTimeAsync(300);
+    expect(sample).toHaveBeenCalledOnce();
+    service.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("marks a failed sampling job as failed and does not retry it", async () => {
     vi.useFakeTimers();
     const sample = vi.fn(async () => {

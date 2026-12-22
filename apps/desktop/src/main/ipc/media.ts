@@ -11,6 +11,7 @@ import {
   type TranscodeContainer,
 } from "../sidecar/media-job";
 import { getBestH264Encoder, isHardwareEncoder } from "../sidecar/encoder-probe";
+import { proxyAnchors } from "../sidecar/proxy-anchors";
 import { newTempPathReady } from "../temp-dir";
 import { probeAudioStreams as probe, type AudioStreamInfo } from "../sidecar/probe-streams";
 
@@ -21,11 +22,21 @@ function tmpPath(ext: string): Promise<string> {
 export async function generateProxy(args: {
   srcPath: string;
   preset: ProxyPreset;
-}): Promise<{ outPath: string }> {
+}, preview?: { duration: number; onFrame: (time: number, jpeg: ArrayBuffer) => void }): Promise<{ outPath: string }> {
   const outPath = await tmpPath("mp4");
   const encoder = await getBestH264Encoder();
+  const primary = buildProxyArgs(args.srcPath, outPath, args.preset, encoder);
+  if (preview) {
+    const anchors = proxyAnchors(preview.duration, preview.onFrame);
+    try {
+      await new MediaJob([...primary, ...anchors.args], undefined, anchors.push).run();
+      return { outPath };
+    } catch {
+      // An unavailable JPEG encoder or filter must never cost us the proxy.
+    }
+  }
   await runWithHwaccelFallback(
-    buildProxyArgs(args.srcPath, outPath, args.preset, encoder),
+    primary,
     isHardwareEncoder(encoder) ? buildProxyArgs(args.srcPath, outPath, args.preset, "libx264") : undefined,
   );
   return { outPath };

@@ -188,11 +188,16 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           mediaType = "image";
         }
 
+        // Quick import skipped the filmstrip. Fetching all ten pictures here
+        // would synchronously decode most of a long-GOP video before showing it.
+        const posterOnly = isLargeFile && mediaType === "video" && !thumbnailUrl &&
+          (processedMedia.blob ?? file) === file;
         if (mediaType === "video" && !thumbnailUrl) {
           try {
             const thumbs = await mediaBridge.generateThumbnailsForMedia(
               processedMedia.blob ?? file,
               mediaType,
+              posterOnly ? { firstFrameOnly: true } : undefined,
             );
             if (!ownsRequest()) return unavailableResult();
             if (thumbs.length > 0) {
@@ -275,6 +280,11 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
         // fails or the caller closes while the storage write is pending.
         createdThumbnails.clear();
         set({ project: updatedProject });
+        if (posterOnly && thumbnailUrl && filmstripThumbnails.length === 1) {
+          void import("../../services/import-filmstrip").then(({ scheduleFilmstrip }) =>
+            scheduleFilmstrip(updatedProject.id, newMediaItem),
+          ).catch(() => { /* The first picture is already available. */ });
+        }
 
         try {
           await saveMediaBlob(

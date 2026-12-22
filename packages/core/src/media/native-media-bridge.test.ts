@@ -103,6 +103,19 @@ describe("native-media-bridge", () => {
     expect(bridge.fs.releaseTemp).not.toHaveBeenCalledWith(srcPath);
   });
 
+  it("passes the preview subscription to its own native job only", async () => {
+    const bridge = bridgeMock();
+    const file = new File(["video"], "video.mp4");
+    bridge.fs.pathForFile = vi.fn(() => "/picked/video.mp4");
+    const preview = { duration: 10, onFrame: vi.fn() };
+    await proxyViaNative(file, "medium", preview);
+    await proxyViaNative(file, "low");
+    expect(bridge.media.generateProxy.mock.calls).toEqual([
+      [{ srcPath: "/picked/video.mp4", preset: "medium" }, preview],
+      [{ srcPath: "/picked/video.mp4", preset: "low" }],
+    ]);
+  });
+
   it("retains a native decoder's existing source for formats such as ProRes", async () => {
     const bridge = bridgeMock();
     const srcPath = "/Volumes/Camera/shot.mov";

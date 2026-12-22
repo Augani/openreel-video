@@ -119,7 +119,7 @@ export class MediaBridge {
         duration > 0
           ? Array.from({ length: Math.max(1, count) }, (_, i) => {
               const progress =
-                count <= 1 ? 0.1 : (i + 0.5) / Math.max(1, count);
+                count <= 1 ? Math.min(0.1, 0.05 / duration) : (i + 0.5) / Math.max(1, count);
               return Math.min(maxSeekTime, Math.max(0, duration * progress));
             })
           : [0];
@@ -307,12 +307,13 @@ export class MediaBridge {
   async generateThumbnailsForMedia(
     file: File | Blob,
     mediaType: "video" | "audio" | "image",
-    options: { pixelAspect?: number } = {},
+    options: { pixelAspect?: number; firstFrameOnly?: boolean } = {},
   ): Promise<{ timestamp: number; dataUrl: string }[]> {
     const pixelAspect = options.pixelAspect ?? 1;
+    const count = options.firstFrameOnly ? 1 : 10;
     if (mediaType === "video" && Math.abs(pixelAspect - 1) > 1e-6) {
       // The import service draws at the stored aspect; non-square pixels need the stretching path.
-      return await this.generateVideoElementThumbnails(file, 10, 160, pixelAspect);
+      return await this.generateVideoElementThumbnails(file, count, 160, pixelAspect);
     }
     if (!this.initialized || !this.mediaImportService) {
       return [];
@@ -322,7 +323,7 @@ export class MediaBridge {
       const thumbnails = await this.mediaImportService.generateThumbnailsForMedia(
         file,
         mediaType,
-        { count: 10, width: 160 },
+        { count, width: 160 },
       );
 
       const mapped = thumbnails.map((thumb) => ({
@@ -334,10 +335,10 @@ export class MediaBridge {
         return mapped;
       }
 
-      return await this.generateVideoElementThumbnails(file, 10, 160);
+      return await this.generateVideoElementThumbnails(file, count, 160);
     } catch {
       if (mediaType === "video") {
-        return await this.generateVideoElementThumbnails(file, 10, 160);
+        return await this.generateVideoElementThumbnails(file, count, 160);
       }
       return [];
     }

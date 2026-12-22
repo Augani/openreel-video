@@ -45,6 +45,7 @@ export class SeekAnchorService {
   private sampledAny = false;
   private startTimer: ReturnType<typeof setTimeout> | null = null;
   private isIdle: () => boolean = () => true;
+  private deferSource?: (blob: Blob) => boolean;
 
   constructor(
     private readonly sample: typeof sampleAnchorsOffThread = sampleAnchorsOffThread,
@@ -64,8 +65,14 @@ export class SeekAnchorService {
    * sources nearest the playhead) are decoded; the rest of `blobs` keep any anchors they already
    * have but cost nothing until they become eligible. Without it every blob is sampled.
    */
-  setBlobs(blobs: readonly Blob[], isIdle: () => boolean, sampleFirst?: readonly Blob[]): void {
+  setBlobs(
+    blobs: readonly Blob[],
+    isIdle: () => boolean,
+    sampleFirst?: readonly Blob[],
+    deferSource?: (blob: Blob) => boolean,
+  ): void {
     this.isIdle = isIdle;
+    this.deferSource = deferSource;
     const wanted = new Set<number>();
     for (const blob of blobs) wanted.add(blobIdentity(blob));
     const eligible = sampleFirst ?? blobs;
@@ -118,6 +125,7 @@ export class SeekAnchorService {
     for (const job of this.jobs.values()) job.controller.abort();
     this.jobs.clear();
     this.queue = [];
+    this.deferSource = undefined;
     this.index.clear();
   }
 
@@ -144,7 +152,18 @@ export class SeekAnchorService {
     this.running = true;
     try {
       while (this.queue.length > 0) {
-        const id = this.queue.shift() as number;
+        // The active preview encoder already reads this full-resolution source.
+        // Sample another clip while it runs. A failed or cancelled proxy falls
+        // back to the original on the next check without opening two decoders.
+        const ready = this.queue.findIndex(id => {
+          const pending = this.jobs.get(id);
+          return !pending || !this.deferSource?.(pending.blob);
+        });
+        if (ready < 0) {
+          await new Promise<void>(resolve => setTimeout(resolve, 250));
+          continue;
+        }
+        const [id] = this.queue.splice(ready, 1);
         const job = this.jobs.get(id);
         if (!job || job.controller.signal.aborted) continue;
         if (this.sampledAny && this.gapMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, this.gapMs));

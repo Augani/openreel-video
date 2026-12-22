@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MediaItem, Project } from "@openreel/core";
+import type { MediaItem, NativeProxyPreview, Project } from "@openreel/core";
 import { PreviewProxyCache, computeProxyCacheBytes, computeProxyConcurrency } from "./preview-proxy-cache";
 
 const deferred = <T,>() => {
@@ -15,6 +15,92 @@ const project = (items: MediaItem[], id = "project"): Project => ({ id, mediaLib
 const ready = async (cache: PreviewProxyCache, id: string) => vi.waitFor(() => expect(cache.store.getState().entries[id]?.status).toBe("ready"));
 
 describe("session preview proxies", () => {
+  it("serves only nearby samples while their own proxy is being built, without changing export or media state", async () => {
+    const item = media();
+    const result = deferred<Blob>();
+    let frames: NativeProxyPreview | undefined;
+    const cache = new PreviewProxyCache({
+      loadOriginal: async () => item.blob!,
+      generate: (_file, _preset, _progress, _signal, preview) => {
+        frames = preview;
+        return result.promise;
+      },
+    });
+    cache.syncProject(project([item]));
+    cache.request(item, "medium");
+    await vi.waitFor(() => expect(frames?.duration).toBe(10));
+    const at = (time: number) => cache.pendingAnchor("project", item.id, item.blob!, time, 1);
+    const previous = cache.store.getState();
+    frames!.onFrame(1, new ArrayBuffer(10));
+    frames!.onFrame(2, new ArrayBuffer(12));
+    frames!.onFrame(6, new ArrayBuffer(3 * 1024 * 1024));
+    expect(at(1.5)?.size).toBe(10);
+    expect(at(2.2)?.type).toBe("image/jpeg");
+    expect(at(3.1)).toBeUndefined();
+    expect(at(6)).toBeUndefined();
+    expect(cache.pendingAnchor("project", item.id, new Blob(), 1, 1)).toBeUndefined();
+    expect(cache.pendingAnchor("elsewhere", item.id, item.blob!, 1, 1)).toBeUndefined();
+    expect(cache.resolve("project", item, "export")).toBe(item);
+    expect(cache.store.getState()).toBe(previous);
+    cache.setProxiesOn(false);
+    expect(at(1)).toBeUndefined();
+    cache.setProxiesOn(true);
+    expect(at(1)?.size).toBe(10);
+    result.resolve(new Blob(["proxy"]));
+    await ready(cache, item.id);
+    frames!.onFrame(1, new ArrayBuffer(16));
+    expect(at(1)).toBeUndefined();
+    expect(cache.resolve("project", item, "export")).toBe(item);
+  });
+
+  it("drops late preview images from a canceled job with a reused media id", async () => {
+    const item = media();
+    const result = deferred<Blob>();
+    const previews: NativeProxyPreview[] = [];
+    const cache = new PreviewProxyCache({
+      loadOriginal: async () => item.blob!,
+      getConcurrency: () => 2,
+      generate: (_file, _preset, _progress, _signal, preview) => {
+        previews.push(preview!);
+        return result.promise;
+      },
+    });
+    cache.syncProject(project([item]));
+    cache.request(item, "low");
+    await vi.waitFor(() => expect(previews).toHaveLength(1));
+    previews[0].onFrame(1, new ArrayBuffer(8));
+    cache.request(item, "high");
+    await vi.waitFor(() => expect(previews).toHaveLength(2));
+    const pending = () => cache.pendingAnchor("project", item.id, item.blob!, 1, 1);
+    previews[0].onFrame(1, new ArrayBuffer(8));
+    expect(pending()).toBeUndefined();
+    previews[1].onFrame(1, new ArrayBuffer(16));
+    expect(pending()?.size).toBe(16);
+    cache.syncProject(null);
+    expect(pending()).toBeUndefined();
+    result.resolve(new Blob());
+  });
+
+  it("only defers duplicate work while a proxy for this exact source is in progress", async () => {
+    const item = media();
+    const result = deferred<Blob>();
+    const cache = new PreviewProxyCache({ loadOriginal: async () => item.blob!, generate: () => result.promise });
+    cache.syncProject(project([item]));
+    const blocked = () => cache.isPreparing("project", item.id, item.blob!);
+    expect(blocked()).toBe(false);
+    cache.request(item, "medium");
+    expect(blocked()).toBe(true);
+    expect(cache.isPreparing("other", item.id, item.blob!)).toBe(false);
+    expect(cache.isPreparing("project", item.id, new Blob())).toBe(false);
+    cache.setProxiesOn(false);
+    expect(blocked()).toBe(false);
+    cache.setProxiesOn(true);
+    expect(blocked()).toBe(true);
+    result.resolve(new Blob(["ready"]));
+    await ready(cache, item.id);
+    expect(blocked()).toBe(false);
+  });
+
   it("changes only the preview source; export, audio originals and project media retain the original Blob", async () => {
     const item = media();
     const originalProject = project([item]);

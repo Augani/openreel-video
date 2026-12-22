@@ -7,6 +7,7 @@ export { FFmpegFallback, getFFmpegFallback } from "./ffmpeg-fallback";
 // Native media bridge (desktop) + shared audio-extract helper
 export {
   nativeMediaAvailable,
+  type NativeProxyPreview,
   proxyViaNative,
   probeAudioStreamCountViaNative,
   probeAudioStreamsViaNative,

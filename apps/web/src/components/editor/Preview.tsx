@@ -3830,7 +3830,7 @@ export const Preview: React.FC = () => {
   // full-resolution decoder, which is what stacked on top of playback in the 4K startup peak).
   // The window is recomputed when playback stops and every 30 s of playhead travel.
   const anchorSources = useMemo(() => {
-    const nearestDistance = new Map<Blob, number>();
+    const sources = new Map<Blob, { distance: number; mediaId: string }>();
     for (const track of timelineTracks) {
       if (track.hidden) continue;
       for (const clip of track.clips) {
@@ -3839,12 +3839,14 @@ export const Preview: React.FC = () => {
         const end = clip.startTime + clip.duration;
         const at = playheadPositionRef.current;
         const distance = at >= clip.startTime && at < end ? 0 : Math.min(Math.abs(clip.startTime - at), Math.abs(at - end));
-        nearestDistance.set(media.blob, Math.min(nearestDistance.get(media.blob) ?? Infinity, distance));
+        if (distance < (sources.get(media.blob)?.distance ?? Infinity)) {
+          sources.set(media.blob, { distance, mediaId: clip.mediaId });
+        }
       }
     }
-    const all = [...nearestDistance.keys()];
-    const first = [...all].sort((a, b) => (nearestDistance.get(a) ?? 0) - (nearestDistance.get(b) ?? 0)).slice(0, ANCHOR_SAMPLED_MEDIA);
-    return { all, first };
+    const all = [...sources.keys()];
+    const first = [...all].sort((a, b) => sources.get(a)!.distance - sources.get(b)!.distance).slice(0, ANCHOR_SAMPLED_MEDIA);
+    return { all, first, sources };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the playhead is read through a ref; `anchorWindow` re-keys it.
   }, [timelineTracks, getMediaItem, anchorWindow]);
   useEffect(() => {
@@ -3852,11 +3854,15 @@ export const Preview: React.FC = () => {
       anchorSources.all,
       () => !isPlayingRef.current && !isScrubbingRef.current && !pausedBusyRef.current,
       anchorSources.first,
+      blob => {
+        const source = anchorSources.sources.get(blob);
+        return !!source && previewProxyCache.isPreparing(project.id, source.mediaId, blob);
+      },
     );
-  }, [anchorSources, seekAnchors]);
+  }, [anchorSources, seekAnchors, project.id]);
   useEffect(() => () => seekAnchors.dispose(), [seekAnchors]);
 
-  const paintSeekApproximation = useCallback((time: number, request: PreviewFrameRequest): boolean => {
+  const paintSeekApproximation = useCallback(async (time: number, request: PreviewFrameRequest): Promise<boolean> => {
     if (request.signal.aborted || !request.isCurrent()) return false;
     if (!presentedExact.allowsApproximation(time)) return false;
     if (useTimelineStore.getState().playbackState === "playing") return false;
@@ -3883,21 +3889,39 @@ export const Preview: React.FC = () => {
     const sourceTime = (only.inPoint || 0)
       + getSpeedEngine().getSourceTimeAtPlaybackTime(only.id, time - only.startTime);
     const anchor = seekAnchors.nearest(media.blob, sourceTime, APPROXIMATION_MAX_DISTANCE);
-    if (!anchor) return false;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    fillPreviewBackground(ctx, time, canvas.width, canvas.height);
-    drawFrameWithTransform(ctx, anchor.frame, DEFAULT_TRANSFORM, canvas.width, canvas.height);
-    presentedExact.markApproximate();
-    return true;
+    const draw = (frame: ImageBitmap) => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      fillPreviewBackground(ctx, time, canvas.width, canvas.height);
+      drawFrameWithTransform(ctx, frame, DEFAULT_TRANSFORM, canvas.width, canvas.height);
+      presentedExact.markApproximate();
+      return true;
+    };
+    if (anchor) return draw(anchor.frame);
+    // Decode just the requested thumbnail. The user may move on, or the
+    // exact frame or the finished proxy may arrive during that await.
+    const jpeg = previewProxyCache.pendingAnchor(project.id, media.id, media.blob, sourceTime, APPROXIMATION_MAX_DISTANCE);
+    if (!jpeg) return false;
+    const bitmap = await createImageBitmap(jpeg).catch(() => null);
+    if (!bitmap) return false;
+    try {
+      if (request.signal.aborted || !request.isCurrent() || !presentedExact.allowsApproximation(time) ||
+          canvas !== canvasRef.current || useTimelineStore.getState().playbackState === "playing" ||
+          !previewProxyCache.isPreparing(project.id, media.id, media.blob)) return false;
+      return draw(bitmap);
+    } finally {
+      bitmap.close();
+    }
   }, [
     allShapeClips, allTextClips, allSubtitles, clipMasksById, fillPreviewBackground, getMediaItem,
     hasActiveMotionInstances, mediaClipHasVisual, presentedExact, project, seekAnchors, timelineTracks,
   ]);
 
   const renderPausedFrame = useCallback(async (time: number, request: PreviewFrameRequest) => {
-    const approximationTimer = setTimeout(() => paintSeekApproximation(time, request), APPROXIMATION_DELAY_MS);
+    const approximationTimer = setTimeout(() => {
+      void paintSeekApproximation(time, request).catch(() => { /* Exact render still follows. */ });
+    }, APPROXIMATION_DELAY_MS);
     try {
       const rendered = await renderFrameDirectly(time, request);
       if (!request.isCurrent()) return false;
