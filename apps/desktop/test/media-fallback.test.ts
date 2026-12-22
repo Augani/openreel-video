@@ -4,12 +4,13 @@ import { EventEmitter } from "node:events";
 const h = vi.hoisted(() => ({
   calls: [] as string[][],
   exitCodes: [] as number[],
+  kill: vi.fn(),
 }));
 
 vi.mock("node:child_process", () => ({
   spawn: (_bin: string, args: string[]) => {
     h.calls.push(args);
-    const proc = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill: vi.fn() });
+    const proc = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill: h.kill });
     const code = h.exitCodes.shift() ?? 0;
     setTimeout(() => proc.emit("close", code), 0);
     return proc;
@@ -24,9 +25,23 @@ import { pickH264Encoder } from "../src/main/sidecar/encoder-probe";
 beforeEach(() => {
   h.calls.length = 0;
   h.exitCodes.length = 0;
+  h.kill.mockReset();
 });
 
 describe("runWithHwaccelFallback", () => {
+  it("stops the running encoder and never retries cancelled work", async () => {
+    const controller = new AbortController();
+    const hw = buildProxyArgs("/in.mp4", "/o.mp4", "low", "h264_nvenc");
+    const sw = buildProxyArgs("/in.mp4", "/o.mp4", "low");
+    h.exitCodes.push(1);
+    const job = runWithHwaccelFallback(hw, sw, controller.signal);
+    controller.abort();
+    await expect(job).rejects.toMatchObject({ name: "AbortError" });
+    await expect(runWithHwaccelFallback(hw, sw, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(h.kill).toHaveBeenCalledWith("SIGKILL");
+    expect(h.calls).toEqual([hw]);
+  });
+
   it("retries a failed hardware-encoder job on libx264 without -hwaccel", async () => {
     h.exitCodes.push(1, 0);
     const hw = buildProxyArgs("/in.mp4", "/o.mp4", "low", "h264_nvenc");

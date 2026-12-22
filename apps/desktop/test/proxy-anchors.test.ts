@@ -47,10 +47,10 @@ describe("proxy anchors", () => {
     const request = { srcPath: "input.mov", preset: "medium" };
     expect(proxyArgsSchema.parse(request)).toEqual(request);
     const id = "c885d9d6-8db6-4b42-9379-0ef4cc047871";
-    expect(proxyArgsSchema.safeParse({ ...request, anchors: { id, duration: 3.5 } }).success).toBe(true);
+    expect(proxyArgsSchema.safeParse({ ...request, jobId: id, anchorDuration: 3.5 }).success).toBe(true);
     for (const duration of [-1, 0, Infinity, ";bad"]) {
-      expect(proxyArgsSchema.safeParse({ ...request, anchors: { id, duration } }).success).toBe(false);
+      expect(proxyArgsSchema.safeParse({ ...request, jobId: id, anchorDuration: duration }).success).toBe(false);
     }
-    expect(proxyArgsSchema.safeParse({ ...request, anchors: { id: "bad", duration: 3 } }).success).toBe(false);
+    expect(proxyArgsSchema.safeParse({ ...request, jobId: "bad", anchorDuration: 3 }).success).toBe(false);
   });
 });

@@ -225,21 +225,22 @@ contextBridge.exposeInMainWorld("openreel", {
   },
   media: {
     generateProxy: async (
-      args: { srcPath: string; preset: string },
+      args: { srcPath: string; preset: string; jobId?: string },
       preview?: { duration: number; onFrame: (time: number, jpeg: ArrayBuffer) => void },
     ) => {
       if (!preview || !crypto.randomUUID) return ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, args);
-      const id = crypto.randomUUID();
+      const id = args.jobId ?? crypto.randomUUID();
       const receive = (_: unknown, value: { id: string; time: number; jpeg: ArrayBuffer }) => {
         if (value.id === id) preview.onFrame(value.time, value.jpeg);
       };
       ipcRenderer.on(CHANNELS.mediaProxyAnchor, receive);
       try {
-        return await ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, { ...args, anchors: { id, duration: preview.duration } });
+        return await ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, { ...args, jobId: id, anchorDuration: preview.duration });
       } finally {
         ipcRenderer.removeListener(CHANNELS.mediaProxyAnchor, receive);
       }
     },
+    cancelProxy: (jobId: string) => ipcRenderer.invoke(CHANNELS.mediaCancelProxy, { jobId }),
     transcode: (args: unknown) => ipcRenderer.invoke(CHANNELS.mediaTranscode, args),
     extractAudioWav: (args: unknown) => ipcRenderer.invoke(CHANNELS.mediaExtractAudioWav, args),
     probeAudioStreams: (args: unknown) => ipcRenderer.invoke(CHANNELS.mediaProbeAudioStreams, args),

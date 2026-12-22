@@ -68,7 +68,7 @@ function toNamedFile(original: Blob, name: string): File {
   }
   return file;
 }
-const sameSource = (a: MediaItem, b: MediaItem) =>
+export const sameProxySource = (a: MediaItem, b: MediaItem) =>
   a.blob === b.blob && a.fileHandle === b.fileHandle && a.originalUrl === b.originalUrl && !b.isPlaceholder;
 
 /** Preview-only, bounded memory cache. Originals never leave the project library. */
@@ -87,6 +87,7 @@ export class PreviewProxyCache {
     const state = this.store.getState();
     if (state.projectId !== (project?.id ?? null)) {
       for (const controller of this.jobs.values()) controller.abort();
+      this.anchors = new WeakMap();
       this.jobs.clear();
       this.queue = [];
       this.store.setState({ projectId: project?.id ?? null, entries: {}, revision: state.revision + 1 });
@@ -97,7 +98,7 @@ export class PreviewProxyCache {
     const stale: string[] = [];
     for (const [id, entry] of Object.entries(state.entries)) {
       const item = findMediaItem(project.mediaLibrary.items, id);
-      if (!item || !sameSource(entry.source, item)) stale.push(id);
+      if (!item || !sameProxySource(entry.source, item)) stale.push(id);
     }
     if (stale.length) this.removeBatch(stale);
   }
@@ -105,7 +106,7 @@ export class PreviewProxyCache {
   request(item: MediaItem, preset: PreviewProxyPreset): void {
     if (!this.project || item.type !== "video" || item.isPlaceholder || item.isPending) return;
     const current = findMediaItem(this.project.mediaLibrary.items, item.id);
-    if (!current || !sameSource(item, current)) return;
+    if (!current || !sameProxySource(item, current)) return;
     this.remove(item.id);
     const controller = new AbortController();
     this.jobs.set(item.id, controller);
@@ -123,7 +124,11 @@ export class PreviewProxyCache {
   private removeBatch(ids: string[]): void {
     const removed = new Set(ids);
     for (const id of removed) {
-      this.jobs.get(id)?.abort();
+      const job = this.jobs.get(id);
+      if (job) {
+        this.anchors.delete(job);
+        job.abort();
+      }
       this.jobs.delete(id);
     }
     this.queue = this.queue.filter(job => !removed.has(job.id));
@@ -218,7 +223,7 @@ export class PreviewProxyCache {
     if (purpose === "export") return item;
     const state = this.store.getState();
     const entry = state.projectId === projectId ? state.entries[item.id] : undefined;
-    return state.proxiesOn && entry?.status === "ready" && entry.enabled && entry.blob && sameSource(entry.source, item)
+    return state.proxiesOn && entry?.status === "ready" && entry.enabled && entry.blob && sameProxySource(entry.source, item)
       ? { ...item, blob: entry.blob }
       : item;
   }

@@ -90,8 +90,8 @@ import {
   tempFilePath,
   releaseTempFile,
 } from "./ipc/fs";
+import { registerPreviewProxyIpc } from "./ipc/preview-proxy";
 import {
-  generateProxy,
   transcode,
   extractAudioWav,
   probeAudioStreams,
@@ -111,7 +111,6 @@ import {
   openDialogArgsSchema,
   readFileArgsSchema,
   writeFileArgsSchema,
-  proxyArgsSchema,
   transcodeArgsSchema,
   extractAudioArgsSchema,
   encodeDolbyAudioArgsSchema,
@@ -384,15 +383,7 @@ app.whenReady().then(async () => {
   registerWatchFoldersIpc();
   registerRenderCacheIpc();
   registerPlughostIpc();
-  handle(CHANNELS.mediaGenerateProxy, proxyArgsSchema, (args, event) => {
-    const frame = event.senderFrame;
-    const { anchors } = args;
-    if (!frame || !anchors) return generateProxy(args);
-    return generateProxy(args, {
-      duration: anchors.duration,
-      onFrame: (time, jpeg) => frame.send(CHANNELS.mediaProxyAnchor, { id: anchors.id, time, jpeg }),
-    });
-  });
+  registerPreviewProxyIpc();
   handle(CHANNELS.mediaTranscode, transcodeArgsSchema, transcode);
   handle(CHANNELS.mediaExtractAudioWav, extractAudioArgsSchema, extractAudioWav);
   handle(CHANNELS.mediaProbeAudioStreams, probeAudioArgsSchema, probeAudioStreams);

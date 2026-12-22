@@ -34,6 +34,7 @@ function installBridge(): void {
         const out = new Uint8Array(total);
         for (const c of w.chunks) out.set(c.data, c.pos);
         disk.set(w.path, out);
+        writers.delete(id);
       }),
       releaseTemp: vi.fn(async () => true),
       readFileBytes: vi.fn(async (path: string) => {
@@ -114,6 +115,72 @@ describe("native-media-bridge", () => {
       [{ srcPath: "/picked/video.mp4", preset: "medium" }, preview],
       [{ srcPath: "/picked/video.mp4", preset: "low" }],
     ]);
+  });
+
+  it("cancels the matching native proxy, discards late output and releases only the temporary file", async () => {
+    const bridge = bridgeMock();
+    const src = new File(["video"], "video.mp4");
+    bridge.fs.pathForFile = vi.fn(() => "/picked/video.mp4");
+    bridge.media.cancelProxy = vi.fn(async () => true);
+    const controller = new AbortController();
+    bridge.media.generateProxy.mockImplementationOnce(async () => {
+      controller.abort();
+      return { outPath: "/tmp/late.mp4" };
+    });
+    await expect(proxyViaNative(src, "medium", undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    const { jobId } = bridge.media.generateProxy.mock.calls[0][0];
+    expect(jobId).toEqual(expect.any(String));
+    expect(bridge.media.cancelProxy).toHaveBeenCalledWith(jobId);
+    expect(bridge.fs.readFileBytes).not.toHaveBeenCalled();
+    expect(bridge.fs.releaseTemp.mock.calls).toEqual([["/tmp/late.mp4"]]);
+    await expect(proxyViaNative(src, "medium", undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(bridge.media.generateProxy).toHaveBeenCalledOnce();
+  });
+
+  it("removes its cancellation listener when the job completes", async () => {
+    const bridge = bridgeMock();
+    bridge.fs.pathForFile = vi.fn(() => "/picked/video.mp4");
+    bridge.media.cancelProxy = vi.fn(async () => false);
+    const controller = new AbortController();
+    await proxyViaNative(new File(["v"], "video.mp4"), "medium", undefined, controller.signal);
+    controller.abort();
+    expect(bridge.media.cancelProxy).not.toHaveBeenCalled();
+  });
+
+  it("cancels a sole temporary input writer and allows a fresh request for that source", async () => {
+    const bridge = bridgeMock();
+    const blob = new Blob(["unmapped source"]);
+    const controller = new AbortController();
+    bridge.fs.abortWrite = vi.fn(async (id: string) => writers.delete(id));
+    let finish!: () => void;
+    bridge.fs.writeChunk.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const job = proxyViaNative(blob, "medium", undefined, controller.signal);
+    await vi.waitFor(() => expect(bridge.fs.writeChunk).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(job).rejects.toMatchObject({ name: "AbortError" });
+    finish();
+    await vi.waitFor(() => expect(bridge.fs.abortWrite).toHaveBeenCalledOnce());
+    expect(bridge.media.generateProxy).not.toHaveBeenCalled();
+    await expect(proxyViaNative(blob, "medium")).resolves.toHaveProperty("size", 3);
+    expect(bridge.fs.tempFilePath).toHaveBeenCalledTimes(2);
+    expect(writers.size).toBe(0);
+  });
+
+  it("keeps a shared source copy going for another caller when the preview is cancelled", async () => {
+    const bridge = bridgeMock();
+    const blob = new Blob(["unmapped source"]);
+    const controller = new AbortController();
+    let finish!: () => void;
+    bridge.fs.writeChunk.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const job = proxyViaNative(blob, "medium", undefined, controller.signal);
+    const probe = probeAudioStreamCountViaNative(blob);
+    await vi.waitFor(() => expect(bridge.fs.writeChunk).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(job).rejects.toMatchObject({ name: "AbortError" });
+    finish();
+    await expect(probe).resolves.toBe(1);
+    expect(bridge.fs.tempFilePath).toHaveBeenCalledOnce();
+    expect(bridge.media.generateProxy).not.toHaveBeenCalled();
   });
 
   it("retains a native decoder's existing source for formats such as ProRes", async () => {

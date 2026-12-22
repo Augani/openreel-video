@@ -485,6 +485,25 @@ clicks, 95th-percentile latency on that source rose from 1,337 to 1,513 ms, even
 though median latency fell. These timings include the busy run. Keep the hosted
 CPU budgets and check results on other machines before generalizing.
 
+### Stopping a desktop preview
+
+Cancel a running preview in the media library or turn off automatic previews.
+The requesting renderer now stops its own FFmpeg job, including the optional JPEG
+output, and the main process removes its partial file. A cancellation skips
+hardware and software retries. If the input is a generated blob, an outstanding
+temporary copy is abandoned only once the last consumer releases it. An audio
+probe or transcode sharing that input can finish.
+
+To check this on an M2 Pro, I imported the 309 MB, two-minute fixture in a fresh
+Electron profile. I waited for the first preview JPEG, then measured until the
+queue reported zero active jobs. I checked the FFmpeg child processes at that
+point and again after all ten timeline thumbnails arrived. Across five imports
+per action, Remove took a median 41 ms (24–99 ms) and switching off automatic
+previews took 45 ms (30–138 ms). The original remained selected in all ten runs,
+and no encoder restarted. Before the fix, a sample of each action took 21.68 s
+and 9.83 s respectively. In the first case an update to the filmstrip had queued
+another encode, leaving the proxy selected again.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,

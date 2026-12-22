@@ -44,7 +44,8 @@ export const readFileArgsSchema = z.object({ path: z.string() });
 export const proxyArgsSchema = z.object({
   srcPath: z.string(),
   preset: z.enum(["low", "medium", "high"]),
-  anchors: z.object({ id: z.string().uuid(), duration: z.number().positive().finite() }).optional(),
+  jobId: z.string().uuid().optional(),
+  anchorDuration: z.number().positive().finite().optional(),
 });
 export const transcodeArgsSchema = z.object({
   srcPath: z.string(),

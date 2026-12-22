@@ -51,6 +51,7 @@ export const CHANNELS = {
   auroraSequenceEvent: "openreel:aurora:sequenceEvent",
   mediaGenerateProxy: "openreel:media:generateProxy",
   mediaProxyAnchor: "openreel:media:proxyAnchor",
+  mediaCancelProxy: "openreel:media:cancelProxy",
   mediaTranscode: "openreel:media:transcode",
   mediaExtractAudioWav: "openreel:media:extractAudioWav",
   mediaProbeAudioStreams: "openreel:media:probeAudioStreams",

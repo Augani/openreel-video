@@ -4,6 +4,7 @@ import { useProjectStore } from "../stores/project-store";
 import { useUIStore } from "../stores/ui-store";
 import { previewProxyCache } from "../stores/preview-proxy-store";
 import { useDesktopIngestStore } from "../services/desktop-ingest";
+import { sameProxySource } from "../services/preview-proxy-cache";
 
 const isDesktop = () => typeof window !== "undefined" && window.openreel?.platform === "desktop";
 // Codecs the browser decodes slowly or not at all; native proxies make them cheap to proxy.
@@ -17,15 +18,16 @@ const needsProxy = (item: MediaItem, desktop: boolean) =>
 export function usePreviewProxyPreference() {
   const enabled = useUIStore((state) => state.autoProxy4k);
   const project = useProjectStore((state) => state.project);
-  const managed = useRef({ projectId: project.id, ids: new Set<string>() });
+  const managed = useRef({ projectId: project.id, ids: new Set<string>(), seen: new Map<string, MediaItem>() });
   const previousEnabled = useRef(enabled);
   useEffect(() => {
     const wasEnabled = previousEnabled.current;
     previousEnabled.current = enabled;
     if (managed.current.projectId !== project.id)
-      managed.current = { projectId: project.id, ids: new Set() };
+      managed.current = { projectId: project.id, ids: new Set(), seen: new Map() };
     const entries = previewProxyCache.store.getState().entries;
     if (!enabled) {
+      managed.current.seen.clear();
       for (const id of managed.current.ids) {
         const entry = entries[id];
         if (entry?.status === "ready") {
@@ -35,6 +37,7 @@ export function usePreviewProxyPreference() {
       return;
     }
     const desktop = isDesktop();
+    const seen = new Map<string, MediaItem>();
     for (const item of project.mediaLibrary.items) {
       if (
         item.type !== "video" ||
@@ -46,7 +49,12 @@ export function usePreviewProxyPreference() {
         !needsProxy(item, desktop)
       )
         continue;
+      seen.set(item.id, item);
       if (!entries[item.id]) {
+        // Queue once per source. A filmstrip, rename or bin update must not
+        // undo Cancel or Clear cache. Relinks and re-enabling opt back in.
+        const previous = managed.current.seen.get(item.id);
+        if (previous && sameProxySource(previous, item)) continue;
         previewProxyCache.request(item, "medium");
         managed.current.ids.add(item.id);
       } else if (
@@ -57,5 +65,6 @@ export function usePreviewProxyPreference() {
         previewProxyCache.setEnabled(item.id, true);
       }
     }
+    managed.current.seen = seen;
   }, [enabled, project.id, project.mediaLibrary.items]);
 }

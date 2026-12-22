@@ -8,7 +8,7 @@ import { useUIStore } from "./ui-store";
 
 const isDesktop = () => typeof window !== "undefined" && window.openreel?.platform === "desktop";
 const logicalCores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-// Native jobs cannot be paused mid-run, so playback and export hold back the next job instead.
+// Playback and export hold back the next job without discarding work already done.
 const isBusy = () => useTimelineStore.getState().playbackState === "playing" || useUIStore.getState().exportState.isExporting;
 
 // A dedicated fallback worker makes proxy cancellation safe during imports/exports.
@@ -41,7 +41,7 @@ export const previewProxyCache = new PreviewProxyCache({
       if (!nativeMediaAvailable()) throw new Error("Native media tools are unavailable. Using the original.");
       signal.throwIfAborted();
       // The native job reports no progress; the entry stays "encoding" until it finishes.
-      const proxy = await proxyViaNative(file, preset, preview);
+      const proxy = await proxyViaNative(file, preset, preview, signal);
       signal.throwIfAborted();
       onProgress(1);
       return proxy;

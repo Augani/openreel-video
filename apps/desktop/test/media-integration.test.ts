@@ -19,6 +19,7 @@ import { promises as fs, existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolveFfmpegPath } from "../src/main/sidecar/ffmpeg-path";
+import * as tempDir from "../src/main/temp-dir";
 import {
   generateProxy,
   transcode,
@@ -97,6 +98,23 @@ describe.skipIf(!HAS_FFMPEG)("native media sidecar integration", () => {
     const proxy = await probeText(outPath);
     expect(proxy.text).toMatch(/height=720|1280x720/);
     expect(proxy.text).toMatch(/codec_type=audio|Stream #.*Audio/);
+  }, 90000);
+
+  it("removes an interrupted preview without retrying or touching the source", async () => {
+    const controller = new AbortController();
+    const release = vi.spyOn(tempDir, "releaseTemp");
+    try {
+      await expect(generateProxy({ srcPath: src, preset: "medium" }, {
+        duration: 1, onFrame: () => controller.abort(),
+      }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect(release).toHaveBeenCalledOnce();
+      const [partial] = release.mock.calls[0];
+      expect(tempDir.isTrackedTemp(partial)).toBe(false);
+      expect(existsSync(partial)).toBe(false);
+      expect(existsSync(src)).toBe(true);
+    } finally {
+      release.mockRestore();
+    }
   }, 90000);
 
   it("generateProxy scales to the preset height with video+audio", async () => {

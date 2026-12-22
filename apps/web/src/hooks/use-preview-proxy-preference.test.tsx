@@ -108,6 +108,26 @@ describe("4K preview proxy preference", () => {
     });
     expect(previewProxyCache.store.getState().entries["4k"]).toBeUndefined();
   });
+  it("respects Remove across filmstrip updates until the source changes or automatic proxies are re-enabled", async () => {
+    const updateItem = (next: MediaItem) => act(() => {
+      project = { ...project, mediaLibrary: { ...project.mediaLibrary, items: [next] } };
+      previewProxyCache.syncProject(project);
+      useProjectStore.setState({ project });
+    });
+    useUIStore.setState({ autoProxy4k: true });
+    renderHook(usePreviewProxyPreference);
+    await waitFor(() => expect(generation).toHaveBeenCalledOnce());
+    act(() => previewProxyCache.remove(item.id));
+    updateItem({ ...item, thumbnailUrl: "blob:new-thumbnail" });
+    expect(previewProxyCache.store.getState().entries[item.id]).toBeUndefined();
+    expect(generation).toHaveBeenCalledOnce();
+    updateItem({ ...item, blob: new Blob(["relinked"]) });
+    await waitFor(() => expect(generation).toHaveBeenCalledTimes(2));
+    act(() => previewProxyCache.remove(item.id));
+    act(() => useUIStore.getState().setAutoProxy4k(false));
+    act(() => useUIStore.getState().setAutoProxy4k(true));
+    await waitFor(() => expect(generation).toHaveBeenCalledTimes(3));
+  });
   it("preserves a manually selected original preview", async () => {
     previewProxyCache.request(item, "low");
     await waitFor(() =>

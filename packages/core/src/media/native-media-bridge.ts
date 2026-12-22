@@ -17,11 +17,13 @@ interface NativeMediaBridge {
     openWrite(path: string): Promise<string>;
     writeChunk(handleId: string, data: ArrayBuffer, position: number): Promise<void>;
     closeWrite(handleId: string): Promise<void>;
+    abortWrite?(handleId: string): Promise<void>;
     readFileBytes(path: string): Promise<ArrayBuffer>;
     releaseTemp?(path: string): Promise<boolean>;
   };
   media: {
-    generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high" }, preview?: NativeProxyPreview): Promise<{ outPath: string }>;
+    generateProxy(args: { srcPath: string; preset: "low" | "medium" | "high"; jobId?: string }, preview?: NativeProxyPreview): Promise<{ outPath: string }>;
+    cancelProxy?(jobId: string): Promise<boolean>;
     transcode(args: {
       srcPath: string;
       container?: "mp4" | "webm" | "mov";
@@ -61,14 +63,19 @@ function extensionFor(file: File | Blob): string {
 }
 
 // Stream a File/Blob to a temp file on disk (chunked — bounded peak memory) and return its path.
-async function writeBlobToTemp(bridge: NativeMediaBridge, file: File | Blob): Promise<string> {
+async function writeBlobToTemp(bridge: NativeMediaBridge, file: File | Blob, signal: AbortSignal): Promise<string> {
   const tmpPath = await bridge.fs.tempFilePath(extensionFor(file));
-  const handleId = await bridge.fs.openWrite(tmpPath);
-  const reader = file.stream().getReader();
-  let position = 0;
+  let handleId: string | undefined;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
+    signal.throwIfAborted();
+    handleId = await bridge.fs.openWrite(tmpPath);
+    reader = file.stream().getReader();
+    let position = 0;
     for (;;) {
+      signal.throwIfAborted();
       const { done, value } = await reader.read();
+      signal.throwIfAborted();
       if (done) break;
       const view = value as Uint8Array;
       const buf = view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer;
@@ -76,9 +83,18 @@ async function writeBlobToTemp(bridge: NativeMediaBridge, file: File | Blob): Pr
       position += view.byteLength;
     }
     await bridge.fs.closeWrite(handleId);
+    handleId = undefined;
+    signal.throwIfAborted();
   } catch (err) {
-    await bridge.fs.closeWrite(handleId).catch(() => {});
+    void reader?.cancel().catch(() => {});
+    if (handleId) {
+      const { fs } = bridge;
+      await (fs.abortWrite ? fs.abortWrite(handleId) : fs.closeWrite(handleId)).catch(() => {});
+    }
+    await bridge.fs.releaseTemp?.(tmpPath).catch(() => {});
     throw err;
+  } finally {
+    reader?.releaseLock();
   }
   return tmpPath;
 }
@@ -91,6 +107,7 @@ const MAX_CACHED_INPUTS = 3;
 
 interface InputCopy {
   path: Promise<string>;
+  writing?: AbortController;
   users: number;
   evicted: boolean;
 }
@@ -132,22 +149,29 @@ async function withInputPath<T>(
   bridge: NativeMediaBridge,
   file: File | Blob,
   fn: (srcPath: string) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const native = await claimNativeSource(file).catch(() => null);
+  signal?.throwIfAborted();
   const direct = native?.id || pickedFilePath(bridge, file);
   if (direct) return fn(direct);
   let copy = inputCopies.get(file);
   if (copy) {
     inputCopies.delete(file);
   } else {
+    const writing = new AbortController();
     const created: InputCopy = {
-      path: writeBlobToTemp(bridge, file),
+      path: writeBlobToTemp(bridge, file, writing.signal),
+      writing,
       users: 0,
       evicted: false,
     };
     copy = created;
-    // A failed write must not poison later attempts (its half-written temp is swept at quit).
-    created.path.catch(() => {
+    // A failed or cancelled write must not poison later attempts.
+    created.path.then(() => {
+      created.writing = undefined;
+    }, () => {
+      created.writing = undefined;
       if (inputCopies.get(file) === created) inputCopies.delete(file);
     });
   }
@@ -156,27 +180,72 @@ async function withInputPath<T>(
   active.users++;
   evictInputCopies(bridge);
   try {
-    return await fn(await active.path);
+    const path = signal && active.writing ? await waitForCopy(active.path, signal) : await active.path;
+    signal?.throwIfAborted();
+    return await fn(path);
   } finally {
     active.users--;
-    if (active.evicted && active.users === 0) releaseInputCopy(bridge, active);
+    if (active.users === 0) {
+      // Cancelling a preview must never interrupt an audio probe or transcode
+      // that is waiting for the same file.
+      if (active.writing) {
+        if (inputCopies.get(file) === active) inputCopies.delete(file);
+        active.writing.abort();
+      }
+      if (active.evicted) releaseInputCopy(bridge, active);
+    }
   }
 }
 
-async function readBackBlob(bridge: NativeMediaBridge, outPath: string, mime: string): Promise<Blob> {
-  const bytes = await bridge.fs.readFileBytes(outPath);
-  // The output is read into memory now, so the temp file can go (the quit sweep is the backstop).
-  void bridge.fs.releaseTemp?.(outPath)?.catch(() => {});
-  return new Blob([bytes], { type: mime });
+async function waitForCopy(path: Promise<string>, signal: AbortSignal): Promise<string> {
+  let cancel!: () => void;
+  const stopped = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+  try {
+    return await Promise.race([path, stopped]);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
 }
 
-export async function proxyViaNative(file: File | Blob, preset: "low" | "medium" | "high", preview?: NativeProxyPreview): Promise<Blob> {
+async function readBackBlob(bridge: NativeMediaBridge, outPath: string, mime: string, signal?: AbortSignal): Promise<Blob> {
+  try {
+    signal?.throwIfAborted();
+    const bytes = await bridge.fs.readFileBytes(outPath);
+    signal?.throwIfAborted();
+    return new Blob([bytes], { type: mime });
+  } finally {
+    void bridge.fs.releaseTemp?.(outPath)?.catch(() => {});
+  }
+}
+
+export async function proxyViaNative(
+  file: File | Blob,
+  preset: "low" | "medium" | "high",
+  preview?: NativeProxyPreview,
+  signal?: AbortSignal,
+): Promise<Blob> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
-  const { outPath } = await withInputPath(bridge, file, (srcPath) =>
-    preview ? bridge.media.generateProxy({ srcPath, preset }, preview) : bridge.media.generateProxy({ srcPath, preset }),
-  );
-  return readBackBlob(bridge, outPath, "video/mp4");
+  signal?.throwIfAborted();
+  const { outPath } = await withInputPath(bridge, file, async (srcPath) => {
+    signal?.throwIfAborted();
+    if (!signal || !bridge.media.cancelProxy || !globalThis.crypto?.randomUUID) {
+      const args = { srcPath, preset };
+      return preview ? bridge.media.generateProxy(args, preview) : bridge.media.generateProxy(args);
+    }
+    const jobId = crypto.randomUUID();
+    const cancel = () => { void bridge.media.cancelProxy?.(jobId).catch(() => {}); };
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await bridge.media.generateProxy({ srcPath, preset, jobId }, preview);
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+  }, signal);
+  return readBackBlob(bridge, outPath, "video/mp4", signal);
 }
 
 export async function transcodeViaNative(

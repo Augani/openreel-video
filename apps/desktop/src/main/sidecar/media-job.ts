@@ -103,13 +103,14 @@ export function withoutHwaccel(args: string[]): string[] {
  * libx264) when `args` used a hardware encoder, since stripping `-hwaccel` alone
  * would rerun the same failing encoder; otherwise with `-hwaccel` removed.
  */
-export async function runWithHwaccelFallback(args: string[], softwareArgs?: string[]): Promise<void> {
+export async function runWithHwaccelFallback(args: string[], softwareArgs?: string[], signal?: AbortSignal): Promise<void> {
   try {
-    await new MediaJob(args).run();
+    await new MediaJob(args).run(signal);
   } catch (e) {
+    signal?.throwIfAborted();
     const fallback = withoutHwaccel(softwareArgs ?? args);
     if (!softwareArgs && fallback.length === args.length) throw e;
-    await new MediaJob(fallback).run();
+    await new MediaJob(fallback).run(signal);
   }
 }
 
@@ -123,7 +124,23 @@ export class MediaJob {
     private readonly onOutput?: (chunk: Buffer) => void,
   ) {}
 
-  run(): Promise<void> {
+  async run(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    const cancel = () => this.cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      await this.execute();
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+      this.proc = null;
+    }
+    signal?.throwIfAborted();
+  }
+
+  private execute(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.proc = spawn(resolveFfmpegPath(), this.args);
       if (this.onOutput) this.proc.stdout.on("data", this.onOutput);
