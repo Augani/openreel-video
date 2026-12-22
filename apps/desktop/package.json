@@ -63,6 +63,7 @@
     "@types/node": "^20.14.0",
     "electron": "^45.5.0",
     "electron-builder": "^24.13.3",
+    "jsdom": "^24.1.0",
     "tsup": "^8.0.0",
     "typescript": "^5.4.5",
     "vitest": "^1.6.0"

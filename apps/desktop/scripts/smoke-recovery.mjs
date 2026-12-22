@@ -14,7 +14,12 @@ const instance = await _electron.launch({
   executablePath: executablePath || createRequire(import.meta.url)("electron"),
   cwd: desktop,
   args: [...(executablePath ? [] : [desktop]), "--user-data-dir=" + profile, "--disable-gpu"],
-  env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1", OPENREEL_CRASH_ENDPOINT: "http://127.0.0.1:1" },
+  env: {
+    ...process.env,
+    OPENREEL_SKIP_ONBOARDING: "1",
+    OPENREEL_CRASH_ENDPOINT: "http://127.0.0.1:1",
+    OPENREEL_MCP_ENDPOINT_FILE: path.join(profile, "mcp-endpoint.json"),
+  },
   timeout: 90_000,
 });
 try {
@@ -51,10 +56,23 @@ try {
   const fallback = () => instance.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).webContents
     .executeJavaScript('!!document.querySelector("[data-openreel-recovery] button")'), id);
   await expect.poll(fallback, { timeout: 22000 }).toBe(true);
+  // Simulate startup finishing on a new root. The old retry panel must
+  // disappear without navigation. The new root must still be monitored.
+  const replaceRoot = live => instance.evaluate(({ BrowserWindow }, { id, live }) => BrowserWindow.fromId(id).webContents
+    .executeJavaScript(`(() => {
+      const old = document.getElementById("root");
+      const root = old.cloneNode(false);
+      if (${live}) root.append(document.createElement("main"));
+      old.replaceWith(root);
+    })()`), { id, live });
+  await replaceRoot(true);
+  await expect.poll(fallback, { timeout: 5000 }).toBe(false);
+  await replaceRoot(false);
+  await expect.poll(fallback, { timeout: 22000 }).toBe(true);
   await instance.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).webContents
     .executeJavaScript('document.querySelector("[data-openreel-recovery] button").click()').catch(() => {}), id);
   await expect.poll(ready, { timeout: 30000 }).toBe(true);
-  console.log("Empty root recovery passed.");
+  console.log("Empty root recovery passed. Replacement roots recovered in the original window.");
 } finally {
   await instance.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
   await rm(profile, { force: true, recursive: true, maxRetries: 5 }).catch(() => undefined);
