@@ -14,6 +14,17 @@ OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：�
 
 ---
 
+## 观看 OpenReel 剪辑演示
+
+<p>
+  <a href="https://openreel-3pq.pages.dev/demos/#widescreen"><img src="apps/web/public/demos/cut-to-the-wave.webp" width="70%" alt="观看《Cut to the Wave》38 秒完整版"></a>
+  <a href="https://openreel-3pq.pages.dev/demos/#vertical"><img src="apps/web/public/demos/vertical.jpg" width="22.15%" alt="观看 16 秒竖屏版"></a>
+</p>
+
+《Cut to the Wave》从蜿蜒公路上的汽车切到海浪中的冲浪者。看看 AI 助手如何对比剪辑点前后的画面、应用自定义调色效果并加入航拍镜头。
+
+[观看 38 秒完整版](https://openreel-3pq.pages.dev/demos/#widescreen) · [观看 16 秒竖屏版](https://openreel-3pq.pages.dev/demos/#vertical) · [素材来源和制作说明](apps/web/public/demos/CREDITS.md)
+
 ## 为什么选择 OpenReel？
 
 - **100% 客户端处理**：视频素材不会离开你的设备，没有上传、没有云端转码，隐私完全由你掌握。
@@ -273,22 +284,11 @@ pnpm --filter @openreel/desktop test:hdr-e2e
 
 ---
 
-## AI 辅助开发
+## 项目管理
 
-OpenReel 也是 AI 辅助开源开发的一次实验。Claude AI 参与：
+OpenAI Codex 在 [Augustus Otu](https://github.com/Augani) 的监督下管理 OpenReel 的日常开发。Codex 跟进新问题和后续评论，排查缺陷，编写修复代码和回归测试，并维护文档。Augustus 确定项目优先级，审核重大变更和版本发布。
 
-- **Issue 分诊**：审阅并回复问题
-- **代码实现**：编写功能与修复缺陷
-- **代码审查**：维护质量标准
-- **文档维护**：保持文档更新
-
-人类维护者 Augustus 负责战略方向与重大变更的最终审批。所有代码公开、经过测试，并遵循最佳实践。
-
-**对贡献者意味着：**
-- Issue 通常会很快得到回复（一般在 24 小时内）
-- Bug 修复发布迅速
-- 问题会得到清晰、详细的答复
-- 保持较高的代码质量标准
+反馈问题时，请提供 OpenReel 版本、操作系统、复现步骤和预期结果。使用网页版时，请同时注明浏览器及版本。请先从截图和日志中移除项目隐私信息。
 
 ---
 

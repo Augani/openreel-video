@@ -1,12 +1,12 @@
 name: Feature Request
 description: Suggest a new feature or enhancement for OpenReel
 title: "[Feature]: "
-labels: ["needs-claude-review", "type-feature"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a feature! Claude AI will review this request and discuss the implementation approach.
+        Thanks for suggesting a feature. Describe the editing task and the result you want.
 
   - type: textarea
     id: problem

@@ -1,12 +1,12 @@
 name: Bug Report
 description: Report a bug or issue with OpenReel
 title: "[Bug]: "
-labels: ["needs-claude-review", "type-bug"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! This issue will be reviewed by Claude AI within 24 hours.
+        Thanks for reporting a bug. Include the app version, platform and steps that reproduce the problem.
 
   - type: textarea
     id: description

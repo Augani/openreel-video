@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cut to the Wave · OpenReel Video</title>
+  <meta name="description" content="Watch OpenReel Video and an AI assistant cut from a winding road to a breaking wave in two short films.">
+  <link rel="icon" href="/favicon.svg">
+  <style>
+    * { box-sizing: border-box }
+    html { color-scheme: dark; background: #0d1010; color: #f6f6f1; font: 100%/1.5 system-ui, sans-serif }
+    body { max-width: 1380px; padding: 0 clamp(18px, 5vw, 72px) 32px; margin: 0 auto }
+    header, footer, figcaption, .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+    header { padding: 22px 0; border-bottom: 1px solid #2b3331 }
+    .brand { font-weight: 680; letter-spacing: -.04em; font-size: 1.15rem; color: inherit }
+    a { color: #5ff0b6; text-decoration: none }
+    a:hover, a:focus-visible { text-decoration: underline }
+    a:focus-visible, video:focus-visible { outline: 2px solid #5ff0b6; outline-offset: 4px }
+    h1 { margin: .55em 0 .14em; font-size: clamp(2.3rem, 5.3vw, 4.9rem); line-height: 1.09; letter-spacing: -.06em }
+    p { margin: 0 0 1.9em; color: #bdc8c4; max-width: 72ch }
+    .films { display: grid; grid-template-columns: 256fr 81fr; gap: clamp(18px, 2vw, 32px) }
+    figure { margin: 0; min-width: 0; scroll-margin-top: 20px }
+    video { display: block; aspect-ratio: 16 / 9; width: 100%; background: #000; border-radius: 10px }
+    #vertical video { aspect-ratio: 9 / 16 }
+    figcaption { padding: .9em 0; font-size: .9rem; font-weight: 600 }
+    time { font: .86rem ui-monospace, monospace; color: #a6b6af }
+    footer { flex-wrap: wrap; margin-top: 28px; border-top: 1px solid #2b3331; padding-top: 20px; font-size: .92rem }
+    @media(max-width: 760px) {
+      .films { grid-template-columns: 1fr }
+      #vertical { width: min(100%, 36vh); margin: auto }
+      header { font-size: .88rem }
+      .brand { gap: 6px; font-size: .99rem }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">OpenReel Video</a>
+    <a href="/">Open editor ↗</a>
+  </header>
+  <main>
+    <h1>Cut to the Wave</h1>
+    <p>Frame 74, a car on a winding road. Frame 75, a surfer. Watch an AI assistant check the cut, grade the wave and add a drone shot in OpenReel.</p>
+    <div class="films">
+      <figure id="widescreen">
+        <video controls playsinline preload="none" poster="cut-to-the-wave.webp" src="cut-to-the-wave.mp4" aria-label="Cut to the Wave, widescreen">
+          <track kind="captions" src="cut-to-the-wave.en.vtt" srclang="en" label="English">
+        </video>
+        <figcaption>Widescreen <time datetime="PT38S">00:38</time></figcaption>
+      </figure>
+      <figure id="vertical">
+        <video controls playsinline preload="none" poster="vertical.jpg" src="vertical.mp4" aria-label="Cut to the Wave, vertical">
+          <track kind="captions" src="vertical.en.vtt" srclang="en" label="English">
+        </video>
+        <figcaption>Vertical cut <time datetime="PT16S">00:16</time></figcaption>
+      </figure>
+    </div>
+  </main>
+  <footer>
+    <a href="https://github.com/Augani/openreel-video/blob/main/apps/web/public/demos/CREDITS.md">Film credits</a>
+    <a href="https://github.com/Augani/openreel-video/blob/main/docs/MCP-SETUP.md">Connect your AI assistant ↗</a>
+  </footer>
+  <script>
+    const films = document.querySelectorAll("video");
+    for (const film of films) {
+      film.addEventListener("play", () => {
+        for (const other of films) if (other !== film) other.pause();
+      });
+    }
+  </script>
+</body>
+</html>

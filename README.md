@@ -18,6 +18,17 @@ Choose the editor language in **Project settings → Editor → Language**. Czec
 
 ---
 
+## Watch OpenReel in action
+
+<p>
+  <a href="https://openreel-3pq.pages.dev/demos/#widescreen"><img src="apps/web/public/demos/cut-to-the-wave.webp" width="70%" alt="Watch Cut to the Wave, 38 seconds"></a>
+  <a href="https://openreel-3pq.pages.dev/demos/#vertical"><img src="apps/web/public/demos/vertical.jpg" width="22.15%" alt="Watch the 16-second vertical cut"></a>
+</p>
+
+**Cut to the Wave** follows a cut from a winding road to a breaking wave. Watch an AI assistant compare the frames on either side of the cut, apply a custom look and add a drone shot.
+
+[Watch the 38-second film](https://openreel-3pq.pages.dev/demos/#widescreen) · [Watch the 16-second vertical cut](https://openreel-3pq.pages.dev/demos/#vertical) · [Credits and production notes](apps/web/public/demos/CREDITS.md)
+
 ## OpenReel 2.0
 
 [Review the editing workflows](docs/releases/v2.0.0.md) or [connect an agent](docs/AGENT-GUIDE.md). Ask the assistant to check cuts, compare frames, add picture-in-picture and build animated effects. Use [compact MCP](docs/MCP-SETUP.md#compact-mode) for a client with a small context window.
@@ -198,22 +209,11 @@ openreel/
 
 ---
 
-## AI-Managed Development
+## How OpenReel is managed
 
-OpenReel is an experiment in AI-assisted open source development. Claude AI helps manage:
+OpenAI Codex manages day-to-day development under the oversight of [Augustus Otu](https://github.com/Augani). Codex monitors new reports and follow-up comments, investigates bugs, prepares fixes and regression tests, and maintains the documentation. Augustus sets project priorities and reviews major changes and releases.
 
-- **Issue triage** - Reviews and responds to issues
-- **Code implementation** - Writes features and fixes bugs
-- **Code review** - Maintains quality standards
-- **Documentation** - Keeps docs up to date
-
-Human oversight from Augustus ensures strategic direction and final approval on major changes. All code is public, tested, and follows best practices.
-
-**What this means for contributors:**
-- Issues get reviewed quickly (usually within 24 hours)
-- Bug fixes ship fast
-- Clear, detailed responses to questions
-- High code quality standards
+If you find a bug, include your OpenReel version, operating system, steps to reproduce it and what you expected to happen. For a browser issue, include the browser and version. Please remove private project details from screenshots and logs.
 
 ---
 

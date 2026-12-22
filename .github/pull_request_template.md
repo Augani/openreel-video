@@ -69,11 +69,4 @@ Fixes #(issue number)
 
 ---
 
-**Note:** This PR will be reviewed by Claude AI within 24 hours. Claude will:
-- Run automated checks (TypeScript, tests, linting)
-- Provide detailed code review feedback
-- Approve or request changes
-
-Final approval and merge requires human review from Augustus.
-
-Learn more about our [AI-managed workflow](CLAUDE_WORKFLOW.md).
+Codex helps review contributions under [Augustus Otu’s oversight](https://github.com/Augani/openreel-video#how-openreel-is-managed). Please include the tests you ran and call out any platform you could not verify.
