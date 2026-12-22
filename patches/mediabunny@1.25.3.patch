@@ -1,5 +1,5 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..af349bca290763801ef03421fc69addafc4e16ed 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..cf8baf16404dde95bf9fb29cc0e9488031034baf 100755
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
 @@ -5082,6 +5082,7 @@ var Mediabunny = (() => {
@@ -43,15 +43,16 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..af349bca290763801ef03421fc69adda
            assert(lastKeyPacket);
            let currentPacket = lastKeyPacket;
            decoder.decode(currentPacket);
-@@ -5132,6 +5154,7 @@ var Mediabunny = (() => {
+@@ -5132,13 +5154,15 @@ var Mediabunny = (() => {
                break;
              }
              const nextPacket = await packetSink.getNextPacket(currentPacket);
 +            if (terminated) break;
              assert(nextPacket);
-             decoder.decode(nextPacket);
+-            decoder.decode(nextPacket);
++            if (!input._openreelSkipPacket?.(nextPacket, maxSequenceNumber, timestampsOfInterest)) decoder.decode(nextPacket);
              currentPacket = nextPacket;
-@@ -5139,6 +5162,7 @@ var Mediabunny = (() => {
+           }
            maxSequenceNumber = -1;
          };
          const flushDecoder = async () => {
@@ -211,7 +212,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..af349bca290763801ef03421fc69adda
        this._source._dispose();
      }
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..91ee17a392c8306bc5a240b32b1cd0a6ab480ed0 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..8f8dc373349d21991391033193633ef19ecaf3b5 100755
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
 @@ -4966,6 +4966,7 @@ var BaseMediaSampleSink = class {
@@ -255,15 +256,16 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..91ee17a392c8306bc5a240b32b1cd0a6
          assert(lastKeyPacket);
          let currentPacket = lastKeyPacket;
          decoder.decode(currentPacket);
-@@ -5016,6 +5038,7 @@ var BaseMediaSampleSink = class {
+@@ -5016,13 +5038,15 @@ var BaseMediaSampleSink = class {
              break;
            }
            const nextPacket = await packetSink.getNextPacket(currentPacket);
 +          if (terminated) break;
            assert(nextPacket);
-           decoder.decode(nextPacket);
+-          decoder.decode(nextPacket);
++          if (!input._openreelSkipPacket?.(nextPacket, maxSequenceNumber, timestampsOfInterest)) decoder.decode(nextPacket);
            currentPacket = nextPacket;
-@@ -5023,6 +5046,7 @@ var BaseMediaSampleSink = class {
+         }
          maxSequenceNumber = -1;
        };
        const flushDecoder = async () => {
@@ -462,7 +464,7 @@ index b489a775fceceb48986ee22cd10d2b23a77632f7..5b006ec5ecdbe255c848aee8f3f4e6a3
              // Prefer the non-fragmented packet
              return regularPacket;
 diff --git a/dist/modules/src/media-sink.js b/dist/modules/src/media-sink.js
-index 91c128ca71a1419a786cc830d1e591562b4d5861..fb8d849368b13b4ddfb6bebe3f6005a9aa072d0b 100755
+index 91c128ca71a1419a786cc830d1e591562b4d5861..8001fe7de21e9e97569046014608be2d92c757a0 100755
 --- a/dist/modules/src/media-sink.js
 +++ b/dist/modules/src/media-sink.js
 @@ -456,6 +456,7 @@ export class BaseMediaSampleSink {
@@ -508,15 +510,16 @@ index 91c128ca71a1419a786cc830d1e591562b4d5861..fb8d849368b13b4ddfb6bebe3f6005a9
                  assert(lastKeyPacket);
                  // Start at the current key packet
                  let currentPacket = lastKeyPacket;
-@@ -514,6 +536,7 @@ export class BaseMediaSampleSink {
+@@ -514,13 +536,15 @@ export class BaseMediaSampleSink {
                          break;
                      }
                      const nextPacket = await packetSink.getNextPacket(currentPacket);
 +                    if (terminated) break;
                      assert(nextPacket);
-                     decoder.decode(nextPacket);
+-                    decoder.decode(nextPacket);
++                    if (!input._openreelSkipPacket?.(nextPacket, maxSequenceNumber, timestampsOfInterest)) decoder.decode(nextPacket);
                      currentPacket = nextPacket;
-@@ -521,6 +544,7 @@ export class BaseMediaSampleSink {
+                 }
                  maxSequenceNumber = -1;
              };
              const flushDecoder = async () => {

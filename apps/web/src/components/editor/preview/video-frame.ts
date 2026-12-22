@@ -1,4 +1,5 @@
 import { ScrubFrameCache, blobIdentity } from "./scrub-frame-cache";
+import { pausedFrameReader } from "./avc-seek";
 
 /** HTMLMediaElement.HAVE_CURRENT_DATA: the current frame is decoded and drawable. */
 const HAVE_CURRENT_DATA = 2;
@@ -77,7 +78,8 @@ async function openVideoSource(blob: Blob) {
       const pixels = track.displayWidth * track.displayHeight;
       const reuse = pixels > 0 && pixels <= 1920 * 1080;
       const sink = new CanvasSink(track, { poolSize: reuse ? 1 : 0 });
-      return { blob, track, sink, close, canvasBytes: reuse ? pixels * 4 : 0 };
+      const read = await pausedFrameReader(track, sink);
+      return { blob, track, read, close, canvasBytes: reuse ? pixels * 4 : 0 };
     }
   } catch (error) {
     close();
@@ -147,7 +149,7 @@ export class PausedVideoSource {
         this.prefixEnds.set(blob, end);
         if (time >= end) return null;
       }
-      const wrapped = await source.sink.getCanvas(Math.max(0, time));
+      const wrapped = await source.read(Math.max(0, time), stale);
       if (!wrapped || stale()) return null;
       if (partialFor && !(wrapped.timestamp <= time && time < wrapped.timestamp + wrapped.duration)) return null;
       const frame = await createImageBitmap(wrapped.canvas);

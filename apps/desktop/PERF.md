@@ -627,6 +627,37 @@ in-memory edit of the sync table and bounds verification attempts so a
 regression fails the test promptly. All three library entry points also
 completed 1,267 keyframe lookups each on the variable-rate clip.
 
+### Single-frame AVC seeks before a preview is ready
+
+The reader in `apps/web/src/components/editor/preview/avc-seek.ts` runs
+only for paused reads of AVC1 Main or High profile at 3840 × 2160 pixels
+or above. It requires a four-byte length prefix, single parameter sets
+and no alpha. It can skip earlier single-slice delta packets only when
+the NAL header is 0x01 and the sample ends before or at the requested
+time. A B picture can be a reference, so picture type alone is unsafe.
+See [RFC 6184 section 5.3](https://www.rfc-editor.org/rfc/rfc6184#section-5.3).
+A missing or mistimed result or a decode error after a skip disables
+the shortcut and retries once, unless the read was cancelled. Each
+paused reader owns its input. Playback and export do not set the hook.
+
+Run `pnpm --filter @openreel/web exec playwright test e2e/seek-anchors.spec.ts --project=gpu`
+to generate a 36-frame UHD clip with a single red B picture. The test
+checks the displayed colours and records the timestamps submitted to the
+browser decoder. Full-image comparisons in Chrome with and without
+accelerated decode matched all 546 requested frames and timestamps on
+six test clips. Tests included an open GOP, variable frame rate, multiple
+slices, a nonzero start time and rotation. Decoder submissions fell from
+19,820 to 13,060. The multi-slice case kept every packet.
+
+On an M2 Pro the first 12 jumps started 150 ms after placing a two-minute
+30 fps clip. In five alternating pairs with hardware available, 45 jumps
+per build needed the original. Their median fell from 347.7 to 275.1 ms.
+With software decoding, 40 original jumps per build fell from 245.6 to
+190.0 ms. Of the 240 timed clicks in complete pairs, none timed out or
+showed a stale frame. An extra software run hit one timeout in 12 clicks
+during a load spike. It has no matching control. The 720p preview path
+kept the same packet count in both modes.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,

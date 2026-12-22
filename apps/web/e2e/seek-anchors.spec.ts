@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { openEditor, seek, settle } from "./helpers";
 
@@ -37,6 +38,56 @@ const frameHash = (page: Page) =>
   }, PROGRAM);
 
 test.describe("Seek anchors: instant seek, exact final frame", () => {
+  test("a paused UHD seek keeps the requested B picture and skips older disposable pictures", async ({ page }, info) => {
+    // With a fixed I BBB P pattern and no B pyramid, frame 25 is not a
+    // reference. Its neighbours are blue. Show the right frame even when
+    // the decoder can avoid most earlier frames in this group of pictures.
+    const movie = info.outputPath("one-red-frame.mp4");
+    execFileSync("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+      "-i", "color=blue:s=3840x2160:r=30:d=1.2",
+      "-vf", "drawbox=c=red:t=fill:enable='eq(n,25)'",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast",
+      "-x264-params", "keyint=60:scenecut=0:bframes=3:b-adapt=0:b-pyramid=none:slices=1",
+      movie,
+    ]);
+    await openEditor(page, movie);
+    await page.waitForFunction(() => performance.getEntriesByName("openreel:seek-anchors:done").length > 0);
+
+    const probe = await page.evaluateHandle(() => {
+      const decodes = new Map<VideoDecoder, number[]>();
+      const { decode } = VideoDecoder.prototype;
+      VideoDecoder.prototype.decode = function (chunk) {
+        const frames = decodes.get(this) ?? [];
+        frames.push(Math.round(chunk.timestamp * 30 / 1_000_000));
+        decodes.set(this, frames);
+        decode.call(this, chunk);
+      };
+      return {
+        atTarget: () => [...decodes.values()].filter(frames => frames.includes(25)),
+        restore: () => { VideoDecoder.prototype.decode = decode; },
+      };
+    });
+    try {
+      await seek(page, 25 / 30);
+      await expect.poll(async () => {
+        const [red, green, blue] = await centerColor(page);
+        return red > 200 && green < 60 && blue < 60;
+      }).toBe(true);
+      // Require a single read with no earlier disposable pictures and no
+      // second decoder retrying the entire GOP behind the first one.
+      const reads = await probe.evaluate(handle => handle.atTarget());
+      expect(reads).toHaveLength(1);
+      expect(reads[0]).toContain(0);
+      expect(reads[0].filter(n => n < 25 && n % 4 !== 0)).toEqual([]);
+    } finally {
+      await probe.evaluate(handle => handle.restore());
+      await probe.dispose();
+    }
+    await seek(page, 24 / 30);
+    await expect.poll(async () => (await centerColor(page))[2]).toBeGreaterThan(200);
+  });
+
   test("replacing a stalled seek closes its decoder before the user leaves the clip", async ({ page }) => {
     await openEditor(page);
     await page.waitForFunction(() => performance.getEntriesByName("openreel:seek-anchors:done").length > 0);

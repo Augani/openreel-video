@@ -43,6 +43,27 @@ afterEach(() => {
 });
 
 describe("Mediabunny timestamp decoder lifetime", () => {
+  it("confines the paused frame filter to its own input and keeps the key and target", async () => {
+    const control = await open();
+    const selected = await open();
+    const skip = vi.fn((packet: { sequenceNumber: number }, last: number, targets: number[]) =>
+      targets.length === 1 && packet.sequenceNumber < last,
+    );
+    Object.assign(selected.input, { _openreelSkipPacket: skip });
+    await control.sink.getSample(0.75);
+    const all = decode.mock.calls.length;
+    expect(all).toBeGreaterThan(2);
+    expect(skip).not.toHaveBeenCalled();
+    decode.mockClear();
+    await selected.sink.getSample(0.75);
+    expect(skip).toHaveBeenCalledTimes(all - 1);
+    expect(decode).toHaveBeenCalledTimes(2);
+    decode.mockClear();
+    await control.sink.getSample(0.75);
+    expect(decode).toHaveBeenCalledTimes(all);
+    expect(skip).toHaveBeenCalledTimes(all - 1);
+  });
+
   it("stops every pending decoder for the disposed input even while a flush is blocked", async () => {
     const a = await open();
     const b = await open();
