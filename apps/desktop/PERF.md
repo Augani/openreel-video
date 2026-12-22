@@ -444,6 +444,47 @@ with the source scaled using the same filter.
 These are medians of two to four runs on one Mac. They measure preview preparation.
 Use the full `scrub4k` scenario to check time to the actual requested frame.
 
+### Importing large video while the preview is encoding
+
+Quick imports over 50 MiB now request a single poster. Once the clip is available,
+the browser builds its timeline thumbnails in the background, one source at a time.
+When a preview is already being built, both the filmstrip and the idle seek sampler
+wait for it. A failed or disabled preview leaves the original available.
+
+On desktop, FFmpeg supplies up to 150 small JPEGs from the same decode pass as the
+preview. Only the requesting frame receives them. The renderer keeps at most 3 MiB
+per running job and decodes an image only when needed. The existing 20 ms delay,
+two-second limit and plain-video checks still apply. Only the final render updates
+the displayed frame time. Closing, canceling, relinking or finishing the job drops
+the samples. The optional JPEG output added about 2% encoder CPU in two pairs on
+the 30-second fixture. The software MP4s matched byte for byte, including a separate
+84-second audio/video test that hit the 150-image limit.
+
+Four alternating pairs per scenario on one M2 Pro used fresh Electron profiles and
+the 2.0.3 production bundles as the baseline. Each run imported a 4K long-GOP file,
+added it to the timeline, waited 2.5 seconds and clicked 20 times. The two-minute
+source repeats the 30-second fixture four times. Software tests disabled accelerated
+video decoding and used x264 with three decoder and filter threads and four encoder
+threads. Each cell shows medians across runs in milliseconds, baseline → candidate.
+
+| Source | Import to card | Import to timeline | First picture after click | Final frame after click | App CPU per seek |
+|---|---:|---:|---:|---:|---:|
+| 30 s, hardware | 1,845 → 320 | 2,541 → 922 | 35.6 → 35.4 | 27.3 → 27.4 | 96.6 → 95.2 |
+| 30 s, software | 1,339 → 318 | 1,970 → 922 | 34.3 → 34.6 | 27.3 → 25.9 | 248.8 → 110.6 |
+| 120 s, software | 2,364 → 594 | 2,952 → 1,377 | 33.4 → 35.1 | 355.0 → 176.8 | 2,411.1 → 970.1 |
+
+First-picture latency comes from sampling the canvas on animation frames. The frame
+time observer can detect completion before that poll. App CPU sums Electron processes
+and excludes FFmpeg. The instrumented main renderer submitted 703 or 1,208 frames
+to WebCodecs before the media card appeared on 2.0.3, and one in both new cases.
+
+The candidate finished all 240 seeks without stale pictures or changes after the
+final frame. The baseline had one timeout and two changes after the final frame.
+System load varied widely, especially during the second long pair. Pooling completed
+clicks, 95th-percentile latency on that source rose from 1,337 to 1,513 ms, even
+though median latency fell. These timings include the busy run. Keep the hosted
+CPU budgets and check results on other machines before generalizing.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,
