@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input } from "mediabunny";
+import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input, InputDisposedError } from "mediabunny";
 
 // Every BlobSource read worker holds a blob.stream() reader. In Chromium each one pins a 2 MiB
 // /dev/shm data pipe, so readers that are never cancelled pile up until the renderer runs out of
@@ -49,25 +49,50 @@ describe("mediabunny BlobSource reader release", () => {
     Blob.prototype.stream = originalStream;
   });
 
+  it("rejects an in-flight read on disposal even when the stream never supplies bytes", async () => {
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    let cancels = 0;
+    Blob.prototype.stream = () => new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull() { started(); },
+      cancel() { cancels++; },
+    });
+
+    const source = new BlobSource(new Blob([new Uint8Array(256 * 1024)]));
+    const input = new Input({ source, formats: ALL_FORMATS });
+    const track = input.getPrimaryVideoTrack();
+    await reading;
+    input.dispose();
+    input.dispose();
+
+    await expect(track).rejects.toBeInstanceOf(InputDisposedError);
+    expect(cancels).toBe(1);
+  });
+
   it("cancels every blob stream reader once seeking abandons it or the input is disposed", async () => {
     const readers = trackReaders();
     const blob = new Blob([readFileSync(FIXTURE)], { type: "video/mp4" });
 
     for (let round = 0; round < 3; round++) {
       const input = new Input({ source: new BlobSource(blob, { maxCacheSize: 0 }), formats: ALL_FORMATS });
-      const track = await input.getPrimaryVideoTrack();
-      expect(track).toBeTruthy();
-      const duration = await track!.computeDuration();
-      const sink = new EncodedPacketSink(track!);
-      for (const fraction of [0.9, 0.1, 0.6, 0.3, 0.8, 0]) {
-        let packet = await sink.getKeyPacket(duration * fraction);
-        for (let step = 0; step < 5 && packet; step++) packet = await sink.getNextPacket(packet);
+      try {
+        const track = await input.getPrimaryVideoTrack();
+        expect(track).toBeTruthy();
+        const duration = await track!.computeDuration();
+        const sink = new EncodedPacketSink(track!);
+        for (const fraction of [0.9, 0.1, 0.6, 0.3, 0.8, 0]) {
+          let packet = await sink.getKeyPacket(duration * fraction);
+          for (let step = 0; step < 5 && packet; step++) packet = await sink.getNextPacket(packet);
+          // BlobSource permits four workers. Eviction must close abandoned
+          // streams during editing, even before the input is disposed.
+          expect(readers.open()).toBeLessThanOrEqual(4);
+        }
+      } finally {
+        input.dispose();
       }
-      input.dispose();
+      expect(readers.open()).toBe(0);
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect(readers.opened()).toBeGreaterThan(0);
-    expect(readers.open()).toBe(0);
+    expect(readers.opened()).toBeGreaterThan(4);
   });
 });

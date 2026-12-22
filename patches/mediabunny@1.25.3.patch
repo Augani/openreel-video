@@ -1,5 +1,5 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213ce94f39ad 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d9c1df1f9 100755
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
 @@ -15299,6 +15299,7 @@ var Mediabunny = (() => {
@@ -10,7 +10,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
          prefetchProfile: PREFETCH_PROFILES.fileSystem
        });
      }
-@@ -15327,6 +15328,9 @@ var Mediabunny = (() => {
+@@ -15327,13 +15328,13 @@ var Mediabunny = (() => {
        while (worker.currentPos < worker.targetPos && !worker.aborted) {
          if (reader) {
            const { done, value } = await reader.read();
@@ -20,26 +20,41 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
            if (done) {
              this._orchestrator.forgetWorker(worker);
              throw new Error("Blob reader stopped unexpectedly before all requested data was read.");
-@@ -15346,8 +15350,18 @@ var Mediabunny = (() => {
+           }
+-          if (worker.aborted) {
+-            break;
+-          }
+           this.onread?.(worker.currentPos, worker.currentPos + value.length);
+           this._orchestrator.supplyWorkerData(worker, value);
+         } else {
+@@ -15346,6 +15347,26 @@ var Mediabunny = (() => {
          }
        }
        worker.running = false;
 +      if (worker.aborted) {
 +        this._releaseReader(worker);
 +      }
-     }
-     /** @internal */
++    }
++    /** @internal */
 +    _releaseReader(worker) {
++      // Cancelling a pending read resolves it with done=true. The aborted
++      // worker exits quietly, so settle its waiting consumers here.
++      if (worker.aborted && worker.pendingSlices.length > 0) {
++        const error = new InputDisposedError();
++        for (const slice of worker.pendingSlices) {
++          slice.reject(error);
++        }
++        worker.pendingSlices.length = 0;
++      }
 +      const reader = this._readers.get(worker);
 +      if (reader) {
 +        this._readers.delete(worker);
 +        void reader.cancel().catch(() => {});
 +      }
-+    }
-     _dispose() {
-       this._orchestrator.dispose();
      }
-@@ -16093,6 +16107,7 @@ var Mediabunny = (() => {
+     /** @internal */
+     _dispose() {
+@@ -16093,6 +16114,7 @@ var Mediabunny = (() => {
          }
          oldestWorker.aborted = true;
          this.workers.splice(oldestIndex, 1);
@@ -47,7 +62,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
        }
        return worker;
      }
-@@ -16164,6 +16179,7 @@ var Mediabunny = (() => {
+@@ -16164,6 +16186,7 @@ var Mediabunny = (() => {
            // These should typically be equal when the worker's idle
          )) {
            this.workers.splice(i, 1);
@@ -55,7 +70,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
            i--;
          }
        }
-@@ -16172,6 +16188,7 @@ var Mediabunny = (() => {
+@@ -16172,6 +16195,7 @@ var Mediabunny = (() => {
        const index = this.workers.indexOf(worker);
        assert(index !== -1);
        this.workers.splice(index, 1);
@@ -63,7 +78,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
      }
      insertIntoCache(entry) {
        if (this.options.maxCacheSize === 0) {
-@@ -16242,6 +16259,7 @@ var Mediabunny = (() => {
+@@ -16242,6 +16266,7 @@ var Mediabunny = (() => {
      dispose() {
        for (const worker of this.workers) {
          worker.aborted = true;
@@ -72,7 +87,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..641ec16c6a0f8ad3f88c08854654213c
        this.workers.length = 0;
        this.cache.length = 0;
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d49b5463f 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522e765dcfa 100755
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
 @@ -15183,6 +15183,7 @@ var BlobSource = class extends Source {
@@ -83,7 +98,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
        prefetchProfile: PREFETCH_PROFILES.fileSystem
      });
    }
-@@ -15211,6 +15212,9 @@ var BlobSource = class extends Source {
+@@ -15211,13 +15212,13 @@ var BlobSource = class extends Source {
      while (worker.currentPos < worker.targetPos && !worker.aborted) {
        if (reader) {
          const { done, value } = await reader.read();
@@ -93,26 +108,41 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
          if (done) {
            this._orchestrator.forgetWorker(worker);
            throw new Error("Blob reader stopped unexpectedly before all requested data was read.");
-@@ -15230,8 +15234,18 @@ var BlobSource = class extends Source {
+         }
+-        if (worker.aborted) {
+-          break;
+-        }
+         this.onread?.(worker.currentPos, worker.currentPos + value.length);
+         this._orchestrator.supplyWorkerData(worker, value);
+       } else {
+@@ -15230,6 +15231,26 @@ var BlobSource = class extends Source {
        }
      }
      worker.running = false;
 +    if (worker.aborted) {
 +      this._releaseReader(worker);
 +    }
-   }
-   /** @internal */
++  }
++  /** @internal */
 +  _releaseReader(worker) {
++    // Cancelling a pending read resolves it with done=true. The aborted
++    // worker exits quietly, so settle its waiting consumers here.
++    if (worker.aborted && worker.pendingSlices.length > 0) {
++      const error = new InputDisposedError();
++      for (const slice of worker.pendingSlices) {
++        slice.reject(error);
++      }
++      worker.pendingSlices.length = 0;
++    }
 +    const reader = this._readers.get(worker);
 +    if (reader) {
 +      this._readers.delete(worker);
 +      void reader.cancel().catch(() => {});
 +    }
-+  }
-   _dispose() {
-     this._orchestrator.dispose();
    }
-@@ -15977,6 +15991,7 @@ var ReadOrchestrator = class {
+   /** @internal */
+   _dispose() {
+@@ -15977,6 +15998,7 @@ var ReadOrchestrator = class {
        }
        oldestWorker.aborted = true;
        this.workers.splice(oldestIndex, 1);
@@ -120,7 +150,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
      }
      return worker;
    }
-@@ -16048,6 +16063,7 @@ var ReadOrchestrator = class {
+@@ -16048,6 +16070,7 @@ var ReadOrchestrator = class {
          // These should typically be equal when the worker's idle
        )) {
          this.workers.splice(i, 1);
@@ -128,7 +158,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
          i--;
        }
      }
-@@ -16056,6 +16072,7 @@ var ReadOrchestrator = class {
+@@ -16056,6 +16079,7 @@ var ReadOrchestrator = class {
      const index = this.workers.indexOf(worker);
      assert(index !== -1);
      this.workers.splice(index, 1);
@@ -136,7 +166,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
    }
    insertIntoCache(entry) {
      if (this.options.maxCacheSize === 0) {
-@@ -16126,6 +16143,7 @@ var ReadOrchestrator = class {
+@@ -16126,6 +16150,7 @@ var ReadOrchestrator = class {
    dispose() {
      for (const worker of this.workers) {
        worker.aborted = true;
@@ -145,7 +175,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..212ebe403eea622bfcbdbe4ef833794d
      this.workers.length = 0;
      this.cache.length = 0;
 diff --git a/dist/modules/src/source.js b/dist/modules/src/source.js
-index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6174017ae 100755
+index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100755
 --- a/dist/modules/src/source.js
 +++ b/dist/modules/src/source.js
 @@ -127,6 +127,7 @@ export class BlobSource extends Source {
@@ -156,36 +186,51 @@ index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6
              prefetchProfile: PREFETCH_PROFILES.fileSystem,
          });
      }
-@@ -165,6 +166,9 @@ export class BlobSource extends Source {
+@@ -165,13 +166,13 @@ export class BlobSource extends Source {
          while (worker.currentPos < worker.targetPos && !worker.aborted) {
              if (reader) {
                  const { done, value } = await reader.read();
 +                if (worker.aborted) {
-+                  break;
++                    break;
 +                }
                  if (done) {
                      this._orchestrator.forgetWorker(worker);
                      throw new Error('Blob reader stopped unexpectedly before all requested data was read.');
-@@ -185,8 +189,18 @@ export class BlobSource extends Source {
+                 }
+-                if (worker.aborted) {
+-                    break;
+-                }
+                 this.onread?.(worker.currentPos, worker.currentPos + value.length);
+                 this._orchestrator.supplyWorkerData(worker, value);
+             }
+@@ -185,6 +186,26 @@ export class BlobSource extends Source {
              }
          }
          worker.running = false;
 +        if (worker.aborted) {
-+          this._releaseReader(worker);
++            this._releaseReader(worker);
++        }
++    }
++    /** @internal */
++    _releaseReader(worker) {
++        // Cancelling a pending read resolves it with done=true. The aborted
++        // worker exits quietly, so settle its waiting consumers here.
++        if (worker.aborted && worker.pendingSlices.length > 0) {
++            const error = new InputDisposedError();
++            for (const slice of worker.pendingSlices) {
++                slice.reject(error);
++            }
++            worker.pendingSlices.length = 0;
++        }
++        const reader = this._readers.get(worker);
++        if (reader) {
++            this._readers.delete(worker);
++            void reader.cancel().catch(() => {});
 +        }
      }
      /** @internal */
-+    _releaseReader(worker) {
-+      const reader = this._readers.get(worker);
-+      if (reader) {
-+        this._readers.delete(worker);
-+        void reader.cancel().catch(() => {});
-+      }
-+    }
      _dispose() {
-         this._orchestrator.dispose();
-     }
-@@ -1018,6 +1032,7 @@ class ReadOrchestrator {
+@@ -1018,6 +1039,7 @@ class ReadOrchestrator {
              }
              oldestWorker.aborted = true;
              this.workers.splice(oldestIndex, 1);
@@ -193,7 +238,7 @@ index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6
          }
          return worker;
      }
-@@ -1088,6 +1103,7 @@ class ReadOrchestrator {
+@@ -1088,6 +1110,7 @@ class ReadOrchestrator {
              }
              if (closedIntervalsOverlap(start, end, otherWorker.currentPos, otherWorker.targetPos)) {
                  this.workers.splice(i, 1);
@@ -201,7 +246,7 @@ index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6
                  i--;
              }
          }
-@@ -1096,6 +1112,7 @@ class ReadOrchestrator {
+@@ -1096,6 +1119,7 @@ class ReadOrchestrator {
          const index = this.workers.indexOf(worker);
          assert(index !== -1);
          this.workers.splice(index, 1);
@@ -209,7 +254,7 @@ index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..ecd68e4d8d8f9760798010be7d14b1e6
      }
      insertIntoCache(entry) {
          if (this.options.maxCacheSize === 0) {
-@@ -1176,6 +1193,7 @@ class ReadOrchestrator {
+@@ -1176,6 +1200,7 @@ class ReadOrchestrator {
      dispose() {
          for (const worker of this.workers) {
              worker.aborted = true;
