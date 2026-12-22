@@ -38,6 +38,14 @@ describe("tracking source ownership and timeline mapping", () => {
     const ramped = createTrackingTimeMapper({ ...sourceClip, speedKeyframes: [{ id: "speed", time: 0, speed: 2, easing: "linear" }] });
     expect(ramped(1)).toBeCloseTo(4, 3); expect(createTrackingTimeMapper(sourceClip)(100)).toBeLessThan(8);
   });
+  it("distinguishes empty video intervals from tracking failures", async () => {
+    const source = createMotionTrackingSource("source", { x: 0, y: 0, width: 400, height: 400 }, new AbortController().signal);
+    mocks.frame.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(source.readOptionalFrame(0)).resolves.toBeNull();
+    await expect(source.readFrame(0)).rejects.toThrow("Could not read tracking pixels");
+    await expect(source.readOptionalFrame(1)).resolves.toMatchObject({ width: 480 });
+    source.dispose();
+  });
   it("bounds portrait analysis by its longest edge", async () => {
     const project = state().project; useProjectStore.setState({ project: { ...project, mediaLibrary: { items: project.mediaLibrary.items.map(media => ({ ...media, metadata: { ...media.metadata, width: 1080, height: 1920 } })) } } });
     const source = createMotionTrackingSource("source", { x: 0, y: 0, width: 400, height: 400 }, new AbortController().signal);

@@ -58,7 +58,7 @@ export function createMotionTrackingSource(clipId: string, region: Rectangle, si
     if (current.project.id !== project.id || current.media.blob !== media.blob
       || motionTrackingSourceSignature(current.project, current.clip, current.media) !== signature) throw new Error("The tracking source changed; analyze it again");
   };
-  const readFrame: TrackingFrameProvider = async frame => {
+  const readOptionalFrame: TrackingFrameProvider = async frame => {
     assertCurrent();
     let pixels: ImageData;
     if (media.type === "image") {
@@ -83,15 +83,23 @@ export function createMotionTrackingSource(clipId: string, region: Rectangle, si
       }
       const canvas = await decoder.getFrame(sourceTime((frame + frameOffset) / frameRate));
       assertCurrent();
-      const context = canvas?.getContext("2d", { willReadFrequently: true });
-      if (!canvas || !context) throw new Error("Could not read tracking pixels");
+      // A variable-rate recording may have no sample until after time zero.
+      // A scan can skip that gap. A tracked frame still needs real pixels.
+      if (!canvas) return null;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Could not read tracking pixels");
       pixels = context.getImageData(0, 0, canvas.width, canvas.height);
     }
     // The frame is transferred to the tracking worker, so a still must hand out a copy of its cached pixels.
     return { width: pixels.width, height: pixels.height, data: media.type === "image" ? new Uint8ClampedArray(pixels.data) : pixels.data, sourceWidth: media.metadata.width, sourceHeight: media.metadata.height };
   };
+  const readFrame: TrackingFrameProvider = async frame => {
+    const pixels = await readOptionalFrame(frame);
+    if (!pixels) throw new Error("Could not read tracking pixels");
+    return pixels;
+  };
   const lastFrame = Math.max(0, Math.ceil(clip.duration * frameRate - 1e-8) - 1);
   const startFrame = Math.max(0, Math.min(lastFrame, Math.round(range?.startFrame ?? 0))), endFrame = Math.max(startFrame, Math.min(lastFrame, Math.round(range?.endFrame ?? lastFrame)));
-  return { projectId: project.id, clipId, signature, region: sourceRegion, frameRate, startFrame, endFrame, lastFrame, readFrame, assertCurrent,
+  return { projectId: project.id, clipId, signature, region: sourceRegion, frameRate, startFrame, endFrame, lastFrame, readFrame, readOptionalFrame, assertCurrent,
     dispose: () => { disposed = true; engine?.disposeExportDecoder(decoderId); image?.close(); still = null; } };
 }

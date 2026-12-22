@@ -1,6 +1,6 @@
 {
- "count": 499,
- "total": "c3c527ee5e5aa91779960b7e73176b89d12b27a42639e60fca3ed65ada77a09a",
+ "count": 502,
+ "total": "af33b911ffb4b4518ea5e1eb70801fa7fa7cd03e9a59eeea3798d1f4ec6f1394",
  "tools": [
   "get_editor_state:4bec3e3c3b0bfb2c",
   "list_media:3109aee5b9063093",
@@ -450,6 +450,9 @@
   "attach_track:79e86397d7e1638e",
   "correct_track_point:54c8aa0d1d19fe68",
   "get_motion_track:25f045d8bc9dace4",
+  "suggest_auto_zooms:57f5ab6358651fab",
+  "apply_auto_zoom:4c6e7c8497c1f6f2",
+  "remove_auto_zoom:af9065ac2e3c073e",
   "get_audio_latency_report:c9488fd8d4e28956",
   "analyze_audio_issues:43919549f5372e6a",
   "add_audio_repair:05601ef0bfe4fa9c",

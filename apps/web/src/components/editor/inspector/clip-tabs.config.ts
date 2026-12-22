@@ -65,7 +65,7 @@ export function getInspectorTabForSection(type: InspectorClipType | null, sectio
   let tab: InspectorTabId = "transform";
   if (["text-properties", "text-materials", "shape-properties", "svg-properties"].includes(section)) tab = "style";
   else if (["color-grading", "primary-color", "hsl-secondary", "comparison-view"].includes(section)) tab = "color";
-  else if (["auto-captions", "editable-captions", "audio-text-sync", "ai-enhancement", "multicam", "auto-reframe", "auto-edit", "ai-highlights"].includes(section)) tab = "ai";
+  else if (["auto-captions", "editable-captions", "audio-text-sync", "ai-enhancement", "multicam", "auto-zoom", "auto-reframe", "auto-edit", "ai-highlights"].includes(section)) tab = "ai";
   else if (["advanced-audio", "clip-audio", "audio-effects", "noise-reduction", "background-noise-removal", "auto-cut-silence", "audio-ducking", "beat-sync", "voice-over"].includes(section)) tab = "audio";
   else if (section.includes("speed") || section === "stabilization") tab = "speed";
   else if ((ANIMATION_SECTION_IDS as readonly string[]).includes(section)) tab = type === "video" || type === "image" ? "transform" : "animate";

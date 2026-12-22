@@ -19,6 +19,7 @@ import { PATH_TOOLS } from "./path-tools";
 import { APP_STATE_TOOLS } from "./app-state-tools";
 import { PROXY_TOOLS } from "./proxy-tools";
 import { MOTION_TRACKING_TOOLS } from "./motion-tracking-tools";
+import { AUTO_ZOOM_TOOLS } from "./auto-zoom-tools";
 import { AUDIO_REPAIR_TOOLS } from "./audio-repair-tools";
 import { EFFECT_INSTANCE_TOOLS } from "./effect-instance-tools";
 import { TRANSITION_TOOLS } from "./transition-tools";
@@ -58,6 +59,7 @@ function readToolGroups(): LazyToolGroups {
       ...APP_STATE_TOOLS,
       ...PROXY_TOOLS,
       ...MOTION_TRACKING_TOOLS,
+      ...AUTO_ZOOM_TOOLS,
       ...AUDIO_REPAIR_TOOLS,
       ...EFFECT_INSTANCE_TOOLS,
       ...TRANSITION_TOOLS,

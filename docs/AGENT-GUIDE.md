@@ -82,6 +82,31 @@ In-app chat and desktop MCP share the following tools. A model must support tool
 5. Reuse the returned `presetId` with `apply_effect_preset` on another clip. Relative keyframes stretch to fit each shot. Save the project to preserve the preset library.
 6. Check the result with `inspect_frames` and `{"times":[0.25,1.5],"compareEffects":true}`. Each row shows bypass on the left and the edited result on the right. Compare up to four times. Luma is an approximate 0–255 value averaged over a 32 × 18 grid. `meanRgbChange` describes the difference from the previous sample, or the paired bypass image. Avoid interpreting it as a quality score.
 
+### Auto Zoom for screen recordings
+
+Select a video clip and open **Inspector → AI → Auto Zoom**. Choose **Find zoom points** to look
+for a cursor coming to rest or a small interface change. The scan runs locally on the source
+video, including imported recordings. It has no access to mouse or keyboard events. Scrolling
+and status messages can produce missed or extra suggestions, especially on longer clips.
+
+Select a timestamp to review the shot. Click the picture to move the target or use the arrow
+keys for small adjustments. Hold Shift for larger steps. The outline shows what fits in the
+frame. Use **Add at playhead** to include a missed action. Remove a point with its × button.
+Choose the magnification, duration and easing, then select **Apply zooms**. Nearby points share
+one camera move. **Remove Auto Zoom** clears the generated position and scale keyframes.
+Each change to the clip can be undone. A clip with existing manual motion needs a separate shot.
+
+Agents in chat and desktop MCP can follow the same review process.
+
+1. Call `suggest_auto_zooms` with the clip ID. Each point gives a clip-local time in seconds and
+   normalized coordinates on the original picture, with the origin at the top left.
+2. Check the timeline with `inspect_frames` at `clipStart + time`. Review the moments just
+   before and after the proposed moves too.
+3. Call `apply_auto_zoom` with `clipId`, the returned `analysisId` and the reviewed `points`.
+   For manual placement, provide points directly and omit `analysisId`. Optionally set `zoom`
+   from 1.1 to 4 and `duration` from 0.6 to 10 seconds. A new plan replaces the previous one.
+4. Check the result with `inspect_frames`. Use `remove_auto_zoom` to restore the original framing.
+
 ### Troubleshooting
 
 - **“No API key configured”** — enter a key for the provider currently selected in
