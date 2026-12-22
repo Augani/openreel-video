@@ -8,6 +8,7 @@
  *   cold      cold start to window shown / editor interactive (median of N)
  *   import    import + place a 1080p 60 s clip
  *   scrub     click-seek latency to a new presented frame, plus drag scrubbing
+ *   revisit   random 1080p seeks followed by a four-point loop with sampled frame checks
  *   playback  10 s of playback: rAF deltas, long tasks, distinct frame rate
  *   memory    process memory before/after a long scrubbing soak
  *   bench     400-clip project (buildBenchProject): open, select, scroll, zoom, drag
@@ -33,8 +34,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { rulerMap, scrubClicks } from "./lib/perf-probes.mjs";
 import { analyzeTrace } from "./perf-trace.mjs";
-import { analyzePlayback, cpuPctOfCore, latencyStats, sumCpuMs, summarizeImport } from "./perf-analysis.mjs";
+import { analyzePlayback, cpuPctOfCore, sumCpuMs, summarizeImport } from "./perf-analysis.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const thisRepo = path.resolve(here, "../../..");
@@ -415,99 +417,6 @@ const frameStats = (s) => {
       : {}),
   };
 };
-
-async function rulerMap(page) {
-  return page.evaluate(() => {
-    const ruler = document.querySelector("[data-timeline-ruler]");
-    const rect = ruler.getBoundingClientRect();
-    const labels = [...ruler.querySelectorAll("span")]
-      .map((el) => ({ el, m: /^(\d+):(\d+):(\d+):(\d+)$/.exec(el.textContent.trim()) }))
-      .filter((x) => x.m)
-      .map((x) => ({ t: +x.m[1] * 3600 + +x.m[2] * 60 + +x.m[3] + +x.m[4] / 30, x: x.el.getBoundingClientRect().left }));
-    labels.sort((a, b) => a.t - b.t);
-    const a = labels[0], b = labels[labels.length - 1];
-    const pxPerSec = (b.x - a.x) / (b.t - a.t);
-    return { y: rect.top + rect.height / 2, x0: a.x - a.t * pxPerSec, pxPerSec, right: rect.right, maxT: (rect.right - 40 - (a.x - a.t * pxPerSec)) / pxPerSec };
-  });
-}
-
-/**
- * Seek N random times by clicking the ruler.
- *   exact   = pointerdown -> Program label shows the target (exact frame presented)
- *   first   = pointerdown -> the program canvas pixels first change (what the user
- *             perceives; may be a low-res approximation that the exact frame replaces)
- * staleAfterFinal counts seeks whose canvas changed AGAIN after the exact frame was
- * presented (an approximation overwriting the final frame would show up here).
- */
-async function scrubClicks(page, n, targets = null) {
-  const targetHashes = new Map();
-  let mismatchedFrames = 0;
-  const map = await rulerMap(page);
-  const lats = [], firsts = [];
-  let stale = 0, timeouts = 0, prev = 0, staleAfterFinal = 0;
-  let seed = 12345;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  for (let i = 0; i < n; i++) {
-    let t;
-    if (targets) {
-      t = targets[i % targets.length] * Math.min(28, map.maxT);
-    } else {
-      do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
-    }
-    prev = t;
-    const before = await page.evaluate(() => window.__perfMon.hash());
-    const waiter = page.evaluate(({ t, before }) => new Promise((resolve) => {
-      const mon = window.__perfMon;
-      const cv = mon.program();
-      let done = false, first = null;
-      const finish = (v) => { if (!done) { done = true; mo.disconnect(); resolve({ ...v, first }); } };
-      const poll = () => {
-        if (done) return;
-        if (first === null && mon.pointerDownAt && performance.now() - mon.pointerDownAt < 4000 && mon.hash() !== before) first = performance.now() - mon.pointerDownAt;
-        requestAnimationFrame(poll);
-      };
-      requestAnimationFrame(poll);
-      const check = () => {
-        const got = mon.parseTc(cv.getAttribute("aria-label"));
-        if (got !== null && Math.abs(got - t) < 0.2) {
-          const lat = performance.now() - mon.pointerDownAt;
-          requestAnimationFrame(() => finish({ lat, got, hash: mon.hash() }));
-        }
-      };
-      const mo = new MutationObserver(check);
-      mo.observe(cv, { attributes: true, attributeFilter: ["aria-label"] });
-      setTimeout(() => finish({ lat: null }), 4000);
-    }), { t, before });
-    await sleep(30);
-    await page.mouse.click(map.x0 + t * map.pxPerSec, map.y);
-    const res = await waiter;
-    if (res.lat == null) timeouts++;
-    else {
-      lats.push(res.lat);
-      firsts.push(res.first ?? res.lat);
-      if (res.hash === before) stale++;
-      if (targets) {
-        if (!targetHashes.has(t)) targetHashes.set(t, res.hash);
-        if (!res.hash || targetHashes.get(t) !== res.hash) mismatchedFrames++;
-      }
-      await sleep(250);
-      const after = await page.evaluate(() => window.__perfMon.hash());
-      if (after !== res.hash) staleAfterFinal++;
-    }
-    await sleep(100);
-  }
-  const stat = (a) => ({ medianMs: r1(median(a)), p95Ms: r1(pct(a, 0.95)), maxMs: r1(Math.max(0, ...a)), meanMs: r1(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) });
-  return {
-    n, timeouts, staleFrames: stale, staleAfterFinal,
-    ...(targets ? { mismatchedFrames, targetHashes: Object.fromEntries(targetHashes) } : {}),
-    // Raw per-click latencies in click order (ms): shows whether the tail is the cold first seeks or steady state.
-    samplesMs: lats.map(r1),
-    ...stat(lats),
-    // seek-to-frame-visible, p50/p95 in the names the budgets use (same samples as medianMs / p95Ms).
-    latency: latencyStats(lats, timeouts),
-    firstPixelChange: stat(firsts),
-  };
-}
 
 /** Cumulative CPU time (ms) of every Electron process: deltas of this are load-robust, unlike wall clock. */
 const appCpuMs = (app) => app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => ({ cpu: { cumulativeCPUUsage: m.cpu.cumulativeCPUUsage } }))).then(sumCpuMs);

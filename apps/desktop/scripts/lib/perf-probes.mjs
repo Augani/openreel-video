@@ -1,7 +1,7 @@
 /**
  * In-page probes shared with the playback benchmark (perf-playback.mjs): the rAF / long-task / Event Timing
- * monitor (`window.__perfMon`), frame statistics and the click-seek latency probe. The bodies are the same code
- * perf-harness.mjs runs (copied, not imported: the harness is a script that executes on import).
+ * monitor (`window.__perfMon`), frame statistics and the click-seek latency probe. Both desktop
+ * benchmarks import rulerMap and scrubClicks here to measure the same seek targets.
  */
 import { latencyStats } from "../perf-analysis.mjs";
 
@@ -144,7 +144,9 @@ export async function rulerMap(page) {
     labels.sort((a, b) => a.t - b.t);
     const a = labels[0], b = labels[labels.length - 1];
     const pxPerSec = (b.x - a.x) / (b.t - a.t);
-    return { y: rect.top + rect.height / 2, x0: a.x - a.t * pxPerSec, pxPerSec, right: rect.right, maxT: (rect.right - 40 - (a.x - a.t * pxPerSec)) / pxPerSec };
+    // TimeRuler insets tick labels by 6 px. Only the distance between
+    // labels encodes scale. Pointer time starts at the ruler's own edge.
+    return { y: rect.top + rect.height / 2, x0: rect.left, pxPerSec, right: rect.right, maxT: (rect.width - 40) / pxPerSec };
   });
 }
 
@@ -156,7 +158,9 @@ export async function rulerMap(page) {
  * staleAfterFinal counts seeks whose canvas changed AGAIN after the exact frame was
  * presented (an approximation overwriting the final frame would show up here).
  */
-export async function scrubClicks(page, n) {
+export async function scrubClicks(page, n, targets = null) {
+  const targetHashes = new Map();
+  let mismatchedFrames = 0;
   const map = await rulerMap(page);
   const lats = [], firsts = [];
   let stale = 0, timeouts = 0, prev = 0, staleAfterFinal = 0;
@@ -164,7 +168,15 @@ export async function scrubClicks(page, n) {
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < n; i++) {
     let t;
-    do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
+    if (targets) {
+      t = targets[i % targets.length] * Math.min(28, map.maxT);
+    } else {
+      do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
+    }
+    // Chromium delivers integer mouse coordinates. Match the 30 fps
+    // monitor to the timestamp that this click can actually select.
+    const x = Math.round(map.x0 + t * map.pxPerSec);
+    t = (x - map.x0) / map.pxPerSec;
     prev = t;
     const before = await page.evaluate(() => window.__perfMon.hash());
     const waiter = page.evaluate(({ t, before }) => new Promise((resolve) => {
@@ -180,7 +192,7 @@ export async function scrubClicks(page, n) {
       requestAnimationFrame(poll);
       const check = () => {
         const got = mon.parseTc(cv.getAttribute("aria-label"));
-        if (got !== null && Math.abs(got - t) < 0.2) {
+        if (got !== null && Math.abs(got - t) <= 1 / 30 + 1e-6) {
           const lat = performance.now() - mon.pointerDownAt;
           requestAnimationFrame(() => finish({ lat, got, hash: mon.hash() }));
         }
@@ -190,13 +202,17 @@ export async function scrubClicks(page, n) {
       setTimeout(() => finish({ lat: null }), 4000);
     }), { t, before });
     await sleep(30);
-    await page.mouse.click(map.x0 + t * map.pxPerSec, map.y);
+    await page.mouse.click(x, map.y);
     const res = await waiter;
     if (res.lat == null) timeouts++;
     else {
       lats.push(res.lat);
       firsts.push(res.first ?? res.lat);
       if (res.hash === before) stale++;
+      if (targets) {
+        if (!targetHashes.has(t)) targetHashes.set(t, res.hash);
+        if (!res.hash || targetHashes.get(t) !== res.hash) mismatchedFrames++;
+      }
       await sleep(250);
       const after = await page.evaluate(() => window.__perfMon.hash());
       if (after !== res.hash) staleAfterFinal++;
@@ -206,6 +222,7 @@ export async function scrubClicks(page, n) {
   const stat = (a) => ({ medianMs: r1(median(a)), p95Ms: r1(pct(a, 0.95)), maxMs: r1(Math.max(0, ...a)), meanMs: r1(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) });
   return {
     n, timeouts, staleFrames: stale, staleAfterFinal,
+    ...(targets ? { mismatchedFrames, targetHashes: Object.fromEntries(targetHashes) } : {}),
     // Raw per-click latencies in click order (ms): shows whether the tail is the cold first seeks or steady state.
     samplesMs: lats.map(r1),
     ...stat(lats),
