@@ -448,6 +448,23 @@ const isAcesProject = (): boolean => {
   return settings.colorManagement === "aces" || settings.colorManagement === "ocio" || settings.workingColorSpace === "rec2020";
 };
 
+function drawImportPrompt(ctx: CanvasRenderingContext2D, dark: boolean, label: string) {
+  const { width, height } = ctx.canvas;
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+  ctx.fillStyle = dark ? "#0f0f11" : "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = dark ? "#52525b" : "#a1a1aa";
+  ctx.font = "24px Inter, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(label, width / 2, height / 2);
+  ctx.restore();
+}
+
 const renderFrameWithGPU = async (
   renderer: Renderer,
   frame: ImageBitmap,
@@ -2993,6 +3010,26 @@ export const Preview: React.FC = () => {
         missingVisualFrame = true;
       }
 
+      // A newly created project only shows the import prompt. This synchronous
+      // paint needs neither a full-size composite nor a second fallback canvas.
+      // A gap, a title-only project or generated content still uses the renderer.
+      if (
+        request && !isPlaying && !needsCompositor && !transitionInfo &&
+        !allTextClips.length && !allShapeClips.length && !allSubtitles.length &&
+        !project.motionInstances?.length && !project.particleEffects?.length &&
+        timelineTracks.every(track => !track.clips.length)
+      ) {
+        // Mounting the monitor and restoring the playhead can request the
+        // same frame in one task. Only the last request should paint it.
+        await Promise.resolve();
+        if (!canCommit()) return false;
+        drawImportPrompt(mainCtx, isDark, t("Import media to get started"));
+        presentedExact.markExact(playheadTime);
+        setPresentedFrameTime(playheadTime);
+        setPresentedFrameIsFallback(false);
+        return true;
+      }
+
       // Paused and playback renders must never draw into each other's workspace.
       const frameCanvas = new OffscreenCanvas(canvas.width, canvas.height);
       const ctx = frameCanvas.getContext("2d") as unknown as CanvasRenderingContext2D;
@@ -3537,8 +3574,6 @@ export const Preview: React.FC = () => {
 
       if (!canCommit()) return false;
 
-      if (!canCommit()) return false;
-
       if (hasRenderedFrame && frameCanvas) {
         mainCtx.clearRect(0, 0, canvas.width, canvas.height);
         mainCtx.drawImage(frameCanvas, 0, 0);
@@ -3578,6 +3613,7 @@ export const Preview: React.FC = () => {
       clipMasksById,
       drawClipFrame,
       fillPreviewBackground,
+      t,
       isDark,
       isPlaying,
       project,
@@ -3783,14 +3819,7 @@ export const Preview: React.FC = () => {
         // either; only an empty timeline should invite an import.
         !timelineTracks.some((track) => track.clips.length > 0)
       ) {
-        ctx.fillStyle = emptyText;
-        ctx.font = "24px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          t("Import media to get started"),
-          canvas.width / 2,
-          canvas.height / 2,
-        );
+        drawImportPrompt(ctx, isDark, t("Import media to get started"));
       }
       if (!canCommit()) return false;
       const mainCtx = canvas.getContext("2d");
@@ -3811,6 +3840,7 @@ export const Preview: React.FC = () => {
       allShapeClips,
       allSubtitles,
       hasActiveMotionInstances,
+      t,
       isDark,
       isPlaying,
       mediaClipHasAudio,
@@ -8990,6 +9020,8 @@ export const Preview: React.FC = () => {
             height={previewRes.height}
             className="w-full h-full object-contain bg-[var(--screen-bg)] rounded-[10px]"
             style={{
+              // Match OffscreenCanvas text metrics, independent of toolbar typography.
+              letterSpacing: "normal",
               cursor: hoveredGraphicClipId && !isPlaying ? "pointer" : "default",
             }}
           />

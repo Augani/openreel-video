@@ -4,6 +4,20 @@ import { TitleEngine } from "./title-engine";
 describe("cached text measurements", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it("creates one tiny canvas on first measurement and reuses it for wrapping", () => {
+    const sizes: number[][] = [];
+    vi.stubGlobal("OffscreenCanvas", class {
+      constructor(width: number, height: number) { sizes.push([width, height]); }
+      getContext() { return { measureText: (text: string) => ({ width: text.length * 10 }) }; }
+    });
+    const engine = new TitleEngine();
+    const title = engine.createTextClip({ trackId: "titles", startTime: 0, text: "one two" });
+    expect(sizes).toEqual([]);
+    expect(engine.measureText(title.text, title.style).width).toBe(70);
+    expect(engine.measureText(title.text, title.style, 40).lines.map(line => line.text)).toEqual(["one", "two"]);
+    expect(sizes).toEqual([[1, 1]]);
+  });
+
   it("restores ordinary tracking after measuring a spaced title", () => {
     const ctx = {
       letterSpacing: "0px",

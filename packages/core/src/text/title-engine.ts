@@ -485,21 +485,23 @@ export class TitleEngine {
     };
   }
 
+  // Font metrics do not use the backing pixels. The render path owns a
+  // separate canvas at the requested project or export dimensions.
+  private measurementContext() {
+    if (!this.ctx) this.initialize(1, 1);
+    return this.ctx!;
+  }
+
   /** Bounds of the styled block in clip space (before transform), for selection overlays. */
   measureRichBounds(clip: TextClip, text: string = clip.text): { width: number; height: number; left: number; top: number } | null {
     if (!isRichTextClip(clip)) return null;
-    if (!this.ctx) this.initialize();
-    const layout = layoutRichTextOnCanvas(this.ctx!, runsForText(text, clip.runs), clip.style);
+    const layout = layoutRichTextOnCanvas(this.measurementContext(), runsForText(text, clip.runs), clip.style);
     const bounds = blockBounds(layout, clip.style);
     return { width: bounds.right - bounds.left, height: layout.height, left: bounds.left, top: bounds.top };
   }
 
   measureText(text: string, style: TextStyle, maxWidth?: number): TextMetrics {
-    if (!this.ctx) {
-      this.initialize();
-    }
-
-    const ctx = this.ctx!;
+    const ctx = this.measurementContext();
     this.applyTextStyle(ctx, style);
 
     const lines = this.wrapText(text, style, maxWidth);
@@ -534,11 +536,7 @@ export class TitleEngine {
       return text.split("\n");
     }
 
-    if (!this.ctx) {
-      this.initialize();
-    }
-
-    const ctx = this.ctx!;
+    const ctx = this.measurementContext();
     this.applyTextStyle(ctx, style);
 
     const paragraphs = text.split("\n");

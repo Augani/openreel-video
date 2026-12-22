@@ -1001,3 +1001,45 @@ Performance domain showed a median 68 ms less main-thread CPU work across
 the same six pairs. On a 40-clip project, both versions mounted all 45 bars.
 The browser regressions in `e2e/timeline-overlay-window.spec.ts` cover large
 selections and moving the window during a trim.
+
+### Audio, video and title layout on a new project
+
+Opening the first audio output device can block JavaScript. The editor requests
+the decoder module first so the browser can fetch it while the device opens.
+Playback still uses one audio context. If either step fails, setup waits for
+the other one to finish before enabling retry. The store test covers a failed
+audio device while the decoder request is outstanding.
+
+I compared two production renderer builds on an M2 Pro, alternating launch
+order with fresh Electron profiles. Starting the decoder earlier on its own
+saved a median of 23 ms per pair from launch to timeline and 19 ms after the
+click. It won 19 of 26 pairs. These are development Electron launches.
+Installing a new signed copy also involves work by macOS before JavaScript runs.
+
+The title engine now creates a 1 × 1 canvas on the first request for font
+metrics. That removes two full HD canvases at startup. It still draws titles
+at the requested project or export resolution. With both changes, the median
+paired difference on 20 saved-project launches per build was 2.5 ms slower.
+An immediate click on the welcome screen was faster in 6 of 12 pairs.
+Treat the reduced allocation count separately from the variable wall time.
+
+A blank Program monitor paints its import prompt directly. Simultaneous
+requests during mount settle before painting, and the canvas uses normal
+letter spacing so the editor chrome cannot change the glyph positions.
+In a fresh horizontal project I counted 14 full HD offscreen canvases in
+the earlier build, 12 after deferring title measurement and seven after
+changing the empty frame. The before and after 1,920 × 1,080 PNGs matched
+byte for byte. The count does not measure physical memory usage.
+
+With all three changes and an immediate click, the editor opened sooner in
+9 of 14 pairs, tied once and took longer in four. The median paired saving
+was 11.5 ms. Waiting 700 ms before clicking saved 13.5 ms per pair at the
+median, with six wins in eight pairs. The blank frame, first title and
+return to an empty timeline are covered in `e2e/empty-preview.spec.ts`.
+
+In separate traced launches with fresh profiles, median main-thread CPU
+time during editor entry fell from 98.7 to 96.4 ms for an immediate click
+and from 105 to 98.8 ms after a three-second wait. Entry used less CPU in
+five of six immediate pairs and all six delayed pairs. The traced immediate
+click itself took longer in five of six pairs. Use the untraced runs for
+elapsed time and the traces to examine the work on the renderer thread.

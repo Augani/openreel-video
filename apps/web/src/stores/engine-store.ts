@@ -209,16 +209,25 @@ export const useEngineStore = create<EngineState>()(
         initMark("modules");
         const videoEngine = engines.getVideoEngine();
         const audioEngine = engines.getAudioEngine();
-        const playbackController = engines.getPlaybackController();
         const photoEngine = engines.getPhotoEngine();
         const exportEngine = engines.getExportEngine();
         const coreTitleEngine = engines.titleEngine;
         const coreGraphicsEngine = engines.graphicsEngine;
 
-        coreTitleEngine.initialize(1920, 1080);
-
-        initMark("start");
-        await videoEngine.initialize();
+        // Start loading the video decoder before the first AudioContext
+        // synchronously opens the output device. Settle both before allowing a
+        // retry so an audio failure cannot leave two decoder loads in flight.
+        const [video, playback] = await Promise.allSettled([
+          videoEngine.initialize(),
+          Promise.resolve().then(() => {
+            const controller = engines.getPlaybackController();
+            initMark("start");
+            return controller;
+          }),
+        ]);
+        if (video.status === "rejected") throw video.reason;
+        if (playback.status === "rejected") throw playback.reason;
+        const playbackController = playback.value;
         initMark("video");
         // Decoded-frame cache: never above the shared media memory budget (scaled from device
         // memory, refined by the desktop hardware probe), and on desktop never above the RAM-scaled
@@ -438,7 +447,6 @@ export const useEngineStore = create<EngineState>()(
 // Hydrate the overlay engines as soon as the engine modules resolve (they are
 // not a static import: see services/lazy-engines). Does not start the load.
 onEngineModulesLoaded((engines) => {
-  engines.titleEngine.initialize(1920, 1080);
   useEngineStore.setState((state) => ({
     titleEngine: state.titleEngine ?? engines.titleEngine,
     graphicsEngine: state.graphicsEngine ?? engines.graphicsEngine,
