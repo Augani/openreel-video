@@ -1,5 +1,5 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d154ad90071 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..af349bca290763801ef03421fc69addafc4e16ed 100755
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
 @@ -5082,6 +5082,7 @@ var Mediabunny = (() => {
@@ -97,7 +97,25 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
            onQueueDequeue();
            onQueueNotEmpty();
            closeSamples();
-@@ -15299,6 +15327,7 @@ var Mediabunny = (() => {
+@@ -8531,8 +8559,15 @@ var Mediabunny = (() => {
+       const timestampInTimescale = this.mapTimestampIntoTimescale(timestamp);
+       const sampleTable = this.internalTrack.demuxer.getSampleTableForTrack(this.internalTrack);
+       const sampleIndex = getSampleIndexForTimestamp(sampleTable, timestampInTimescale);
+-      const keyFrameSampleIndex = sampleIndex === -1 ? -1 : getRelevantKeyframeIndexForSample(sampleTable, sampleIndex);
+-      const regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++      let keyFrameSampleIndex = sampleIndex === -1 ? -1 : getRelevantKeyframeIndexForSample(sampleTable, sampleIndex);
++      let regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++      // An open GOP can put a leading B picture after its sync sample in the
++      // file but before it on screen. A verification retry one tick before
++      // that sync sample must move backwards instead of finding it again.
++      while (regularPacket && keyFrameSampleIndex !== sampleIndex && this.mapTimestampIntoTimescale(regularPacket.timestamp) > timestampInTimescale) {
++        keyFrameSampleIndex = getRelevantKeyframeIndexForSample(sampleTable, keyFrameSampleIndex - 1);
++        regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++      }
+       if (!sampleTableIsEmpty(sampleTable) || !this.internalTrack.demuxer.isFragmented) {
+         return regularPacket;
+       }
+@@ -15299,6 +15334,7 @@ var Mediabunny = (() => {
          maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
          maxWorkerCount: 4,
          runWorker: this._runWorker.bind(this),
@@ -105,7 +123,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
          prefetchProfile: PREFETCH_PROFILES.fileSystem
        });
      }
-@@ -15327,13 +15356,13 @@ var Mediabunny = (() => {
+@@ -15327,13 +15363,13 @@ var Mediabunny = (() => {
        while (worker.currentPos < worker.targetPos && !worker.aborted) {
          if (reader) {
            const { done, value } = await reader.read();
@@ -122,7 +140,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
            this.onread?.(worker.currentPos, worker.currentPos + value.length);
            this._orchestrator.supplyWorkerData(worker, value);
          } else {
-@@ -15346,6 +15375,26 @@ var Mediabunny = (() => {
+@@ -15346,6 +15382,26 @@ var Mediabunny = (() => {
          }
        }
        worker.running = false;
@@ -149,7 +167,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
      }
      /** @internal */
      _dispose() {
-@@ -16093,6 +16142,7 @@ var Mediabunny = (() => {
+@@ -16093,6 +16149,7 @@ var Mediabunny = (() => {
          }
          oldestWorker.aborted = true;
          this.workers.splice(oldestIndex, 1);
@@ -157,7 +175,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
        }
        return worker;
      }
-@@ -16164,6 +16214,7 @@ var Mediabunny = (() => {
+@@ -16164,6 +16221,7 @@ var Mediabunny = (() => {
            // These should typically be equal when the worker's idle
          )) {
            this.workers.splice(i, 1);
@@ -165,7 +183,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
            i--;
          }
        }
-@@ -16172,6 +16223,7 @@ var Mediabunny = (() => {
+@@ -16172,6 +16230,7 @@ var Mediabunny = (() => {
        const index = this.workers.indexOf(worker);
        assert(index !== -1);
        this.workers.splice(index, 1);
@@ -173,7 +191,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
      }
      insertIntoCache(entry) {
        if (this.options.maxCacheSize === 0) {
-@@ -16242,6 +16294,7 @@ var Mediabunny = (() => {
+@@ -16242,6 +16301,7 @@ var Mediabunny = (() => {
      dispose() {
        for (const worker of this.workers) {
          worker.aborted = true;
@@ -181,7 +199,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
        }
        this.workers.length = 0;
        this.cache.length = 0;
-@@ -16373,6 +16426,10 @@ var Mediabunny = (() => {
+@@ -16373,6 +16433,10 @@ var Mediabunny = (() => {
          return;
        }
        this._disposed = true;
@@ -193,7 +211,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d15
        this._source._dispose();
      }
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f47138331812 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..91ee17a392c8306bc5a240b32b1cd0a6ab480ed0 100755
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
 @@ -4966,6 +4966,7 @@ var BaseMediaSampleSink = class {
@@ -291,7 +309,25 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
          onQueueDequeue();
          onQueueNotEmpty();
          closeSamples();
-@@ -15183,6 +15211,7 @@ var BlobSource = class extends Source {
+@@ -8415,8 +8443,15 @@ var IsobmffTrackBacking = class {
+     const timestampInTimescale = this.mapTimestampIntoTimescale(timestamp);
+     const sampleTable = this.internalTrack.demuxer.getSampleTableForTrack(this.internalTrack);
+     const sampleIndex = getSampleIndexForTimestamp(sampleTable, timestampInTimescale);
+-    const keyFrameSampleIndex = sampleIndex === -1 ? -1 : getRelevantKeyframeIndexForSample(sampleTable, sampleIndex);
+-    const regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++    let keyFrameSampleIndex = sampleIndex === -1 ? -1 : getRelevantKeyframeIndexForSample(sampleTable, sampleIndex);
++    let regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++    // An open GOP can put a leading B picture after its sync sample in the
++    // file but before it on screen. A verification retry one tick before
++    // that sync sample must move backwards instead of finding it again.
++    while (regularPacket && keyFrameSampleIndex !== sampleIndex && this.mapTimestampIntoTimescale(regularPacket.timestamp) > timestampInTimescale) {
++      keyFrameSampleIndex = getRelevantKeyframeIndexForSample(sampleTable, keyFrameSampleIndex - 1);
++      regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++    }
+     if (!sampleTableIsEmpty(sampleTable) || !this.internalTrack.demuxer.isFragmented) {
+       return regularPacket;
+     }
+@@ -15183,6 +15218,7 @@ var BlobSource = class extends Source {
        maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
        maxWorkerCount: 4,
        runWorker: this._runWorker.bind(this),
@@ -299,7 +335,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
        prefetchProfile: PREFETCH_PROFILES.fileSystem
      });
    }
-@@ -15211,13 +15240,13 @@ var BlobSource = class extends Source {
+@@ -15211,13 +15247,13 @@ var BlobSource = class extends Source {
      while (worker.currentPos < worker.targetPos && !worker.aborted) {
        if (reader) {
          const { done, value } = await reader.read();
@@ -316,7 +352,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
          this.onread?.(worker.currentPos, worker.currentPos + value.length);
          this._orchestrator.supplyWorkerData(worker, value);
        } else {
-@@ -15230,6 +15259,26 @@ var BlobSource = class extends Source {
+@@ -15230,6 +15266,26 @@ var BlobSource = class extends Source {
        }
      }
      worker.running = false;
@@ -343,7 +379,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
    }
    /** @internal */
    _dispose() {
-@@ -15977,6 +16026,7 @@ var ReadOrchestrator = class {
+@@ -15977,6 +16033,7 @@ var ReadOrchestrator = class {
        }
        oldestWorker.aborted = true;
        this.workers.splice(oldestIndex, 1);
@@ -351,7 +387,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
      }
      return worker;
    }
-@@ -16048,6 +16098,7 @@ var ReadOrchestrator = class {
+@@ -16048,6 +16105,7 @@ var ReadOrchestrator = class {
          // These should typically be equal when the worker's idle
        )) {
          this.workers.splice(i, 1);
@@ -359,7 +395,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
          i--;
        }
      }
-@@ -16056,6 +16107,7 @@ var ReadOrchestrator = class {
+@@ -16056,6 +16114,7 @@ var ReadOrchestrator = class {
      const index = this.workers.indexOf(worker);
      assert(index !== -1);
      this.workers.splice(index, 1);
@@ -367,7 +403,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
    }
    insertIntoCache(entry) {
      if (this.options.maxCacheSize === 0) {
-@@ -16126,6 +16178,7 @@ var ReadOrchestrator = class {
+@@ -16126,6 +16185,7 @@ var ReadOrchestrator = class {
    dispose() {
      for (const worker of this.workers) {
        worker.aborted = true;
@@ -375,7 +411,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f471
      }
      this.workers.length = 0;
      this.cache.length = 0;
-@@ -16257,6 +16310,10 @@ var Input = class {
+@@ -16257,6 +16317,10 @@ var Input = class {
        return;
      }
      this._disposed = true;
@@ -401,6 +437,30 @@ index b8108917a1d90aa01c332ef92d65ad9c9968a937..9674013b4811e81e1a53713f2a858ac5
          this._source._disposed = true;
          this._source._dispose();
      }
+diff --git a/dist/modules/src/isobmff/isobmff-demuxer.js b/dist/modules/src/isobmff/isobmff-demuxer.js
+index b489a775fceceb48986ee22cd10d2b23a77632f7..5b006ec5ecdbe255c848aee8f3f4e6a38287de94 100755
+--- a/dist/modules/src/isobmff/isobmff-demuxer.js
++++ b/dist/modules/src/isobmff/isobmff-demuxer.js
+@@ -2097,10 +2097,17 @@ class IsobmffTrackBacking {
+         const timestampInTimescale = this.mapTimestampIntoTimescale(timestamp);
+         const sampleTable = this.internalTrack.demuxer.getSampleTableForTrack(this.internalTrack);
+         const sampleIndex = getSampleIndexForTimestamp(sampleTable, timestampInTimescale);
+-        const keyFrameSampleIndex = sampleIndex === -1
++        let keyFrameSampleIndex = sampleIndex === -1
+             ? -1
+             : getRelevantKeyframeIndexForSample(sampleTable, sampleIndex);
+-        const regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++        let regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++        // An open GOP can put a leading B picture after its sync sample in the
++        // file but before it on screen. A verification retry one tick before
++        // that sync sample must move backwards instead of finding it again.
++        while (regularPacket && keyFrameSampleIndex !== sampleIndex && this.mapTimestampIntoTimescale(regularPacket.timestamp) > timestampInTimescale) {
++          keyFrameSampleIndex = getRelevantKeyframeIndexForSample(sampleTable, keyFrameSampleIndex - 1);
++          regularPacket = await this.fetchPacketForSampleIndex(keyFrameSampleIndex, options);
++        }
+         if (!sampleTableIsEmpty(sampleTable) || !this.internalTrack.demuxer.isFragmented) {
+             // Prefer the non-fragmented packet
+             return regularPacket;
 diff --git a/dist/modules/src/media-sink.js b/dist/modules/src/media-sink.js
 index 91c128ca71a1419a786cc830d1e591562b4d5861..fb8d849368b13b4ddfb6bebe3f6005a9aa072d0b 100755
 --- a/dist/modules/src/media-sink.js

@@ -611,6 +611,22 @@ from 38.2 to 35 ms. The slowest click went from 42 to 50.7 ms. Median app
 CPU per click across runs fell from 90.9 to 63.8 ms. Sampled frame hashes
 matched on every run. The experiment kept hardware acceleration available.
 
+### Seeking across an open GOP
+
+An MP4 sync sample can be stored before B pictures that are displayed
+earlier. In a 4K variable-rate test clip, the first lookup at 1.14 s
+returned a sync sample at 1.267933 s. The decoder found it needed an
+earlier keyframe, tried one timestamp tick before that sync sample and
+received the same sample again. This could occupy the renderer indefinitely.
+
+The Mediabunny patch now moves backwards through the sync table when a
+candidate's presentation time exceeds the requested time. It compares
+timestamps in the track's timebase. The test in
+`packages/core/src/media/mediabunny-keyframe-order.test.ts` uses an
+in-memory edit of the sync table and bounds verification attempts so a
+regression fails the test promptly. All three library entry points also
+completed 1,267 keyframe lookups each on the variable-rate clip.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,
