@@ -931,3 +931,38 @@ and clips keep their identity. `packages/core/src/actions/stabilize-tracks.test.
 
 Wall-clock budgets were not judged (load 6-12 > 2.5); the CPU/memory budgets of `perf:budget` all passed
 (`totalChunksCompiled` 54 / 58, `totalCompileCpuMs` 100.1 / 110, `startupCpuMs` 102.6 / 200, `totalCpuMs` 436.9 / 540).
+
+## First launch and upgrades in 2.0.3
+
+The English welcome screen used to wait for the native encoder, whose shared
+chunks also contained the full Czech, Turkish and Chinese dictionaries. The
+desktop build now keeps each full dictionary separate. The main process reads
+the selected JSON file from the app archive. Its entry fell from 3,413,430 to
+732,920 bytes on the arm64 build compared with `12138efe3`.
+
+Native decoding and path restoration still finish before opening a project.
+The default encoder loads on demand. An immediate export can start the encoder
+probe itself. The speculative probe waits 2.5 seconds after the window appears.
+The mixer and effects share the timeline's audio device when the configured
+sample rate and interactive latency match. Disposing the mixer leaves the
+timeline clock running.
+
+The profile owner moves stale caches out of Chromium's path before startup.
+It sweeps retired directories after 15 seconds and retries on later launches.
+On an M2 Pro, seven alternating runs with 1,000 synthetic 1 KiB cache files
+gave a median of 84.9 ms before and 0.85 ms after for the synchronous migration
+step. This excludes the later disk cleanup.
+
+For a repeatable launch comparison, alternate builds with separate fresh
+profiles and the same display and system language. Set
+`OPENREEL_FORCE_ONBOARDING=1` to include first-run setup. Capture
+`openreel:welcome-visible`, first contentful paint and the first frame with
+both the Program canvas and timeline ruler. The window can appear before any
+of these. Record the first launch of a newly installed bundle separately, since
+a fresh profile does not reset macOS file and signature caches.
+
+```sh
+cd apps/desktop
+OPENREEL_FORCE_ONBOARDING=1 node scripts/perf-harness.mjs --only cold --cold-runs 5 --out /tmp/openreel-first.json
+node scripts/perf-harness.mjs --only trace --trace-runs 3 --out /tmp/openreel-trace.json
+```

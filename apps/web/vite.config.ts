@@ -81,6 +81,12 @@ export default defineConfig({
         // chunk of their own by the lazy dialogs. Fold chunks under this size into their neighbours.
         ...(isDesktop ? { experimentalMinChunkSize: 70_000 } : {}),
         manualChunks: (id) => {
+          // Full dictionaries are lazy. Without a boundary the desktop chunk merger can put a
+          // different language in each of the native export, recovery and editor chunks.
+          if (isDesktop) {
+            const locale = id.match(/\/packages\/i18n\/src\/([a-z]{2}(?:-[A-Z]{2})?)\.(?:json|ts)$/);
+            if (locale) return `locale-${locale[1]}`;
+          }
           // Exact package match: a prefix test also caught react-markdown / react-syntax-highlighter, and Rollup then pulled
           // their whole dependency trees (unified, micromark, highlight.js, ~100 KB gzip) into the chunk every page preloads.
           if (/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return "react";

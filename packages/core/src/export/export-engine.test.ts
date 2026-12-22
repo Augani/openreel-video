@@ -366,7 +366,7 @@ describe("ExportEngine", () => {
     describe("parallel segment windows", () => {
       afterEach(() => setEncoderBackendFactory(null));
 
-      function installRecordingBackend() {
+      function installRecordingBackend(lazy = false) {
         const log = { stamps: [] as number[], audioBuffers: 0, closeAudio: 0, finalize: 0 };
         const backend: EncoderBackend = {
           requiresWebCodecsClamping: false,
@@ -389,10 +389,27 @@ describe("ExportEngine", () => {
           },
           abort: async () => undefined,
         };
-        setEncoderBackendFactory(() => backend);
+        setEncoderBackendFactory(() => lazy ? Promise.resolve(backend) : backend);
         return log;
       }
       const base = { ...DEFAULT_VIDEO_SETTINGS, frameRate: 10, width: 640, height: 360 };
+
+      it("awaits a lazy encoder before preparing frames", async () => {
+        const log = installRecordingBackend(true);
+        const result = await drainVideoExport({ ...base, segmentWindow: { startFrame: 0, endFrame: 2, role: "video" } }, 1);
+        expect(result.success).toBe(true);
+        expect(log.stamps).toHaveLength(2);
+        expect(log.finalize).toBe(1);
+      });
+
+      it("returns an initialization error when a lazy encoder cannot load", async () => {
+        setEncoderBackendFactory(async () => { throw new Error("Encoder module unavailable"); });
+        const result = await drainVideoExport(base, 1);
+        expect(result).toMatchObject({
+          success: false,
+          error: { code: "ENCODER_INIT_FAILED", phase: "preparing", message: "Encoder module unavailable" },
+        });
+      });
 
       it("a video window renders only its frames, at the absolute times of a whole export, numbered from zero", async () => {
         const log = installRecordingBackend();

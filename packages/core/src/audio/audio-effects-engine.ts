@@ -649,6 +649,7 @@ const restoreVoicePresence = (
 
 export class AudioEffectsEngine {
   private audioContext: AudioContext | OfflineAudioContext | null = null;
+  private ownedContext: AudioContext | null = null;
   private impulseResponses: Map<string, AudioBuffer> = new Map();
   private noiseProfiles: Map<string, SimpleNoiseProfile> = new Map();
   private initialized = false;
@@ -660,15 +661,18 @@ export class AudioEffectsEngine {
   async initialize(
     context?: AudioContext | OfflineAudioContext,
   ): Promise<void> {
-    if (context) {
+    if (context && context !== this.audioContext) {
+      await this.ownedContext?.close();
+      this.ownedContext = null;
       this.audioContext = context;
     }
 
     if (!this.audioContext) {
-      this.audioContext = new AudioContext({
+      this.ownedContext = new AudioContext({
         latencyHint: "interactive",
         sampleRate: 48000,
       });
+      this.audioContext = this.ownedContext;
     }
 
     this.initialized = true;
@@ -1270,10 +1274,8 @@ export class AudioEffectsEngine {
     this.clearImpulseResponseCache();
     this.clearNoiseProfiles();
 
-    if (this.audioContext && "close" in this.audioContext) {
-      await (this.audioContext as AudioContext).close();
-    }
-
+    await this.ownedContext?.close();
+    this.ownedContext = null;
     this.audioContext = null;
     this.initialized = false;
   }

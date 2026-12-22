@@ -38,33 +38,26 @@ if (!blocked && import.meta.env.VITE_OPENREEL_E2E === "1") {
   });
 }
 
-// Desktop native decode, path hydration and the ffmpeg export backend are desktop-only, so they load as a
-// separate chunk instead of sitting in the web entry. The first render waits for them (in parallel with the
-// DesktopApp chunk, see renderApplication), so no import, decode or export can start before they are installed.
+// Decode and path hydration must be installed before any project can open.
+// Register the encoder immediately too, but load its implementation only on export.
 const desktopNativeReady: Promise<void> = !isDesktop
   ? Promise.resolve()
   : Promise.all([
     import("./services/native-decode"),
     import("./services/native-path-hydration"),
-    import("./services/native-ffmpeg-backend"),
-  ]).then(([decode, hydration, backend]) => {
+  ]).then(([decode, hydration]) => {
     decode.installDesktopNativeDecode();
     hydration.startNativePathHydration();
-    setEncoderBackendFactory(
-      () =>
-        new backend.NativeFFmpegBackend(
-          () =>
-            (window as { __openreelExportPath?: string }).__openreelExportPath ??
-            "",
-        ),
-    );
+    setEncoderBackendFactory(async () => {
+      const { NativeFFmpegBackend } = await import("./services/native-ffmpeg-backend");
+      return new NativeFFmpegBackend(
+        () => (window as { __openreelExportPath?: string }).__openreelExportPath ?? "",
+      );
+    });
   })
   .catch((error: unknown) => {
     console.error("[openreel] desktop native decode / export backend failed to load", error);
   });
-
-// Hosted audio plugins (desktop): report plugins a project uses that this computer lacks, whenever a project opens.
-if (isDesktop) void import("./services/native-plugin-report").then((report) => report.startNativePluginReport());
 
 // The editor chunk (1.6 MB) and engine init are warmed by DesktopApp's idle callback
 // once the welcome screen is mounted. Queueing them here instead made the editor
@@ -72,6 +65,17 @@ if (isDesktop) void import("./services/native-plugin-report").then((report) => r
 // render by ~300 ms on a cold launch.
 
 const root = document.getElementById("root")!;
+
+function schedulePluginReport(): void {
+  if (!isDesktop) return;
+  // The reporter checks the current project on installation, including a
+  // project opened before this idle callback. Export workers need no warnings.
+  window.requestIdleCallback(() => {
+    void import("./services/native-plugin-report")
+      .then((report) => report.startNativePluginReport())
+      .catch((error) => console.warn("[openreel] plugin report unavailable", error));
+  }, { timeout: 1500 });
+}
 
 async function renderCompositionWindow(compositionId: string): Promise<void> {
   const { CompositionWindow } = await import("./components/composition/CompositionWindow");
@@ -101,6 +105,7 @@ async function renderApplication(): Promise<void> {
   if (compositionId) {
     await desktopNativeReady;
     await renderCompositionWindow(compositionId);
+    schedulePluginReport();
     return;
   }
   // Desktop: resolve the (tiny) DesktopApp chunk BEFORE the first render instead of
@@ -137,6 +142,7 @@ async function renderApplication(): Promise<void> {
       <AppProviders>{application}</AppProviders>
     </React.StrictMode>,
   );
+  schedulePluginReport();
 }
 
 void renderApplication();

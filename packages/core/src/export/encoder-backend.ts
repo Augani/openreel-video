@@ -92,7 +92,7 @@ export interface EncoderBackend {
 
 export type EncoderBackendFactory = (
   mediabunny: typeof import("mediabunny") | null,
-) => EncoderBackend;
+) => EncoderBackend | Promise<EncoderBackend>;
 
 // Held here (not in export-engine) so the app entry can register a native
 // backend without statically pulling the whole export engine.

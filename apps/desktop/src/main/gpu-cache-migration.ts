@@ -1,6 +1,8 @@
 import { app } from "electron";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { existsSync, statSync, readFileSync, writeFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 
 // Regenerable on-disk caches that Chromium/Electron rebuild on demand. A stale
 // GPU/shader cache written by a previous Electron build crashes the new build's
@@ -21,6 +23,22 @@ const REGENERABLE_CACHE_DIRS = [
 ];
 
 const VERSION_MARKER_FILE = ".openreel-build";
+const RETIRED_CACHE = /^\.openreel-retired-cache-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+
+// Sweep on later launches too, in case the user quit while cleanup was pending.
+// Only remove directories named by this migration. Never descend into a link.
+export async function sweepRetiredCaches(): Promise<void> {
+  try {
+    const userData = app.getPath("userData");
+    for (const entry of await readdir(userData, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !RETIRED_CACHE.test(entry.name)) continue;
+      await rm(path.join(userData, entry.name), { recursive: true, force: true })
+        .catch((error) => console.error("[gpu-cache] deferred cleanup failed:", error));
+    }
+  } catch (error) {
+    console.error("[gpu-cache] could not list retired caches:", error);
+  }
+}
 
 function readMarker(markerPath: string): string {
   try {
@@ -65,10 +83,18 @@ export function migrateGpuCacheOnUpgrade(): void {
         const target = path.join(userData, dir);
         if (!existsSync(target)) continue;
         try {
-          rmSync(target, { recursive: true, force: true });
+          // A same-directory rename gets stale files out of Chromium's path
+          // before ready without walking thousands of cache entries at launch.
+          renameSync(target, path.join(userData, `.openreel-retired-cache-${randomUUID()}`));
         } catch (error) {
-          allCleared = false;
-          console.error(`[gpu-cache] failed to clear ${dir}:`, error);
+          // Some filesystems or sharing modes can prevent renaming a directory.
+          // Keep the original crash-recovery path available in that case.
+          try {
+            rmSync(target, { recursive: true, force: true });
+          } catch (clearError) {
+            allCleared = false;
+            console.error(`[gpu-cache] failed to clear ${dir}:`, error, clearError);
+          }
         }
       }
       console.log(

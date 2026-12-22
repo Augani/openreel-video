@@ -5,6 +5,7 @@ interface ChunkLike {
   fileName: string;
   isEntry?: boolean;
   facadeModuleId?: string | null;
+  moduleIds?: string[];
   imports?: string[];
 }
 
@@ -41,7 +42,15 @@ export function desktopPreloadFiles(bundle: Record<string, ChunkLike>, shellSuff
 
   const entry = chunks.find((chunk) => chunk.isEntry);
   const alreadyPreloaded = entry ? closure(entry) : new Set<string>();
-  return [...closure(shell)].filter((file) => !alreadyPreloaded.has(file));
+  const needed = closure(shell);
+  // main.tsx also awaits these imports before the first render. Rollup can fold
+  // them into other chunks, so use the module IDs, not the emitted filenames.
+  for (const chunk of chunks) {
+    if (chunk.moduleIds?.some((id) => /\/services\/native-(decode|path-hydration)\.ts$/.test(id))) {
+      for (const file of closure(chunk)) needed.add(file);
+    }
+  }
+  return [...needed].filter((file) => !alreadyPreloaded.has(file));
 }
 
 export function desktopPreloadPlugin(isDesktop: boolean): Plugin {

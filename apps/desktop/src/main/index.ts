@@ -62,14 +62,14 @@ import { noteOpenProjectFile } from "./mcp/policy";
 import { getEditorWindow, registerEditorWindow, setEditorWindowFactory } from "./mcp/editor-window";
 import { getMcpClientStatus } from "./mcp/client-tracker";
 import { installApplicationMenu, sendMenuAction } from "./app-menu";
-import { readLanguageState, setCurrentLocale, writeLanguagePreference } from "./language-state";
+import { getCurrentLocale, readLanguageState, setCurrentLocale, writeLanguagePreference } from "./language-state";
 import { loadDictionary } from "@openreel/i18n/translate";
 import { OpenFileRouter } from "./open-files";
 import { attachUnsavedGuard, markQuitting } from "./lifecycle";
 import { loadEditorWithRecovery } from "./editor-recovery";
 import { initAutoUpdater } from "./updater";
 import { initCrashReporter, reportError } from "./crash-reporter";
-import { migrateGpuCacheOnUpgrade } from "./gpu-cache-migration";
+import { migrateGpuCacheOnUpgrade, sweepRetiredCaches } from "./gpu-cache-migration";
 import { applyPerformanceSwitches, consumeGpuFallbackLaunch } from "./gpu/switches";
 import {
   startMcpServer,
@@ -164,11 +164,6 @@ applyPerformanceSwitches();
 // process-gone events during startup are captured (POST to the cloud worker).
 initCrashReporter();
 
-// Drop regenerable GPU/shader/code caches when the app version changes — before
-// app is ready and the GPU process starts — so an upgrade can't crash on a stale
-// cache written by a previous Electron build. Runs synchronously and early.
-migrateGpuCacheOnUpgrade();
-
 // Single-instance lock: a second launch focuses the existing window instead of
 // opening a duplicate. Two instances would share the same autosave/IndexedDB
 // (data races) and could clobber each other's GPU cache, so only one runs.
@@ -177,6 +172,9 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
+  // Only the owner of the profile may move caches. Do this before Chromium
+  // starts the GPU process, then remove the retired data after startup.
+  migrateGpuCacheOnUpgrade();
   // Only the surviving instance uses up a software-rendering fallback launch.
   consumeGpuFallbackLaunch();
 }
@@ -269,14 +267,15 @@ function createWindow(options: { hidden?: boolean } = {}): BrowserWindow {
     // main-thread evaluation, and right after the first paint the main thread is serving the editor's
     // ~55 app:// chunk requests; the update check is not time-critical, so it waits for them.
     setTimeout(initAutoUpdater, UPDATER_START_DELAY_MS);
+    // ready-to-show can precede the welcome screen by hundreds of ms. Give
+    // the renderer first use of the CPU before launching ffmpeg smoke tests.
+    // An early export still starts the same cached probe on demand.
+    setTimeout(warmEncoderProbe, 2500).unref();
   };
   const showFallback = setTimeout(showWindow, 3000);
   win.once("ready-to-show", () => {
     mark("ready-to-show");
     showWindow();
-    // Off the startup path: the encoder smoke tests spawn ffmpeg, and electron-updater
-    // (packaged builds only) is loaded after the first paint instead of at module load.
-    warmEncoderProbe();
   });
   win.once("closed", () => clearTimeout(showFallback));
   win.webContents.once("did-finish-load", () => mark("did-finish-load"));
@@ -312,6 +311,7 @@ app.whenReady().then(async () => {
   setEditorWindowFactory(() => createWindow({ hidden: true }));
   // A previous run killed mid-export leaves `openreel-*.part` in the temp folder; they are never a finished file.
   setTimeout(() => void sweepPartFiles(tmpdir(), 60_000, "openreel-").catch(() => undefined), 15_000);
+  setTimeout(() => void sweepRetiredCaches(), 15_000).unref();
   handleAppScheme(rendererRoot());
   handleAudioWarmScheme();
   // Start the renderer load first: navigation, script fetch and parse run in the
@@ -609,14 +609,21 @@ app.whenReady().then(async () => {
   setCurrentLocale(initialLanguage.locale);
   installApplicationMenu(process.platform, onMenuAction, initialLanguage.locale);
   let languageRevision = 0;
+  let savedPreference = initialLanguage.preference;
   handle(CHANNELS.languageSet, languageSetArgsSchema, async ({ preference, locale }) => {
+    // Every renderer mirrors its language on boot. Even a no-op supersedes
+    // an older in-flight change, but it needn't rebuild the menu or hit disk.
     const revision = ++languageRevision;
-    await loadDictionary(locale);
-    if (revision !== languageRevision) return { ok: true };
-    setCurrentLocale(locale);
-    installApplicationMenu(process.platform, onMenuAction, locale);
+    if (locale !== getCurrentLocale()) {
+      await loadDictionary(locale);
+      if (revision !== languageRevision) return { ok: true };
+      installApplicationMenu(process.platform, onMenuAction, locale);
+      setCurrentLocale(locale);
+    }
+    if (preference === savedPreference) return { ok: true };
     try {
       writeLanguagePreference(languageFile, preference);
+      savedPreference = preference;
     } catch {
       // The menu is already rebuilt; a read-only userData folder must not leave it stale.
     }

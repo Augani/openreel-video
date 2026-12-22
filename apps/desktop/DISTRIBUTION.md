@@ -28,6 +28,15 @@ pnpm --filter @openreel/desktop fetch:ffmpeg          # host platform's slots
 node apps/desktop/scripts/fetch-ffmpeg.mjs --all       # every slot
 ```
 
+For a Mac release, run `node apps/desktop/scripts/build-plughost.mjs --all` and
+`node apps/desktop/scripts/build-vst3host.mjs --all` before packaging. Each installer
+includes the FFmpeg, Audio Unit and VST3 helpers for its own CPU. Check both DMGs
+for the matching `darwin-arm64` or `darwin-x64` directories and the VST3 notices.
+Keep both the MCP shim and Aurora preview host in `app.asar.unpacked/dist` so
+their child processes can start. Run `scripts/smoke-editor.mjs` with
+`OPENREEL_SMOKE_EXECUTABLE` pointing at the packaged executable to check the
+editor and all six native menu languages.
+
 `fetch-ffmpeg.mjs` downloads the pinned, **statically-linked** GPL builds (OSXExperts 7.1 from the OpenReel mirror for Apple silicon, `eugeneware/ffmpeg-static` release `b6.1.1` for the other targets), verifies each against a hardcoded SHA256, writes them into `resources/bin/<slot>/`, and refreshes `MANIFEST.json`. It is wired into `pnpm pack`/`pnpm dist` and the release CI. The macOS host fetches **both** `darwin-arm64` and `darwin-x64` because the mac runner builds both arches. These builds link only system frameworks (VideoToolbox/AudioToolbox/AVFoundation) and include `libx264`/`libx265`/`prores`/AAC — verified self-contained (`otool -L` shows no `/opt/homebrew`).
 
 **Licensing:** these are **GPL** builds (x264/x265). ffmpeg is invoked as a separate process (not linked), so this is GPL-compatible; ship attribution per `LICENSES/FFMPEG.md` (a product/legal decision to finalize).

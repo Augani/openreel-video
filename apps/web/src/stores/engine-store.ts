@@ -261,7 +261,7 @@ export const useEngineStore = create<EngineState>()(
               console.warn("[EngineStore] Cache budget unavailable:", error);
             });
         }
-        await audioEngine.initialize();
+        await audioEngine.initialize(playbackController.getMasterClock().getAudioContext());
         initMark("audio");
         await playbackController.initialize(videoEngine, audioEngine);
         initMark("playback");

@@ -262,14 +262,22 @@ export class ExportEngine {
     }
 
     const encoderBackendFactory = getEncoderBackendFactory();
-    const backend: EncoderBackend = encoderBackendFactory
-      ? encoderBackendFactory(this.mediabunny)
-      : new WebCodecsBackend(this.mediabunny!, {
-          ...webCodecsEncoderOptions(fullSettings.encoderChoice),
-          ...(exportOptions.encoderPreference === "prefer-software" && !isHardwareChoice(fullSettings.encoderChoice)
-            ? { hardwareAcceleration: "prefer-software" as const }
-            : {}),
-        });
+    let backend: EncoderBackend;
+    try {
+      backend = encoderBackendFactory
+        ? await encoderBackendFactory(this.mediabunny)
+        : new WebCodecsBackend(this.mediabunny, {
+            ...webCodecsEncoderOptions(fullSettings.encoderChoice),
+            ...(exportOptions.encoderPreference === "prefer-software" && !isHardwareChoice(fullSettings.encoderChoice)
+              ? { hardwareAcceleration: "prefer-software" as const }
+              : {}),
+          });
+    } catch (error) {
+      return {
+        success: false,
+        error: this.createError("ENCODER_INIT_FAILED", error instanceof Error ? error.message : String(error), "preparing"),
+      };
+    }
 
     if (backend.normalizesProResToH264 && isVendorEncoder(fullSettings.encoderChoice)) {
       throw new Error("Selecting a specific hardware encoder requires the desktop app.");

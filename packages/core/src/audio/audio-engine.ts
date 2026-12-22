@@ -174,6 +174,7 @@ export class SegmentedAudioDecoder {
  */
 export class AudioEngine {
   private audioContext: AudioContext | null = null;
+  private ownsAudioContext = false;
   private masterGain: GainNode | null = null;
   private initialized = false;
   private config: AudioEngineConfig;
@@ -202,21 +203,28 @@ export class AudioEngine {
   }
 
   /**
-   * Initializes the AudioEngine and creates the audio context.
+   * Reuse the playback clock's output when it matches the mixer. Dedicated
+   * sample rates and non-interactive latency settings get a separate device.
    * Must be called before rendering audio.
    */
-  async initialize(): Promise<void> {
+  async initialize(playbackContext?: AudioContext): Promise<void> {
     if (this.initialized) return;
 
     try {
-      this.audioContext = new AudioContext({
+      const shared = playbackContext !== undefined && playbackContext.state !== "closed" &&
+        playbackContext.sampleRate === this.config.sampleRate &&
+        this.config.latencyHint === "interactive";
+      this.audioContext = shared ? playbackContext : new AudioContext({
         sampleRate: this.config.sampleRate,
         latencyHint: this.config.latencyHint,
       });
+      this.ownsAudioContext = !shared;
 
       this.masterGain = this.audioContext.createGain();
       this.masterGain.connect(this.audioContext.destination);
-      this.effectsEngine = new AudioEffectsEngine();
+      // The effects engine can use the mixer's context. A second connection
+      // to the output device would block startup and need its own lifetime.
+      this.effectsEngine = new AudioEffectsEngine(this.audioContext);
       await this.effectsEngine.initialize();
 
       this.initialized = true;
@@ -1537,7 +1545,8 @@ export class AudioEngine {
   }
 
   async suspend(): Promise<void> {
-    if (this.audioContext?.state === "running") {
+    // Suspending a borrowed output would also stop the timeline clock.
+    if (this.ownsAudioContext && this.audioContext?.state === "running") {
       await this.audioContext.suspend();
     }
   }
@@ -1548,11 +1557,13 @@ export class AudioEngine {
     await this.effectsEngine?.dispose();
     this.effectsEngine = null;
 
-    if (this.audioContext) {
+    if (this.ownsAudioContext && this.audioContext) {
       await this.audioContext.close();
-      this.audioContext = null;
+    } else {
+      this.masterGain?.disconnect();
     }
-
+    this.ownsAudioContext = false;
+    this.audioContext = null;
     this.masterGain = null;
     this.initialized = false;
   }
