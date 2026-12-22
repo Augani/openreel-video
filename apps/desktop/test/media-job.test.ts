@@ -12,11 +12,19 @@ describe("media-job arg builders", () => {
     expect(a).toContain("/in.mp4");
     expect(a[a.length - 1]).toBe("/out.mp4");
     expect(a.join(" ")).toMatch(/scale=-2:720/); // medium = 720p
-    expect(a).toContain("libx264");
+    expect(a.join(" ")).toContain("-c:v libx264 -preset veryfast -crf 25.5 -g 30 -pix_fmt yuv420p");
+    expect(a).not.toContain("-b:v");
     expect(a.join(" ")).toContain("faststart");
     expect(a).toContain("-progress");
     // input must precede output
     expect(a.indexOf("-i")).toBeLessThan(a.length - 1);
+  });
+
+  it("keeps the low and high software preview settings independent of auto preview", () => {
+    const low = buildProxyArgs("/in.mp4", "/out.mp4", "low");
+    const high = buildProxyArgs("/in.mp4", "/out.mp4", "high");
+    expect(low.join(" ")).toContain("scale=-2:540 -c:v libx264 -preset ultrafast -crf 32");
+    expect(high.join(" ")).toContain("scale=-2:1080 -c:v libx264 -preset medium -crf 23");
   });
 
   it("transcode: container/codec/bitrates honored, input before output", () => {
@@ -29,6 +37,8 @@ describe("media-job arg builders", () => {
     expect(a).toContain("5000k");
     expect(a).toContain("192k");
     expect(a).toContain("libx264");
+    expect(a).not.toContain("-crf");
+    expect(a).not.toContain("-preset");
     expect(a[a.length - 1]).toBe("/out.mp4");
   });
 
@@ -51,6 +61,7 @@ describe("hardware encoder media args", () => {
     expect(a).toContain("h264_videotoolbox");
     expect(a).toContain("3000k");
     expect(a).not.toContain("-crf");
+    expect(a).not.toContain("-preset");
     expect(a).toContain("yuv420p");
   });
 

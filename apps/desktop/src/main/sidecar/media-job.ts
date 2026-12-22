@@ -3,9 +3,11 @@ import { resolveFfmpegPath } from "./ffmpeg-path";
 import { parseProgressBlock } from "./export-job";
 
 export const PROXY_SCALE = { low: 540, medium: 720, high: 1080 } as const;
-const PROXY_CRF = { low: 32, medium: 28, high: 23 } as const;
+// The automatic 720p preview shares the CPU with scrubbing on software-only
+// machines. Pair veryfast with a lower CRF to preserve fine detail (PERF.md).
+const PROXY_CRF = { low: 32, medium: 25.5, high: 23 } as const;
 const PROXY_BITRATE_KBPS = { low: 1500, medium: 3000, high: 6000 } as const;
-const PROXY_PRESET = { low: "ultrafast", medium: "fast", high: "medium" } as const;
+const PROXY_PRESET = { low: "ultrafast", medium: "veryfast", high: "medium" } as const;
 
 export type ProxyPreset = keyof typeof PROXY_SCALE;
 export type TranscodeContainer = "mp4" | "webm" | "mov";

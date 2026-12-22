@@ -415,6 +415,35 @@ one core at 100 % (by `cumulativeCPUUsage`) reads 8.3 on this 12-core machine. M
 
 Hardware decode keeps absolute numbers low; the proxy saves roughly 30-40 % on playback and 55-70 % on scrubbing.
 
+### Getting the first preview ready
+
+For media selected or dropped from disk, the desktop renderer passes Electron's file path to the native
+preview, audio and transcode jobs. A native decoder claim still takes priority. Only inputs without a
+backing path (including sliced and generated blobs) enter the temporary copy cache. A name from a
+project file cannot select a file on disk.
+
+In four interleaved pairs per source on an M2 Pro with VideoToolbox encoding, the median time from
+submitting the file to starting FFmpeg fell from 1.66 to 1.49 seconds for the 30-second 4K harness
+clip (77 MB), and from 3.03 to 2.32 seconds for four copies joined without re-encoding (309 MB).
+The first preview finished at 4.48 vs 4.24 seconds and 13.45 vs 12.36 seconds, respectively.
+The long clip still required some seeks on the original. These timings include import and scheduling.
+
+The software fallback for medium previews uses x264 `veryfast` at CRF 25.5. Hardware rate control,
+the other sizes, ingest profiles and export settings are unchanged. The tradeoff is 13–17% larger
+preview files on these samples. An isolated FFmpeg comparison against `fast` at CRF 28 used the
+same 720p scale, GOP 30, AAC audio, three decoder and filter threads and four encoder threads.
+CPU seconds include decoding, scaling and encoding. SSIM compares every decoded output frame
+with the source scaled using the same filter.
+
+| Source | CPU seconds, old → new | File MB, old → new | Mean SSIM, old → new |
+|---|---:|---:|---:|
+| 4K harness, 900 frames | 20.86 → 15.47 | 2.22 → 2.59 | 0.99362 → 0.99449 |
+| Cut to the Wave, 1,140 frames | 22.50 → 12.26 | 5.67 → 6.41 | 0.98325 → 0.98401 |
+| Vertical demo, 480 frames | 5.92 → 4.47 | 1.09 → 1.23 | 0.97705 → 0.97851 |
+
+These are medians of two to four runs on one Mac. They measure preview preparation.
+Use the full `scrub4k` scenario to check time to the actual requested frame.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,
