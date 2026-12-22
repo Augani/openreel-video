@@ -58,5 +58,5 @@ d("audio start-up warm-up", () => {
     expect(await warmFrame()).toBeUndefined();
     expect(await page.evaluate(() => document.querySelectorAll("iframe").length)).toBe(0);
     await quit(session);
-  });
+  }, 120_000); // Includes launching Electron. The frame's own deadline is checked above.
 });

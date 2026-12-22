@@ -168,10 +168,19 @@ d("native ProRes decode in real Electron", () => {
   it("places the clip and the monitor shows the correct frame at several times, without a proxy", async () => {
     await page.getByRole("button", { name: "Media actions for fixture-prores422hq.mov" }).click();
     await page.getByRole("menuitem", { name: "Add to timeline" }).click();
-    await page.getByRole("button", { name: "Match Video" }).click({ timeout: 8_000 }).catch(() => undefined);
+    await page.getByRole("button", { name: "Match Video", exact: true }).click({ timeout: 30_000 });
     await page.waitForFunction(() => (window as any).__openreelE2E.project.getState().project.timeline.tracks.some((t: any) => t.clips.length > 0), undefined, { timeout: 30_000 });
-    await sleep(800);
     clipStart = await E(page, "h.project.getState().project.timeline.tracks.flatMap((t) => t.clips)[0].startTime");
+    expect(clipStart).toBe(0);
+    // Match Video changes dimensions only. At 3.25 s in the 30 fps project,
+    // sequence frame 97 starts at 97/30 s and displays source frame 77.
+    expect(await E(page, "h.project.getState().project.settings")).toMatchObject({ width: W, height: H, frameRate: 30 });
+    const mixed = await seekUntilShown(3.25, clipStart, referenceThumb(PRORES, 97 / 30));
+    expect(mixed.diff, "24 fps footage on the 30 fps timeline").toBeLessThan(6);
+
+    // Comparing source and output frames one-for-one requires matching all three rates.
+    await E(page, `h.project.getState().updateSettings({ frameRate: ${FPS} })`);
+    expect(await E(page, "h.project.getState().project.settings.frameRate")).toBe(FPS);
 
     const times = [0, 1.0, 2.5, 0.5, 3.25];
     const refs = new Map(times.map((t) => [t, referenceThumb(PRORES, t)]));
@@ -231,28 +240,18 @@ d("native ProRes decode in real Electron", () => {
     // Every exported frame came through the full-quality decode path.
     expect(after.fullQualityFrames - before.fullQualityFrames).toBeGreaterThanOrEqual(FPS * SECONDS - 2);
 
-    const frameAt = (file: string, n: number): Buffer =>
-      execFileSync(FFMPEG, ["-v", "error", "-i", file, "-vf", `select=eq(n\\,${n}),scale=${W}:${H}:flags=bicubic:in_color_matrix=bt709`, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"], { maxBuffer: 1 << 27 });
-    const psnr = (a: Buffer, b: Buffer): number => {
-      let se = 0;
-      let n = 0;
-      for (let i = 0; i < a.length; i += 4) {
-        for (let c = 0; c < 3; c++) {
-          const dlt = a[i + c] - b[i + c];
-          se += dlt * dlt;
-          n++;
-        }
-      }
-      return se === 0 ? 99 : 10 * Math.log10((255 * 255) / (se / n));
-    };
-    const results: string[] = [];
-    // Offset: the clip starts at `clipStart` on the timeline; the export begins at 0.
-    for (const n of [0, 12, 30, 59, 77, 95]) {
-      const exportIndex = n + Math.round(clipStart * FPS);
-      const score = psnr(frameAt(out.path, exportIndex), frameAt(PRORES, n));
-      results.push(`frame ${n}: ${score.toFixed(1)} dB`);
+    // Compare RGB on every frame in one streaming pass, without buffering two raw movies in JS.
+    const rgb = `scale=${W}:${H}:flags=bicubic:in_color_matrix=bt709,format=gbrp,settb=AVTB,setpts=PTS-STARTPTS`;
+    const stats = execFileSync(FFMPEG, [
+      "-v", "error", "-i", out.path, "-i", PRORES,
+      "-filter_complex", `[0:v]${rgb}[actual];[1:v]${rgb}[source];[actual][source]psnr=stats_file=-:shortest=1`,
+      "-an", "-f", "null", "-",
+    ], { encoding: "utf8" });
+    const scores = Array.from(stats.matchAll(/psnr_avg:(\S+)/g), ([, value]) => value === "inf" ? Infinity : Number(value));
+    expect(scores).toHaveLength(FPS * SECONDS);
+    for (const [n, score] of scores.entries()) {
       expect(score, `export frame ${n} vs the ProRes source`).toBeGreaterThan(33);
     }
-    console.log(`[prores] export vs source PSNR (H.264 @ 60 Mb/s, so only encode loss): ${results.join(", ")}`);
+    console.log(`[prores] minimum RGB PSNR across ${scores.length} frames: ${Math.min(...scores).toFixed(1)} dB`);
   }, 300_000);
 });

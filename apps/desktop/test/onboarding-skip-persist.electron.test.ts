@@ -66,11 +66,13 @@ d("onboarding skip, persistence and re-entry", () => {
     await bandLocator(second.page).waitFor({ timeout: 5_000 });
     expect(await readOnboardingStorage(second.page)).toMatchObject({ status: "skipped" });
 
-    // Esc closes it again, and the Esc after that behaves as it always did (enters the editor).
+    // Esc on Home must not create an untitled project after closing Setup.
     await second.page.locator("body").click({ position: { x: 4, y: 4 }, force: true });
     await second.page.keyboard.press("Escape");
     await bandLocator(second.page).waitFor({ state: "detached", timeout: 5_000 });
     await second.page.keyboard.press("Escape");
+    expect(await second.page.evaluate(() => window.location.hash)).not.toContain("editor");
+    await second.page.getByRole("button", { name: /Horizontal/ }).click();
     await second.page.locator('canvas[aria-label^="Program frame"]').waitFor({ timeout: 60_000 });
     await quit(second);
   }, 300_000);
