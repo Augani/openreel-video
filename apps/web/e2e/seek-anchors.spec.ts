@@ -37,6 +37,54 @@ const frameHash = (page: Page) =>
   }, PROGRAM);
 
 test.describe("Seek anchors: instant seek, exact final frame", () => {
+  test("replacing a stalled seek closes its decoder before the user leaves the clip", async ({ page }) => {
+    await openEditor(page);
+    await page.waitForFunction(() => performance.getEntriesByName("openreel:seek-anchors:done").length > 0);
+
+    // Hold only the first post-import decode. The replacement goes through
+    // Chromium's real WebCodecs decoder and must present a red frame.
+    const pending = await page.evaluateHandle(() => {
+      const { decode, flush } = VideoDecoder.prototype;
+      const first: { codec?: VideoDecoder; waiting: boolean } = { waiting: false };
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      VideoDecoder.prototype.decode = function (packet) {
+        first.codec ??= this;
+        if (this !== first.codec) decode.call(this, packet);
+      };
+      VideoDecoder.prototype.flush = function () {
+        if (this !== first.codec) return flush.call(this);
+        first.waiting = true;
+        return held;
+      };
+      return {
+        stalled: () => first.waiting && first.codec?.state === "configured",
+        closed: () => first.codec?.state === "closed",
+        restore: () => {
+          VideoDecoder.prototype.decode = decode;
+          VideoDecoder.prototype.flush = flush;
+          release();
+        },
+      };
+    });
+    try {
+      await seek(page, 4.8);
+      await expect.poll(() => pending.evaluate((codec) => codec.stalled())).toBe(true);
+      await seek(page, 3);
+      await expect.poll(() => pending.evaluate((codec) => codec.closed())).toBe(true);
+      await expect(page.locator(PROGRAM)).toHaveAttribute("aria-label", "Program frame 00:00:03:00");
+      const [r, g, b] = await centerColor(page);
+      expect(r).toBeGreaterThan(200);
+      expect(Math.max(g, b)).toBeLessThan(60);
+    } finally {
+      await pending.evaluate((codec) => codec.restore());
+      await pending.dispose();
+    }
+    const settled = await frameHash(page);
+    await settle(page, 500);
+    expect(await frameHash(page)).toBe(settled);
+  });
+
   test("the background anchor pass completes, and seeks always settle on the exact frame", async ({ page }) => {
     await openEditor(page);
 

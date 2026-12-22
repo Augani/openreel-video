@@ -82,16 +82,29 @@ async function openVideoSource(blob: Blob) {
 /** Keep one parsed track between paused seeks. Never share an in-flight sink. */
 export class PausedVideoSource {
   private idle: Awaited<ReturnType<typeof openVideoSource>> = null;
+  private active: Awaited<ReturnType<typeof openVideoSource>> = null;
   private generation = 0;
+
+  /** Disposing the input stops packet reads and the decoder inside getCanvas.
+   * Ignoring its eventual result alone leaves every previous 4K seek running. */
+  private cancelActive(): void {
+    const source = this.active;
+    this.active = null;
+    source?.close();
+  }
 
   clear(): void {
     this.generation++;
+    this.cancelActive();
     this.idle?.close();
     this.idle = null;
   }
 
-  async decode(blob: Blob, time: number, isStale: () => boolean): Promise<ImageBitmap | null> {
+  async decode(blob: Blob, time: number, isStale: () => boolean, signal?: AbortSignal): Promise<ImageBitmap | null> {
+    if (signal?.aborted || isStale()) return null;
     const generation = ++this.generation;
+    this.cancelActive();
+    const stale = () => generation !== this.generation || signal?.aborted || isStale();
     let source = this.idle;
     this.idle = null;
     if (source?.blob !== blob) {
@@ -99,18 +112,27 @@ export class PausedVideoSource {
       source = await openVideoSource(blob);
     }
     if (!source) return null;
+    if (stale()) { source.close(); return null; }
+    this.active = source;
+    const abort = () => {
+      if (this.active === source) this.cancelActive();
+    };
+    signal?.addEventListener("abort", abort, { once: true });
     try {
-      if (isStale() || generation !== this.generation) return null;
       const wrapped = await source.sink.getCanvas(Math.max(0, time));
-      if (!wrapped || isStale() || generation !== this.generation) return null;
+      if (!wrapped || stale()) return null;
       const frame = await createImageBitmap(wrapped.canvas);
-      if (generation === this.generation && !isStale()) {
-        this.idle = source;
-        source = null;
-      }
+      if (stale()) { frame.close(); return null; }
+      this.active = null;
+      this.idle = source;
       return frame;
+    } catch (error) {
+      // Mediabunny rejects outstanding reads when its input is disposed.
+      if (stale()) return null;
+      throw error;
     } finally {
-      source?.close();
+      signal?.removeEventListener("abort", abort);
+      if (this.active === source) this.cancelActive();
     }
   }
 }
@@ -119,10 +141,11 @@ export class PausedVideoSource {
 export async function decodeFrameWithWebCodecs(
   blob: Blob,
   timeSeconds: number,
+  signal?: AbortSignal,
 ): Promise<ImageBitmap | null> {
   const source = new PausedVideoSource();
   try {
-    return await source.decode(blob, timeSeconds, () => false);
+    return await source.decode(blob, timeSeconds, () => false, signal);
   } finally {
     source.clear();
   }
@@ -139,7 +162,9 @@ export async function decodeSettledFrame(
   cache: ScrubFrameCache,
   source: PausedVideoSource,
   isStale: () => boolean,
+  signal?: AbortSignal,
 ): Promise<ImageBitmap | null> {
+  if (signal?.aborted || isStale()) return null;
   const time = Math.max(0, timeSeconds);
   const key = `exact:${blobIdentity(blob)}:${time}`;
   const hit = cache.get(key);
@@ -150,14 +175,13 @@ export async function decodeSettledFrame(
       // An evicted or lost bitmap is recoverable from the source.
     }
   }
-  if (isStale()) return null;
-  const frame = await source.decode(blob, time, isStale);
-  if (!frame || isStale() || ScrubFrameCache.byteSize(frame) > cache.maxBytes / 2) return frame;
+  const frame = await source.decode(blob, time, isStale, signal);
+  if (!frame || signal?.aborted || isStale() || ScrubFrameCache.byteSize(frame) > cache.maxBytes / 2) return frame;
   // The compositor closes its own bitmap. Give the cache an independent
   // handle and drop it if the request was superseded during the copy.
   try {
     const copy = await createImageBitmap(frame);
-    if (isStale()) copy.close();
+    if (signal?.aborted || isStale()) copy.close();
     else cache.set(key, copy);
   } catch {
     // A copy failure must not prevent the original frame from being shown.

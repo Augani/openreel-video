@@ -2802,7 +2802,7 @@ export const Preview: React.FC = () => {
             // keep the seekable video element and scrub cache for low-latency feedback.
             if (!useTimelineStore.getState().isScrubbing) {
               const exact = await decodeSettledFrame(
-                mediaBlob, mediaTime, scrubFrameCacheRef.current, pausedSourceRef.current, () => !!isStaleRequest(),
+                mediaBlob, mediaTime, scrubFrameCacheRef.current, pausedSourceRef.current, () => !!isStaleRequest(), signal,
               ).catch(() => null);
               if (isStaleRequest()) { exact?.close(); finish(null); return; }
               if (exact) {
@@ -2888,7 +2888,7 @@ export const Preview: React.FC = () => {
               }
               // A video element can fail to present a valid proxy on a software decoder.
               // Keep the proxy selected if the independent packet decoder can display it.
-              const fallback = await decodeFrameWithWebCodecs(mediaBlob, fallbackMediaTime).catch((fallbackError: unknown) => {
+              const fallback = await decodeFrameWithWebCodecs(mediaBlob, fallbackMediaTime, signal).catch((fallbackError: unknown) => {
                 console.warn("WebCodecs paused-frame fallback failed", fallbackError);
                 return null;
               });

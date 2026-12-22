@@ -196,12 +196,63 @@ describe("settled preview frames", () => {
     const old = decoder.decode(source, 0, current);
     await vi.waitFor(() => expect(mediabunny.getCanvas).toHaveBeenCalledOnce());
     decoder.clear();
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
     (await decoder.decode(source, 3, current))!.close();
     finish();
     await expect(old).resolves.toBeNull();
     expect(mediabunny.dispose).toHaveBeenCalledOnce();
     (await decoder.decode(source, 4, current))!.close();
     expect(mediabunny.canDecode).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops a long seek on abort even when the next frame needs no decoder", async () => {
+    let reject!: (error: Error) => void;
+    mediabunny.getCanvas.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    const stop = new AbortController();
+    const cache = new ScrubFrameCache(128);
+    const old = decodeSettledFrame(source, 6, cache, decoder, current, stop.signal);
+    await vi.waitFor(() => expect(mediabunny.getCanvas).toHaveBeenCalledOnce());
+    stop.abort();
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    reject(new Error("Input disposed"));
+    await expect(old).resolves.toBeNull();
+    expect(cache.size).toBe(0);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    await expect(decodeSettledFrame(source, 1, cache, decoder, current, stop.signal)).resolves.toBeNull();
+    expect(mediabunny.getCanvas).toHaveBeenCalledOnce();
+  });
+
+  it("replaces an active decoder immediately and keeps the new track when the old read returns", async () => {
+    let finish!: () => void;
+    mediabunny.getCanvas.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ canvas: document.createElement("canvas") });
+    }));
+    const first = new AbortController();
+    const old = decoder.decode(source, 7, current, first.signal);
+    await vi.waitFor(() => expect(mediabunny.getCanvas).toHaveBeenCalledOnce());
+    const latest = decoder.decode(source, 23, current);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    (await latest)!.close();
+    first.abort();
+    finish();
+    await expect(old).resolves.toBeNull();
+    (await decoder.decode(source, 24, current))!.close();
+    expect(mediabunny.canDecode).toHaveBeenCalledTimes(2);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("closes a bitmap completed after cancellation without admitting it to the cache", async () => {
+    const stop = new AbortController();
+    const late = makeBitmap();
+    vi.mocked(createImageBitmap).mockImplementationOnce(async () => {
+      stop.abort();
+      return late;
+    });
+    const cache = new ScrubFrameCache(128);
+    await expect(decodeSettledFrame(source, 2, cache, decoder, current, stop.signal)).resolves.toBeNull();
+    expect(late.close).toHaveBeenCalledOnce();
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    expect(cache.size).toBe(0);
   });
 
   it("disposes a failed decoder so retry starts with a fresh source", async () => {

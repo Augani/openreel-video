@@ -504,6 +504,32 @@ and no encoder restarted. Before the fix, a sample of each action took 21.68 s
 and 9.83 s respectively. In the first case an update to the filmstrip had queued
 another encode, leaving the proxy selected again.
 
+### Rapid clicks while decoding a 4K original
+
+A paused seek used to ignore a superseded frame while its decoder continued
+reading packets. The preview now disposes the busy input on abort, replacement
+or teardown. A completed seek can still reuse the parsed track. The Mediabunny
+1.25.3 patch closes timestamp decoders on disposal, early iterator return and
+error, including while they wait for decoder output. When upgrading Mediabunny,
+run the decoder and blob reader lifetime tests in `packages/core/src/media` and
+the browser tests in `apps/web/e2e/seek-anchors.spec.ts`.
+
+On an M2 Pro I opened a 30 s 4K long-GOP clip with automatic previews off, waited
+for the filmstrip, then clicked twelve positions on the ruler 80 ms apart.
+These are medians of four alternating pairs against `be7184421`, using a
+production Electron renderer with test hooks and a fresh profile each time.
+
+| Decode setting | Peak active codecs | Packets submitted after a newer click | Last click to requested frame | App CPU for all clicks and 900 ms afterward |
+|---|---:|---:|---:|---:|
+| Hardware allowed | 12 → 1 | 1,073 → 0 | 1,526 → 232.5 ms | 2,457 → 1,064.5 ms |
+| Software only | 12 → 1 | 1,031.5 → 0 | 1,233.5 → 168.5 ms | 15,525 → 7,451.5 ms |
+
+The final Program timecode was 00:00:22:20 in all 16 runs. The sampled pixels
+matched across runs and again 900 ms later. All 96 decoders in the revised
+build closed. The CPU measurement sums the Electron processes. The hosted
+`scrub4k` gate measures another workload, individual clicks during import
+with automatic previews enabled.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,

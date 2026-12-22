@@ -1,8 +1,103 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d9c1df1f9 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..f537ff02b26cca6b7c606bee023c6d154ad90071 100755
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
-@@ -15299,6 +15299,7 @@ var Mediabunny = (() => {
+@@ -5082,6 +5082,7 @@ var Mediabunny = (() => {
+       let decoderIsFlushed = false;
+       let terminated = false;
+       let outOfBandError = null;
++      let releaseDecoder;
+       const pushToQueue = (sample) => {
+         sampleQueue.push(sample);
+         onQueueNotEmpty();
+@@ -5114,11 +5115,32 @@ var Mediabunny = (() => {
+             onQueueNotEmpty();
+           }
+         });
++        // A disposed input must wake a blocked iterator and release the codec
++        // immediately, even when no further packets or outputs will arrive.
++        const input = this._track.input;
++        const pending = input._timestampDecoders ??= new Set();
++        const stop = () => {
++          terminated = true;
++          onQueueDequeue();
++          onQueueNotEmpty();
++          closeSamples();
++          releaseDecoder();
++        };
++        releaseDecoder = () => {
++          if (!pending.delete(stop)) return;
++          try { decoder.close(); } catch { /* Already closed by a codec error. */ }
++        };
++        pending.add(stop);
++        if (terminated || input._disposed) {
++          stop();
++          return;
++        }
+         const packetSink = this._createPacketSink();
+         let lastPacket = null;
+         let lastKeyPacket = null;
+         let maxSequenceNumber = -1;
+         const decodePackets = async () => {
++          if (terminated) return;
+           assert(lastKeyPacket);
+           let currentPacket = lastKeyPacket;
+           decoder.decode(currentPacket);
+@@ -5132,6 +5154,7 @@ var Mediabunny = (() => {
+               break;
+             }
+             const nextPacket = await packetSink.getNextPacket(currentPacket);
++            if (terminated) break;
+             assert(nextPacket);
+             decoder.decode(nextPacket);
+             currentPacket = nextPacket;
+@@ -5139,6 +5162,7 @@ var Mediabunny = (() => {
+           maxSequenceNumber = -1;
+         };
+         const flushDecoder = async () => {
++          if (terminated) return;
+           await decoder.flush();
+           for (let i = 0; i < timestampsOfInterest.length; i++) {
+             pushToQueue(null);
+@@ -5176,10 +5200,9 @@ var Mediabunny = (() => {
+           }
+           await flushDecoder();
+         }
+-        decoder.close();
+         decoderIsFlushed = true;
+         onQueueNotEmpty();
+-      })().catch((error) => {
++      })().finally(() => releaseDecoder?.()).catch((error) => {
+         if (!outOfBandError) {
+           outOfBandError = error;
+           onQueueNotEmpty();
+@@ -5190,6 +5213,7 @@ var Mediabunny = (() => {
+         for (const sample of sampleQueue) {
+           sample?.close();
+         }
++        sampleQueue.length = 0;
+       };
+       return {
+         async next() {
+@@ -5201,6 +5225,9 @@ var Mediabunny = (() => {
+               return { value: void 0, done: true };
+             } else if (outOfBandError) {
+               closeSamples();
++              terminated = true;
++              onQueueDequeue();
++              releaseDecoder?.();
+               throw outOfBandError;
+             } else if (sampleQueue.length > 0) {
+               const value = sampleQueue.shift();
+@@ -5216,6 +5243,7 @@ var Mediabunny = (() => {
+         },
+         async return() {
+           terminated = true;
++          releaseDecoder?.();
+           onQueueDequeue();
+           onQueueNotEmpty();
+           closeSamples();
+@@ -15299,6 +15327,7 @@ var Mediabunny = (() => {
          maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
          maxWorkerCount: 4,
          runWorker: this._runWorker.bind(this),
@@ -10,7 +105,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
          prefetchProfile: PREFETCH_PROFILES.fileSystem
        });
      }
-@@ -15327,13 +15328,13 @@ var Mediabunny = (() => {
+@@ -15327,13 +15356,13 @@ var Mediabunny = (() => {
        while (worker.currentPos < worker.targetPos && !worker.aborted) {
          if (reader) {
            const { done, value } = await reader.read();
@@ -27,7 +122,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            this.onread?.(worker.currentPos, worker.currentPos + value.length);
            this._orchestrator.supplyWorkerData(worker, value);
          } else {
-@@ -15346,6 +15347,26 @@ var Mediabunny = (() => {
+@@ -15346,6 +15375,26 @@ var Mediabunny = (() => {
          }
        }
        worker.running = false;
@@ -54,7 +149,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      /** @internal */
      _dispose() {
-@@ -16093,6 +16114,7 @@ var Mediabunny = (() => {
+@@ -16093,6 +16142,7 @@ var Mediabunny = (() => {
          }
          oldestWorker.aborted = true;
          this.workers.splice(oldestIndex, 1);
@@ -62,7 +157,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        }
        return worker;
      }
-@@ -16164,6 +16186,7 @@ var Mediabunny = (() => {
+@@ -16164,6 +16214,7 @@ var Mediabunny = (() => {
            // These should typically be equal when the worker's idle
          )) {
            this.workers.splice(i, 1);
@@ -70,7 +165,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            i--;
          }
        }
-@@ -16172,6 +16195,7 @@ var Mediabunny = (() => {
+@@ -16172,6 +16223,7 @@ var Mediabunny = (() => {
        const index = this.workers.indexOf(worker);
        assert(index !== -1);
        this.workers.splice(index, 1);
@@ -78,7 +173,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      insertIntoCache(entry) {
        if (this.options.maxCacheSize === 0) {
-@@ -16242,6 +16266,7 @@ var Mediabunny = (() => {
+@@ -16242,6 +16294,7 @@ var Mediabunny = (() => {
      dispose() {
        for (const worker of this.workers) {
          worker.aborted = true;
@@ -86,11 +181,117 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        }
        this.workers.length = 0;
        this.cache.length = 0;
+@@ -16373,6 +16426,10 @@ var Mediabunny = (() => {
+         return;
+       }
+       this._disposed = true;
++      // Timestamp reads may be waiting for decoder output, not a source read.
++      for (const stop of this._timestampDecoders ?? []) {
++        stop();
++      }
+       this._source._disposed = true;
+       this._source._dispose();
+     }
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522e765dcfa 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..c79d74097b9d2f4c65c71dd41e91f47138331812 100755
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
-@@ -15183,6 +15183,7 @@ var BlobSource = class extends Source {
+@@ -4966,6 +4966,7 @@ var BaseMediaSampleSink = class {
+     let decoderIsFlushed = false;
+     let terminated = false;
+     let outOfBandError = null;
++    let releaseDecoder;
+     const pushToQueue = (sample) => {
+       sampleQueue.push(sample);
+       onQueueNotEmpty();
+@@ -4998,11 +4999,32 @@ var BaseMediaSampleSink = class {
+           onQueueNotEmpty();
+         }
+       });
++      // A disposed input must wake a blocked iterator and release the codec
++      // immediately, even when no further packets or outputs will arrive.
++      const input = this._track.input;
++      const pending = input._timestampDecoders ??= new Set();
++      const stop = () => {
++        terminated = true;
++        onQueueDequeue();
++        onQueueNotEmpty();
++        closeSamples();
++        releaseDecoder();
++      };
++      releaseDecoder = () => {
++        if (!pending.delete(stop)) return;
++        try { decoder.close(); } catch { /* Already closed by a codec error. */ }
++      };
++      pending.add(stop);
++      if (terminated || input._disposed) {
++        stop();
++        return;
++      }
+       const packetSink = this._createPacketSink();
+       let lastPacket = null;
+       let lastKeyPacket = null;
+       let maxSequenceNumber = -1;
+       const decodePackets = async () => {
++        if (terminated) return;
+         assert(lastKeyPacket);
+         let currentPacket = lastKeyPacket;
+         decoder.decode(currentPacket);
+@@ -5016,6 +5038,7 @@ var BaseMediaSampleSink = class {
+             break;
+           }
+           const nextPacket = await packetSink.getNextPacket(currentPacket);
++          if (terminated) break;
+           assert(nextPacket);
+           decoder.decode(nextPacket);
+           currentPacket = nextPacket;
+@@ -5023,6 +5046,7 @@ var BaseMediaSampleSink = class {
+         maxSequenceNumber = -1;
+       };
+       const flushDecoder = async () => {
++        if (terminated) return;
+         await decoder.flush();
+         for (let i = 0; i < timestampsOfInterest.length; i++) {
+           pushToQueue(null);
+@@ -5060,10 +5084,9 @@ var BaseMediaSampleSink = class {
+         }
+         await flushDecoder();
+       }
+-      decoder.close();
+       decoderIsFlushed = true;
+       onQueueNotEmpty();
+-    })().catch((error) => {
++    })().finally(() => releaseDecoder?.()).catch((error) => {
+       if (!outOfBandError) {
+         outOfBandError = error;
+         onQueueNotEmpty();
+@@ -5074,6 +5097,7 @@ var BaseMediaSampleSink = class {
+       for (const sample of sampleQueue) {
+         sample?.close();
+       }
++      sampleQueue.length = 0;
+     };
+     return {
+       async next() {
+@@ -5085,6 +5109,9 @@ var BaseMediaSampleSink = class {
+             return { value: void 0, done: true };
+           } else if (outOfBandError) {
+             closeSamples();
++            terminated = true;
++            onQueueDequeue();
++            releaseDecoder?.();
+             throw outOfBandError;
+           } else if (sampleQueue.length > 0) {
+             const value = sampleQueue.shift();
+@@ -5100,6 +5127,7 @@ var BaseMediaSampleSink = class {
+       },
+       async return() {
+         terminated = true;
++        releaseDecoder?.();
+         onQueueDequeue();
+         onQueueNotEmpty();
+         closeSamples();
+@@ -15183,6 +15211,7 @@ var BlobSource = class extends Source {
        maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
        maxWorkerCount: 4,
        runWorker: this._runWorker.bind(this),
@@ -98,7 +299,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
        prefetchProfile: PREFETCH_PROFILES.fileSystem
      });
    }
-@@ -15211,13 +15212,13 @@ var BlobSource = class extends Source {
+@@ -15211,13 +15240,13 @@ var BlobSource = class extends Source {
      while (worker.currentPos < worker.targetPos && !worker.aborted) {
        if (reader) {
          const { done, value } = await reader.read();
@@ -115,7 +316,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          this.onread?.(worker.currentPos, worker.currentPos + value.length);
          this._orchestrator.supplyWorkerData(worker, value);
        } else {
-@@ -15230,6 +15231,26 @@ var BlobSource = class extends Source {
+@@ -15230,6 +15259,26 @@ var BlobSource = class extends Source {
        }
      }
      worker.running = false;
@@ -142,7 +343,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    /** @internal */
    _dispose() {
-@@ -15977,6 +15998,7 @@ var ReadOrchestrator = class {
+@@ -15977,6 +16026,7 @@ var ReadOrchestrator = class {
        }
        oldestWorker.aborted = true;
        this.workers.splice(oldestIndex, 1);
@@ -150,7 +351,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      return worker;
    }
-@@ -16048,6 +16070,7 @@ var ReadOrchestrator = class {
+@@ -16048,6 +16098,7 @@ var ReadOrchestrator = class {
          // These should typically be equal when the worker's idle
        )) {
          this.workers.splice(i, 1);
@@ -158,7 +359,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          i--;
        }
      }
-@@ -16056,6 +16079,7 @@ var ReadOrchestrator = class {
+@@ -16056,6 +16107,7 @@ var ReadOrchestrator = class {
      const index = this.workers.indexOf(worker);
      assert(index !== -1);
      this.workers.splice(index, 1);
@@ -166,7 +367,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    insertIntoCache(entry) {
      if (this.options.maxCacheSize === 0) {
-@@ -16126,6 +16150,7 @@ var ReadOrchestrator = class {
+@@ -16126,6 +16178,7 @@ var ReadOrchestrator = class {
    dispose() {
      for (const worker of this.workers) {
        worker.aborted = true;
@@ -174,6 +375,133 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      this.workers.length = 0;
      this.cache.length = 0;
+@@ -16257,6 +16310,10 @@ var Input = class {
+       return;
+     }
+     this._disposed = true;
++    // Timestamp reads may be waiting for decoder output, not a source read.
++    for (const stop of this._timestampDecoders ?? []) {
++      stop();
++    }
+     this._source._disposed = true;
+     this._source._dispose();
+   }
+diff --git a/dist/modules/src/input.js b/dist/modules/src/input.js
+index b8108917a1d90aa01c332ef92d65ad9c9968a937..9674013b4811e81e1a53713f2a858ac5379f65c8 100755
+--- a/dist/modules/src/input.js
++++ b/dist/modules/src/input.js
+@@ -137,6 +137,10 @@ export class Input {
+             return;
+         }
+         this._disposed = true;
++        // Timestamp reads may be waiting for decoder output, not a source read.
++        for (const stop of this._timestampDecoders ?? []) {
++            stop();
++        }
+         this._source._disposed = true;
+         this._source._dispose();
+     }
+diff --git a/dist/modules/src/media-sink.js b/dist/modules/src/media-sink.js
+index 91c128ca71a1419a786cc830d1e591562b4d5861..fb8d849368b13b4ddfb6bebe3f6005a9aa072d0b 100755
+--- a/dist/modules/src/media-sink.js
++++ b/dist/modules/src/media-sink.js
+@@ -456,6 +456,7 @@ export class BaseMediaSampleSink {
+         // method but instead in a different context. This error should not go unnoticed and must be bubbled up to
+         // the consumer.
+         let outOfBandError = null;
++        let releaseDecoder;
+         const pushToQueue = (sample) => {
+             sampleQueue.push(sample);
+             onQueueNotEmpty();
+@@ -493,6 +494,26 @@ export class BaseMediaSampleSink {
+                     onQueueNotEmpty();
+                 }
+             });
++            // A disposed input must wake a blocked iterator and release the codec
++            // immediately, even when no further packets or outputs will arrive.
++            const input = this._track.input;
++            const pending = input._timestampDecoders ??= new Set();
++            const stop = () => {
++                terminated = true;
++                onQueueDequeue();
++                onQueueNotEmpty();
++                closeSamples();
++                releaseDecoder();
++            };
++            releaseDecoder = () => {
++                if (!pending.delete(stop)) return;
++                try { decoder.close(); } catch { /* Already closed by a codec error. */ }
++            };
++            pending.add(stop);
++            if (terminated || input._disposed) {
++                stop();
++                return;
++            }
+             const packetSink = this._createPacketSink();
+             let lastPacket = null;
+             let lastKeyPacket = null;
+@@ -500,6 +521,7 @@ export class BaseMediaSampleSink {
+             // at the last key frame and goes until this sequence number.
+             let maxSequenceNumber = -1;
+             const decodePackets = async () => {
++                if (terminated) return;
+                 assert(lastKeyPacket);
+                 // Start at the current key packet
+                 let currentPacket = lastKeyPacket;
+@@ -514,6 +536,7 @@ export class BaseMediaSampleSink {
+                         break;
+                     }
+                     const nextPacket = await packetSink.getNextPacket(currentPacket);
++                    if (terminated) break;
+                     assert(nextPacket);
+                     decoder.decode(nextPacket);
+                     currentPacket = nextPacket;
+@@ -521,6 +544,7 @@ export class BaseMediaSampleSink {
+                 maxSequenceNumber = -1;
+             };
+             const flushDecoder = async () => {
++                if (terminated) return;
+                 await decoder.flush();
+                 // We don't expect this list to have any elements in it anymore, but in case it does, let's emit
+                 // nulls for every remaining element, then clear it.
+@@ -564,10 +588,9 @@ export class BaseMediaSampleSink {
+                 }
+                 await flushDecoder();
+             }
+-            decoder.close();
+             decoderIsFlushed = true;
+             onQueueNotEmpty(); // To unstuck the generator
+-        })().catch((error) => {
++        })().finally(() => releaseDecoder?.()).catch((error) => {
+             if (!outOfBandError) {
+                 outOfBandError = error;
+                 onQueueNotEmpty();
+@@ -578,6 +601,7 @@ export class BaseMediaSampleSink {
+             for (const sample of sampleQueue) {
+                 sample?.close();
+             }
++            sampleQueue.length = 0;
+         };
+         return {
+             async next() {
+@@ -591,6 +615,9 @@ export class BaseMediaSampleSink {
+                     }
+                     else if (outOfBandError) {
+                         closeSamples();
++                        terminated = true;
++                        onQueueDequeue();
++                        releaseDecoder?.();
+                         throw outOfBandError;
+                     }
+                     else if (sampleQueue.length > 0) {
+@@ -609,6 +636,7 @@ export class BaseMediaSampleSink {
+             },
+             async return() {
+                 terminated = true;
++                releaseDecoder?.();
+                 onQueueDequeue();
+                 onQueueNotEmpty();
+                 closeSamples();
 diff --git a/dist/modules/src/source.js b/dist/modules/src/source.js
 index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100755
 --- a/dist/modules/src/source.js
