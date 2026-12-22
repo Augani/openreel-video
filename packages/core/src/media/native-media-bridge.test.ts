@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { registerNativeFrameProvider } from "./native-frame-source";
 import {
   nativeMediaAvailable,
   proxyViaNative,
@@ -71,6 +72,7 @@ beforeEach(() => {
   installBridge();
 });
 afterEach(() => {
+  registerNativeFrameProvider(null);
   delete (globalThis as any).openreel;
 });
 
@@ -79,6 +81,75 @@ describe("native-media-bridge", () => {
     expect(nativeMediaAvailable()).toBe(true);
     delete (globalThis as any).openreel;
     expect(nativeMediaAvailable()).toBe(false);
+  });
+
+  it("reads a picked H.264 file in place for preview, audio and transcoding", async () => {
+    const bridge = bridgeMock();
+    const src = new File(["camera video"], "Shot 01.mp4", { type: "video/mp4" });
+    const srcPath = "/Volumes/Camera A/Shot 01.mp4";
+    bridge.fs.pathForFile = vi.fn((file: File) => (file === src ? srcPath : ""));
+    const proxy = await proxyViaNative(src, "medium");
+    await extractAudioWavViaNative(src);
+    await probeAudioStreamCountViaNative(src);
+    await transcodeViaNative(src, { container: "webm", videoBitrateKbps: 2000, audioBitrateKbps: 128 });
+    expect(new Uint8Array(await proxy.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(bridge.media.generateProxy).toHaveBeenCalledWith({ srcPath, preset: "medium" });
+    expect(bridge.media.probeAudioStreams).toHaveBeenCalledWith({ srcPath });
+    expect(bridge.media.extractAudioWav).toHaveBeenCalledWith(expect.objectContaining({ srcPath }));
+    expect(bridge.media.transcode).toHaveBeenCalledWith(expect.objectContaining({ srcPath }));
+    expect(bridge.fs.tempFilePath).not.toHaveBeenCalled();
+    expect(bridge.fs.writeChunk).not.toHaveBeenCalled();
+    expect(bridge.fs.releaseTemp).toHaveBeenCalledWith("/tmp/proxy.mp4");
+    expect(bridge.fs.releaseTemp).not.toHaveBeenCalledWith(srcPath);
+  });
+
+  it("retains a native decoder's existing source for formats such as ProRes", async () => {
+    const bridge = bridgeMock();
+    const srcPath = "/Volumes/Camera/shot.mov";
+    registerNativeFrameProvider({
+      claim: async () => ({ id: srcPath, width: 3840, height: 2160, frameRate: 24, duration: 5, codec: "prores" }),
+      getFrame: async () => null,
+    });
+    bridge.fs.pathForFile = vi.fn();
+    await proxyViaNative(new File(["video"], "shot.mov"), "medium");
+    expect(bridge.media.generateProxy).toHaveBeenCalledWith({ srcPath, preset: "medium" });
+    expect(bridge.fs.pathForFile).not.toHaveBeenCalled();
+    expect(bridge.fs.tempFilePath).not.toHaveBeenCalled();
+  });
+
+  it("keeps a generated File's own bytes if its name matches a picked file", async () => {
+    const bridge = bridgeMock();
+    const picked = new File(["original"], "clip.mp4");
+    const generated = new File(["retimed"], picked.name);
+    bridge.fs.pathForFile = vi.fn((file: File) => (file === picked ? "/original/clip.mp4" : ""));
+    await proxyViaNative(picked, "medium");
+    await proxyViaNative(generated, "medium");
+    const copied = bridge.media.generateProxy.mock.calls[1][0].srcPath;
+    expect(new TextDecoder().decode(disk.get(copied))).toBe("retimed");
+    expect(bridge.fs.tempFilePath).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to a copy if the preload cannot resolve a File and never resolves slices", async () => {
+    const bridge = bridgeMock();
+    const file = new File(["abcdefgh"], "take.mp4");
+    bridge.fs.pathForFile = vi.fn(() => {
+      throw new Error("not disk-backed");
+    });
+    await proxyViaNative(file, "medium");
+    await proxyViaNative(file.slice(2, 5), "medium");
+    expect(bridge.fs.pathForFile).toHaveBeenCalledTimes(1);
+    const paths = bridge.media.generateProxy.mock.calls.map(([args]: [{ srcPath: string }]) => args.srcPath);
+    expect(paths.map((p: string) => new TextDecoder().decode(disk.get(p)))).toEqual(["abcdefgh", "cde"]);
+  });
+
+  it("surfaces a native job failure without repeating it or deleting the picked input", async () => {
+    const bridge = bridgeMock();
+    bridge.fs.pathForFile = () => "/volume/clip.mp4";
+    bridge.media.generateProxy.mockRejectedValueOnce(new Error("encoder failed"));
+    await expect(proxyViaNative(new File(["video"], "clip.mp4"), "medium")).rejects.toThrow("encoder failed");
+    expect(bridge.media.generateProxy).toHaveBeenCalledTimes(1);
+    expect(bridge.fs.openWrite).not.toHaveBeenCalled();
+    expect(bridge.fs.releaseTemp).not.toHaveBeenCalled();
   });
 
   it("proxyViaNative materializes the source, calls generateProxy with the temp path, returns a Blob", async () => {

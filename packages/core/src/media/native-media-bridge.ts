@@ -7,6 +7,7 @@ import { claimNativeSource } from "./native-frame-source";
 interface NativeMediaBridge {
   platform?: string;
   fs: {
+    pathForFile?(file: File): string;
     tempFilePath(ext: string): Promise<string>;
     openWrite(path: string): Promise<string>;
     writeChunk(handleId: string, data: ArrayBuffer, position: number): Promise<void>;
@@ -108,16 +109,28 @@ function evictInputCopies(bridge: NativeMediaBridge): void {
   }
 }
 
-// Runs `fn` with the temp path of `file`, keeping the copy alive until `fn` settles.
-async function withInputCopy<T>(
+// Use only the path that Electron derives from the picked or dropped File. A
+// project may also contain a path or a display name, neither of which identifies
+// the bytes of a generated Blob, a slice, or a file restored from IndexedDB.
+function pickedFilePath(bridge: NativeMediaBridge, file: Blob): string | undefined {
+  if (typeof File === "undefined" || !(file instanceof File)) return;
+  try {
+    return bridge.fs.pathForFile?.(file);
+  } catch {
+    // Older preloads and Files without disk backing can still use a temp copy.
+    return;
+  }
+}
+
+// Only temporary inputs enter the cache and its cleanup paths.
+async function withInputPath<T>(
   bridge: NativeMediaBridge,
   file: File | Blob,
   fn: (srcPath: string) => Promise<T>,
 ): Promise<T> {
-  // A file the sidecar already decodes natively (MXF, ProRes...) is read where it lives: copying a
-  // multi-gigabyte camera file to a temp path just to pull its audio would double the disk traffic.
   const native = await claimNativeSource(file).catch(() => null);
-  if (native?.id) return fn(native.id);
+  const direct = native?.id || pickedFilePath(bridge, file);
+  if (direct) return fn(direct);
   let copy = inputCopies.get(file);
   if (copy) {
     inputCopies.delete(file);
@@ -155,7 +168,7 @@ async function readBackBlob(bridge: NativeMediaBridge, outPath: string, mime: st
 export async function proxyViaNative(file: File | Blob, preset: "low" | "medium" | "high"): Promise<Blob> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
-  const { outPath } = await withInputCopy(bridge, file, (srcPath) =>
+  const { outPath } = await withInputPath(bridge, file, (srcPath) =>
     bridge.media.generateProxy({ srcPath, preset }),
   );
   return readBackBlob(bridge, outPath, "video/mp4");
@@ -167,7 +180,7 @@ export async function transcodeViaNative(
 ): Promise<Blob> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
-  const { outPath } = await withInputCopy(bridge, file, (srcPath) =>
+  const { outPath } = await withInputPath(bridge, file, (srcPath) =>
     bridge.media.transcode({ srcPath, ...opts }),
   );
   const mime = opts.container === "webm" ? "video/webm" : opts.container === "mov" ? "video/quicktime" : "video/mp4";
@@ -184,7 +197,7 @@ export class NoAudioStreamError extends Error {
 export async function extractAudioWavViaNative(file: File | Blob, streamIndex?: number, channels?: number): Promise<Blob> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
-  const { outPath } = await withInputCopy(bridge, file, async (srcPath) => {
+  const { outPath } = await withInputPath(bridge, file, async (srcPath) => {
     const { streams } = await bridge.media.probeAudioStreams({ srcPath });
     if (streams.length === 0 || (streamIndex ?? 0) >= streams.length) {
       throw new NoAudioStreamError();
@@ -198,7 +211,7 @@ export async function extractAudioWavViaNative(file: File | Blob, streamIndex?: 
 export async function probeAudioStreamsViaNative(file: File | Blob): Promise<{ audioStreamCount: number; channels: number[] }> {
   const bridge = getBridge();
   if (!bridge) throw new Error("native media bridge unavailable");
-  const { streams } = await withInputCopy(bridge, file, (srcPath) =>
+  const { streams } = await withInputPath(bridge, file, (srcPath) =>
     bridge.media.probeAudioStreams({ srcPath }),
   );
   return { audioStreamCount: streams.length, channels: streams.map((stream) => stream.channels) };
