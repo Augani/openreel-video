@@ -46,6 +46,7 @@ export const proxyArgsSchema = z.object({
   preset: z.enum(["low", "medium", "high"]),
   jobId: z.string().uuid().optional(),
   anchorDuration: z.number().positive().finite().optional(),
+  fragments: z.boolean().optional(),
 });
 export const transcodeArgsSchema = z.object({
   srcPath: z.string(),

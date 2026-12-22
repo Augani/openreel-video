@@ -15,6 +15,86 @@ const project = (items: MediaItem[], id = "project"): Project => ({ id, mediaLib
 const ready = async (cache: PreviewProxyCache, id: string) => vi.waitFor(() => expect(cache.store.getState().entries[id]?.status).toBe("ready"));
 
 describe("session preview proxies", () => {
+  it("holds immutable snapshots only for the active job, outside playback and export", async () => {
+    const item = media();
+    const result = deferred<Blob>();
+    const streams: NativeProxyPreview[] = [];
+    const cache = new PreviewProxyCache({
+      loadOriginal: async () => item.blob!,
+      getConcurrency: () => 2,
+      generate: (_file, _preset, _progress, _signal, preview) => {
+        streams.push(preview!);
+        return result.promise;
+      },
+    });
+    cache.syncProject(project([item]));
+    const pending = () => cache.pendingVideo("project", item.id, item.blob!);
+    cache.request(item, "medium");
+    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    const state = cache.store.getState();
+    const push = streams[0].onFragment!;
+    push(new ArrayBuffer(44));
+    const first = pending()!;
+    push(new ArrayBuffer(12));
+    expect(first.current()).toBe(true);
+    expect(first.blob.size).toBe(44);
+    expect(pending()?.blob.size).toBe(56);
+    expect(pending()?.blob.type).toBe("video/mp4");
+    expect(cache.pendingVideo("other", item.id, item.blob!)).toBeUndefined();
+    expect(cache.pendingVideo("project", item.id, new Blob())).toBeUndefined();
+    expect(cache.resolve("project", item)).toBe(item);
+    expect(cache.resolve("project", item, "export")).toBe(item);
+    expect(cache.store.getState()).toBe(state);
+    cache.setProxiesOn(false);
+    expect(first.current()).toBe(false);
+    expect(pending()).toBeUndefined();
+    cache.setProxiesOn(true);
+    push(new ArrayBuffer(0));
+    expect(first.current()).toBe(false);
+    expect(pending()).toBeUndefined();
+    cache.request(item, "medium");
+    await vi.waitFor(() => expect(streams).toHaveLength(2));
+    push(new ArrayBuffer(34));
+    expect(pending()).toBeUndefined();
+    streams[1].onFragment!(new ArrayBuffer(45));
+    const second = pending()!;
+    expect(second.blob.size).toBe(45);
+    result.resolve(new Blob(["proxy"]));
+    await ready(cache, item.id);
+    expect(second.current()).toBe(false);
+    expect(pending()).toBeUndefined();
+    streams[1].onFragment!(new ArrayBuffer(70));
+    expect(pending()).toBeUndefined();
+  });
+
+  it("forgets a partial video on relink and on closing the project", async () => {
+    const item = media();
+    const result = deferred<Blob>();
+    const streams: NativeProxyPreview[] = [];
+    const cache = new PreviewProxyCache({
+      loadOriginal: async (_projectId, source) => source.blob!,
+      getConcurrency: () => 2,
+      generate: (_file, _preset, _progress, _signal, preview) => {
+        streams.push(preview!);
+        return result.promise;
+      },
+    });
+    let i = 0;
+    for (const source of [item, media()]) {
+      cache.syncProject(project([source]));
+      cache.request(source, "medium");
+      await vi.waitFor(() => expect(streams).toHaveLength(i + 1));
+      const push = streams[i++].onFragment!;
+      push(new ArrayBuffer(40));
+      const snapshot = cache.pendingVideo("project", source.id, source.blob!)!;
+      expect(snapshot.current()).toBe(true);
+      cache.syncProject(source === item ? project([media()]) : null);
+      push(new ArrayBuffer(40));
+      expect(snapshot.current()).toBe(false);
+      expect(cache.pendingVideo("project", source.id, source.blob!)).toBeUndefined();
+    }
+    result.resolve(new Blob(["proxy"]));
+  });
   it("serves only nearby samples while their own proxy is being built, without changing export or media state", async () => {
     const item = media();
     const result = deferred<Blob>();

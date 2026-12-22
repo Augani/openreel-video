@@ -12,6 +12,7 @@ import {
 } from "../sidecar/media-job";
 import { getBestH264Encoder, isHardwareEncoder } from "../sidecar/encoder-probe";
 import { proxyAnchors } from "../sidecar/proxy-anchors";
+import { proxyFragments } from "../sidecar/proxy-fragments";
 import { newTempPathReady, releaseTemp } from "../temp-dir";
 import { probeAudioStreams as probe, type AudioStreamInfo } from "../sidecar/probe-streams";
 
@@ -21,7 +22,7 @@ function tmpPath(ext: string): Promise<string> {
 
 export async function generateProxy(
   args: { srcPath: string; preset: ProxyPreset },
-  preview?: { duration: number; onFrame: (time: number, jpeg: ArrayBuffer) => void },
+  preview?: { duration: number; onFrame: (time: number, jpeg: ArrayBuffer) => void; onFragment?: (part: ArrayBuffer) => void },
   signal?: AbortSignal,
 ): Promise<{ outPath: string }> {
   signal?.throwIfAborted();
@@ -33,12 +34,20 @@ export async function generateProxy(
     const primary = buildProxyArgs(args.srcPath, outPath, args.preset, encoder);
     if (preview) {
       const anchors = proxyAnchors(preview.duration, preview.onFrame);
+      const fragments = preview.onFragment && args.preset === "medium"
+        ? proxyFragments(args.srcPath, outPath, preview.onFragment) : undefined;
+      const output = fragments
+        ? buildProxyArgs(args.srcPath, outPath, args.preset, encoder, undefined, fragments)
+        : primary;
       try {
-        await new MediaJob([...primary, ...anchors.args], undefined, anchors.push).run(signal);
+        await new MediaJob([...output, ...anchors.args], undefined, anchors.push, fragments).run(signal);
         return { outPath };
       } catch {
-        // Retry without the optional JPEG encoder only if the job is still wanted.
+        // Retry without optional preview outputs only if the job is still wanted.
         signal?.throwIfAborted();
+        if (fragments) {
+          try { preview.onFragment?.(new ArrayBuffer(0)); } catch { /* Renderer closed. */ }
+        }
       }
     }
     await runWithHwaccelFallback(

@@ -36,6 +36,9 @@ export function registerPreviewProxyIpc(): void {
         onFrame: (time, jpeg) => {
           if (!controller.signal.aborted) frame.send(CHANNELS.mediaProxyAnchor, { id: jobId, time, jpeg });
         },
+        onFragment: args.fragments ? (fragment) => {
+          if (!controller.signal.aborted) frame.send(CHANNELS.mediaProxyAnchor, { id: jobId, fragment });
+        } : undefined,
       } : undefined, controller.signal);
     } finally {
       sender.removeListener("destroyed", stop);

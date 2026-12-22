@@ -224,18 +224,30 @@ contextBridge.exposeInMainWorld("openreel", {
     isMaximized: () => ipcRenderer.invoke(CHANNELS.windowIsMaximized),
   },
   media: {
+    // The optional fourth descriptor needs a POSIX pipe. Avoid a container
+    // probe in the renderer where the sidecar cannot publish a fragment.
+    proxyFragments: process.platform === "darwin" || process.platform === "linux",
     generateProxy: async (
       args: { srcPath: string; preset: string; jobId?: string },
-      preview?: { duration: number; onFrame: (time: number, jpeg: ArrayBuffer) => void },
+      preview?: {
+        duration: number;
+        onFrame: (time: number, jpeg: ArrayBuffer) => void;
+        onFragment?: (part: ArrayBuffer) => void;
+      },
     ) => {
       if (!preview || !crypto.randomUUID) return ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, args);
       const id = args.jobId ?? crypto.randomUUID();
-      const receive = (_: unknown, value: { id: string; time: number; jpeg: ArrayBuffer }) => {
-        if (value.id === id) preview.onFrame(value.time, value.jpeg);
+      const receive = (_: unknown, value: { id: string } & ({ time: number; jpeg: ArrayBuffer } | { fragment: ArrayBuffer })) => {
+        if (value.id !== id) return;
+        if ("fragment" in value) preview.onFragment?.(value.fragment);
+        else preview.onFrame(value.time, value.jpeg);
       };
       ipcRenderer.on(CHANNELS.mediaProxyAnchor, receive);
       try {
-        return await ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, { ...args, jobId: id, anchorDuration: preview.duration });
+        return await ipcRenderer.invoke(CHANNELS.mediaGenerateProxy, {
+          ...args, jobId: id, anchorDuration: preview.duration,
+          ...(preview.onFragment ? { fragments: true } : {}),
+        });
       } finally {
         ipcRenderer.removeListener(CHANNELS.mediaProxyAnchor, receive);
       }

@@ -539,6 +539,61 @@ build closed. The CPU measurement sums the Electron processes. The hosted
 `scrub4k` gate measures another workload, individual clicks during import
 with automatic previews enabled.
 
+### Seeking while the 720p preview is still encoding
+
+For a compatible MP4, M4V or MOV on macOS and Linux, FFmpeg sends complete
+groups of encoded video frames through a separate pipe while it writes the
+regular preview file. One encoder feeds both outputs. The separate stream is
+video only and stops at 12 MiB or 180 fragments. The completed file keeps its
+audio. Closing the optional output leaves the file encoder running.
+
+The renderer uses that stream only for a paused seek, with previews enabled,
+for the same project, source blob and preview job. It checks the duration and
+the actual sample interval. If the frame is ahead of the encoder it asks the
+original. A new fragment produces a new immutable snapshot, so repeated seeks
+beyond a snapshot only need to check its duration once. Partial frames stay
+out of the original frame cache and out of exports. The project always keeps
+the source media.
+
+The optional stream starts at zero. A source with a nonzero first timestamp
+would shift the preview relative to the edit. Offset, rotated and multistream
+files, codecs other than AVC and HEVC, and unsupported platforms keep the
+regular preview path. Windows uses that path because the extra pipe needs
+a POSIX file descriptor. Other presets and the web encoder are unchanged.
+
+On an M2 Pro I compared the initial implementation against `2e15bc9f1` with
+a 120 s 4K H.264 clip, 10 s between keyframes, 20 clicks per launch and a
+2.5 s pause after placement. Each row is four alternating pairs in Electron
+with isolated profiles. The middle two columns show medians of run medians
+and the 95th percentile of all clicks per build, respectively.
+
+| Decoder | Time to requested frame | 95th percentile | App CPU per seek | File selection to placement |
+|---|---:|---:|---:|---:|
+| Hardware allowed | 110.2 → 29.2 ms | 408.9 → 43.5 ms | 224.3 → 147.6 ms | 1,006 → 1,074.5 ms |
+| Forced software | 202.4 → 28.6 ms | 553 → 44.9 ms | 1,049.2 → 217.8 ms | 1,239.5 → 1,577 ms |
+
+These samples include menu automation and system contention. File selection
+to placement was slower in both groups. First visible feedback took about
+35 ms in both hardware runs. All 160 revised seeks in the table reached the
+requested timecode, with no later pixel change during the 250 ms observation.
+In a separate check, samples from eight frames on each decoder matched the
+same positions in the fully encoded preview.
+
+On a 30 s clip, starting 150 ms after placement, the first of 20 clicks
+took a median 117.1 → 28.6 ms with hardware allowed and 139.8 → 39.9 ms
+with forced software decoding. Four pairs per setting included 80 clicks
+on each build. Four hardware clicks and five software clicks on the revised
+build still took over 300 ms. Forcing far cuts up to 111 s on the longer
+clip confirmed that reusing the original track reduced requests from offset
+zero from 48 to six, but the median full-resolution seek took 257 → 280.4 ms.
+
+Once a short preview is ready, there is little scope for improvement from
+this change. Starting 2.5 s after placement, median app CPU per seek rose
+from 78.8 to 135.8 ms with hardware allowed and fell from 130 to 103.6 ms
+with software decoding. A repeat toggling the stream in the same build,
+with the proxy ready and the same 960 × 540 monitor, saw 84.5 → 92.85 ms
+of CPU and 27.35 → 26.8 ms of elapsed time per click with hardware allowed.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,

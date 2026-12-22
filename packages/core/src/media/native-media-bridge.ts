@@ -7,6 +7,8 @@ import { claimNativeSource } from "./native-frame-source";
 export interface NativeProxyPreview {
   duration: number;
   onFrame: (time: number, jpeg: ArrayBuffer) => void;
+  /** Complete, ordered video-only MP4 fragments. Zero bytes discards a failed attempt. */
+  onFragment?: (part: ArrayBuffer) => void;
 }
 
 interface NativeMediaBridge {

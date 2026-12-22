@@ -5,6 +5,7 @@ import { loadMediaRecord } from "../services/media-storage";
 import { useProjectStore } from "./project-store";
 import { useTimelineStore } from "./timeline-store";
 import { useUIStore } from "./ui-store";
+import { supportsProxyFragments } from "../services/proxy-fragments";
 
 const isDesktop = () => typeof window !== "undefined" && window.openreel?.platform === "desktop";
 const logicalCores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
@@ -41,7 +42,11 @@ export const previewProxyCache = new PreviewProxyCache({
       if (!nativeMediaAvailable()) throw new Error("Native media tools are unavailable. Using the original.");
       signal.throwIfAborted();
       // The native job reports no progress; the entry stays "encoding" until it finishes.
-      const proxy = await proxyViaNative(file, preset, preview, signal);
+      const stream = preview?.onFragment && preset === "medium" && window.openreel?.media?.proxyFragments &&
+        await supportsProxyFragments(file, signal);
+      signal.throwIfAborted();
+      const proxy = await proxyViaNative(file, preset, preview && !stream
+        ? { duration: preview.duration, onFrame: preview.onFrame } : preview, signal);
       signal.throwIfAborted();
       onProgress(1);
       return proxy;

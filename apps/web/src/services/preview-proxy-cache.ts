@@ -78,6 +78,7 @@ export class PreviewProxyCache {
   private jobs = new Map<string, AbortController>();
   // Transient JPEGs never enter project state, playback, export or the exact-frame cache.
   private anchors = new WeakMap<AbortController, Map<number, Blob>>();
+  private fragments = new WeakMap<AbortController, { blob: Blob; count: number }>();
   private queue: Array<{ id: string; controller: AbortController }> = [];
   private active = 0;
   constructor(private dependencies: ProxyDependencies) {}
@@ -88,6 +89,7 @@ export class PreviewProxyCache {
     if (state.projectId !== (project?.id ?? null)) {
       for (const controller of this.jobs.values()) controller.abort();
       this.anchors = new WeakMap();
+      this.fragments = new WeakMap();
       this.jobs.clear();
       this.queue = [];
       this.store.setState({ projectId: project?.id ?? null, entries: {}, revision: state.revision + 1 });
@@ -127,6 +129,7 @@ export class PreviewProxyCache {
       const job = this.jobs.get(id);
       if (job) {
         this.anchors.delete(job);
+        this.fragments.delete(job);
         job.abort();
       }
       this.jobs.delete(id);
@@ -154,6 +157,17 @@ export class PreviewProxyCache {
   }
 
   /** The active encoder may already have passed the requested point. */
+  pendingVideo(projectId: string, mediaId: string, original: Blob): { blob: Blob; current: () => boolean } | undefined {
+    if (!this.isPreparing(projectId, mediaId, original)) return;
+    const job = this.jobs.get(mediaId);
+    const parts = job && this.fragments.get(job);
+    if (!job || !parts) return;
+    return {
+      blob: parts.blob,
+      current: () => this.fragments.get(job) === parts && this.isPreparing(projectId, mediaId, original),
+    };
+  }
+
   pendingAnchor(projectId: string, mediaId: string, original: Blob, time: number, maxDistance: number): Blob | undefined {
     if (!this.isPreparing(projectId, mediaId, original)) return;
     const job = this.jobs.get(mediaId);
@@ -194,10 +208,10 @@ export class PreviewProxyCache {
 
   /** What the preview decoder was last given for a media id (proxy vs original), for diagnostics and tests. */
   readonly decodes: Record<string, { source: "proxy" | "original"; count: number; proxyCount: number; originalCount: number }> = {};
-  noteDecode(mediaId: string, blob: Blob | null | undefined): void {
+  noteDecode(mediaId: string, blob: Blob | null | undefined, partial = false): void {
     if (!blob) return;
     const entry = this.store.getState().entries[mediaId];
-    const source = entry?.blob === blob ? "proxy" : "original";
+    const source = partial || entry?.blob === blob ? "proxy" : "original";
     const prior = this.decodes[mediaId] ?? { source, count: 0, proxyCount: 0, originalCount: 0 };
     this.decodes[mediaId] = {
       source,
@@ -264,6 +278,19 @@ export class PreviewProxyCache {
       let bytesReceived = 0;
       const preview = Number.isFinite(duration) && duration > 0 && entry.source.blob === original ? {
         duration,
+        onFragment: (part: ArrayBuffer) => {
+          if (!isCurrent()) return;
+          const prior = this.fragments.get(controller);
+          if (!part.byteLength) {
+            this.fragments.delete(controller);
+          } else if ((prior?.count ?? 0) < 180 && (prior?.blob.size ?? 0) + part.byteLength <= 12 * 1024 * 1024) {
+            // Snapshot a growing MP4 without re-copying past bytes. Existing
+            // readers keep a complete immutable prefix of this same job.
+            const blob = new Blob(prior ? [prior.blob, part] : [part], { type: "video/mp4" });
+            if (prior) { prior.blob = blob; prior.count++; }
+            else this.fragments.set(controller, { blob, count: 1 });
+          }
+        },
         onFrame: (time: number, jpeg: ArrayBuffer) => {
           if (!isCurrent() || !Number.isFinite(time) || time < 0 || time >= duration) return;
           if (!jpeg.byteLength || bytesReceived + jpeg.byteLength > 3 * 1024 * 1024) return;
@@ -300,6 +327,7 @@ export class PreviewProxyCache {
       if (isCurrent()) this.patch(id, { ...entry, status: "error", enabled: false, error: error instanceof Error ? error.message : "Could not create a preview proxy." });
     } finally {
       this.anchors.delete(controller);
+      this.fragments.delete(controller);
       if (this.jobs.get(id) === controller) this.jobs.delete(id);
     }
   }

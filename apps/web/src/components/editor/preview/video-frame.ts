@@ -70,7 +70,7 @@ async function openVideoSource(blob: Blob) {
   const close = () => input[Symbol.dispose]?.();
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (track && await track.canDecode()) return { blob, sink: new CanvasSink(track), close };
+    if (track && await track.canDecode()) return { blob, track, sink: new CanvasSink(track), close };
   } catch (error) {
     close();
     throw error;
@@ -83,6 +83,7 @@ async function openVideoSource(blob: Blob) {
 export class PausedVideoSource {
   private idle: Awaited<ReturnType<typeof openVideoSource>> = null;
   private active: Awaited<ReturnType<typeof openVideoSource>> = null;
+  private readonly prefixEnds = new WeakMap<Blob, number>();
   private generation = 0;
 
   /** Disposing the input stops packet reads and the decoder inside getCanvas.
@@ -100,13 +101,20 @@ export class PausedVideoSource {
     this.idle = null;
   }
 
-  async decode(blob: Blob, time: number, isStale: () => boolean, signal?: AbortSignal): Promise<ImageBitmap | null> {
+  async decode(
+    blob: Blob, time: number, isStale: () => boolean, signal?: AbortSignal, partialFor?: Blob,
+  ): Promise<ImageBitmap | null> {
     if (signal?.aborted || isStale()) return null;
     const generation = ++this.generation;
     this.cancelActive();
     const stale = () => generation !== this.generation || signal?.aborted || isStale();
-    let source = this.idle;
-    this.idle = null;
+    // An immutable snapshot cannot grow. Far cuts should reuse the original
+    // track until a new fragment arrives, without parsing either file again.
+    const knownEnd = partialFor && this.prefixEnds.get(blob);
+    if (knownEnd !== undefined && time >= knownEnd) return null;
+    const keepOriginal = partialFor && this.idle?.blob === partialFor;
+    let source = keepOriginal ? null : this.idle;
+    if (!keepOriginal) this.idle = null;
     if (source?.blob !== blob) {
       source?.close();
       source = await openVideoSource(blob);
@@ -119,12 +127,23 @@ export class PausedVideoSource {
     };
     signal?.addEventListener("abort", abort, { once: true });
     try {
+      // getCanvas normally clamps at the end. For an in-progress proxy that
+      // would turn the last frame encoded so far into a false successful seek.
+      if (partialFor && knownEnd === undefined) {
+        const end = await source.track.computeDuration();
+        if (stale() || !Number.isFinite(end)) return null;
+        this.prefixEnds.set(blob, end);
+        if (time >= end) return null;
+      }
       const wrapped = await source.sink.getCanvas(Math.max(0, time));
       if (!wrapped || stale()) return null;
+      if (partialFor && !(wrapped.timestamp <= time && time < wrapped.timestamp + wrapped.duration)) return null;
       const frame = await createImageBitmap(wrapped.canvas);
       if (stale()) { frame.close(); return null; }
-      this.active = null;
-      this.idle = source;
+      if (!partialFor) {
+        this.active = null;
+        this.idle = source;
+      }
       return frame;
     } catch (error) {
       // Mediabunny rejects outstanding reads when its input is disposed.
@@ -163,6 +182,7 @@ export async function decodeSettledFrame(
   source: PausedVideoSource,
   isStale: () => boolean,
   signal?: AbortSignal,
+  pending?: { blob: Blob; current: () => boolean; onUsed: () => void },
 ): Promise<ImageBitmap | null> {
   if (signal?.aborted || isStale()) return null;
   const time = Math.max(0, timeSeconds);
@@ -174,6 +194,17 @@ export async function decodeSettledFrame(
     } catch {
       // An evicted or lost bitmap is recoverable from the source.
     }
+  }
+  if (pending?.current()) {
+    const early = await source.decode(pending.blob, time, () => isStale() || !pending.current(), signal, blob)
+      .catch(() => null);
+    if (early && !isStale() && !signal?.aborted && pending.current()) {
+      // Never insert lower-resolution pixels under the original's cache key.
+      pending.onUsed();
+      return early;
+    }
+    early?.close();
+    if (isStale() || signal?.aborted) return null;
   }
   const frame = await source.decode(blob, time, isStale, signal);
   if (!frame || signal?.aborted || isStale() || ScrubFrameCache.byteSize(frame) > cache.maxBytes / 2) return frame;

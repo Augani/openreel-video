@@ -100,12 +100,15 @@ describe.skipIf(!HAS_FFMPEG)("native media sidecar integration", () => {
     expect(proxy.text).toMatch(/codec_type=audio|Stream #.*Audio/);
   }, 90000);
 
-  it("removes an interrupted preview without retrying or touching the source", async () => {
+  const channels = process.platform === "win32" ? ["jpeg"] : ["jpeg", "video"];
+  it.each(channels)("removes an interrupted %s preview without retrying or touching the source", async kind => {
     const controller = new AbortController();
     const release = vi.spyOn(tempDir, "releaseTemp");
     try {
       await expect(generateProxy({ srcPath: src, preset: "medium" }, {
-        duration: 1, onFrame: () => controller.abort(),
+        duration: 1,
+        onFrame: () => { if (kind === "jpeg") controller.abort(); },
+        onFragment: kind === "video" ? part => { if (part.byteLength) controller.abort(); } : undefined,
       }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
       expect(release).toHaveBeenCalledOnce();
       const [partial] = release.mock.calls[0];
@@ -115,6 +118,57 @@ describe.skipIf(!HAS_FFMPEG)("native media sidecar integration", () => {
     } finally {
       release.mockRestore();
     }
+  }, 90000);
+
+  it.skipIf(process.platform === "win32")("streams the same frames as the finished 720p MP4 while preserving audio and JPEGs", async () => {
+    const ffmpeg = resolveFfmpegPath();
+    const clip = path.join(tmpdir(), `openreel [clip]|'${stamp}.mp4`);
+    created.push(clip);
+    await run(ffmpeg, [
+      "-y", "-loglevel", "error",
+      "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30000/1001",
+      "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000",
+      "-t", "2.5", "-c:v", "libx264", "-c:a", "aac", clip,
+    ]);
+    const parts: Buffer[] = [];
+    const onFrame = vi.fn();
+    const { outPath } = await generateProxy({ srcPath: clip, preset: "medium" }, {
+      duration: 2.5, onFrame, onFragment: bytes => parts.push(Buffer.from(bytes)),
+    });
+    created.push(outPath);
+    expect(onFrame).toHaveBeenCalled();
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every(part => part.byteLength > 0)).toBe(true);
+    const partial = outPath + ".part.mp4";
+    created.push(partial);
+    const frames = async (input: string) => {
+      const { stdout } = await run(ffmpeg, [
+        "-loglevel", "error", "-i", input, "-map", "0:V:0", "-fps_mode", "passthrough", "-f", "framehash", "pipe:1",
+      ]);
+      return stdout.split("\n").filter(line => line && !line.startsWith("#"));
+    };
+    const full = await frames(outPath);
+    expect(full.length).toBeGreaterThan(60);
+    await fs.writeFile(partial, parts[0]);
+    const first = await frames(partial);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThan(full.length);
+    expect(first).toEqual(full.slice(0, first.length));
+    await fs.writeFile(partial, Buffer.concat(parts));
+    expect(await frames(partial)).toEqual(full);
+    expect((await probeText(partial)).text).not.toMatch(/codec_type=audio|Stream #.*Audio/);
+    expect((await probeText(outPath)).text).toMatch(/codec_type=audio|Stream #.*Audio/);
+
+    // Reaching the preview byte limit and losing a receiver both close
+    // just that pipe. The audio/video file must still finish in either case.
+    const closed = vi.fn(() => { throw new Error("preview receiver closed"); });
+    const remaining = await generateProxy({ srcPath: clip, preset: "medium" }, {
+      duration: 2.5, onFrame: () => {}, onFragment: closed,
+    });
+    created.push(remaining.outPath);
+    expect(closed).toHaveBeenCalledOnce();
+    expect(await frames(remaining.outPath)).toHaveLength(full.length);
+    expect((await probeText(remaining.outPath)).text).toMatch(/codec_type=audio|Stream #.*Audio/);
   }, 90000);
 
   it("generateProxy scales to the preset height with video+audio", async () => {

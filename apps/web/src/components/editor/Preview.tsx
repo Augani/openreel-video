@@ -2801,12 +2801,15 @@ export const Preview: React.FC = () => {
             // Match the export decoder's chroma sampling on a settled frame. While dragging,
             // keep the seekable video element and scrub cache for low-latency feedback.
             if (!useTimelineStore.getState().isScrubbing) {
+              const pending = !isStabilized && previewProxyCache.pendingVideo(project.id, clip.mediaId, mediaBlob);
+              let partial = false;
               const exact = await decodeSettledFrame(
                 mediaBlob, mediaTime, scrubFrameCacheRef.current, pausedSourceRef.current, () => !!isStaleRequest(), signal,
+                pending ? { ...pending, onUsed: () => { partial = true; } } : undefined,
               ).catch(() => null);
               if (isStaleRequest()) { exact?.close(); finish(null); return; }
               if (exact) {
-                previewProxyCache.noteDecode(clip.mediaId, mediaBlob);
+                previewProxyCache.noteDecode(clip.mediaId, mediaBlob, partial);
                 scheduleScrubVideoRelease();
                 finish(exact);
                 return;
@@ -2907,6 +2910,7 @@ export const Preview: React.FC = () => {
       evictOldestVideoElement,
       failProxyPlayback,
       getMediaItem,
+      project.id,
       releaseVideoElement,
       scheduleScrubVideoRelease,
     ],

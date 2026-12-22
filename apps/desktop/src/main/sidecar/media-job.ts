@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { resolveFfmpegPath } from "./ffmpeg-path";
 import { parseProgressBlock } from "./export-job";
 
@@ -40,18 +40,24 @@ export function buildProxyArgs(
   preset: ProxyPreset,
   encoder = "libx264",
   hwDecode: boolean = proxyUsesHwDecode(),
+  fragments?: { output: string },
 ): string[] {
   return [
     "-y",
     ...(hwDecode ? ["-hwaccel", "auto"] : []),
     "-i", srcPath,
+    ...(fragments ? ["-map", "0:V:0", "-map", "0:a:0?"] : []),
     "-vf", `scale=-2:${PROXY_SCALE[preset]}`,
     ...h264VideoArgs(encoder, PROXY_BITRATE_KBPS[preset], { crf: PROXY_CRF[preset], preset: PROXY_PRESET[preset] }),
     "-c:a", "aac",
     "-b:a", "128k",
-    "-movflags", "+faststart",
+    // The tee muxer has no default stream selection or container-specific
+    // flags. Preserve frame timestamps, including variable-rate recordings.
+    ...(fragments
+      ? ["-fps_mode", "vfr", "-flags:v", "+global_header", "-flags:a", "+global_header", "-f", "tee"]
+      : ["-movflags", "+faststart"]),
     "-progress", "pipe:2",
-    outPath,
+    fragments?.output ?? outPath,
   ];
 }
 
@@ -115,13 +121,14 @@ export async function runWithHwaccelFallback(args: string[], softwareArgs?: stri
 }
 
 export class MediaJob {
-  private proc: ChildProcessWithoutNullStreams | null = null;
+  private proc: ChildProcess | null = null;
   private stderr = "";
 
   constructor(
     private readonly args: string[],
     private readonly onProgress?: (frame: number) => void,
     private readonly onOutput?: (chunk: Buffer) => void,
+    private readonly fragments?: { cwd: string; push: (chunk: Buffer) => boolean },
   ) {}
 
   async run(signal?: AbortSignal): Promise<void> {
@@ -142,9 +149,20 @@ export class MediaJob {
 
   private execute(): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.proc = spawn(resolveFfmpegPath(), this.args);
-      if (this.onOutput) this.proc.stdout.on("data", this.onOutput);
-      this.proc.stderr.on("data", (chunk: Buffer) => {
+      this.proc = this.fragments
+        ? spawn(resolveFfmpegPath(), this.args, { cwd: this.fragments.cwd, stdio: ["pipe", "pipe", "pipe", "pipe"] })
+        : spawn(resolveFfmpegPath(), this.args);
+      if (this.fragments) {
+        const pipe = this.proc.stdio[3];
+        const { push } = this.fragments;
+        // Once the byte/frame limit is reached, close only the optional tee
+        // output. Otherwise a long project can pipe gigabytes of unused video.
+        pipe?.on("error", () => pipe.destroy()).on("data", (bytes: Buffer) => {
+          if (!push(bytes)) pipe.destroy();
+        });
+      }
+      if (this.onOutput) this.proc.stdout?.on("data", this.onOutput);
+      this.proc.stderr?.on("data", (chunk: Buffer) => {
         this.stderr += chunk.toString();
         if (this.stderr.length > 16384) this.stderr = this.stderr.slice(-4096);
         const parsed = parseProgressBlock(this.stderr);

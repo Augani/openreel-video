@@ -29,6 +29,27 @@ beforeEach(() => {
 });
 
 describe("desktop preview cancellation", () => {
+  it("sends optional fragments only to the requesting frame during that job", async () => {
+    const a = renderer();
+    const b = renderer();
+    const task = invoke(CHANNELS.mediaGenerateProxy, a, {
+      srcPath: "video.mp4", preset: "medium", jobId, anchorDuration: 30, fragments: true,
+    });
+    const other = start(b);
+    const preview = mocks.generateProxy.mock.calls[0][1];
+    expect(mocks.generateProxy.mock.calls[1][1].onFragment).toBeUndefined();
+    const fragment = new ArrayBuffer(42);
+    preview.onFragment(fragment);
+    expect(a.senderFrame.send).toHaveBeenCalledWith(CHANNELS.mediaProxyAnchor, { id: jobId, fragment });
+    expect(b.senderFrame.send).not.toHaveBeenCalled();
+    await expect(cancel(a)).resolves.toBe(true);
+    await expect(task).rejects.toMatchObject({ name: "AbortError" });
+    preview.onFragment(fragment);
+    expect(a.senderFrame.send).toHaveBeenCalledOnce();
+    await cancel(b);
+    await expect(other).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("uses the originating frame for cancellation and for preview JPEGs", async () => {
     const a = renderer();
     const b = renderer();

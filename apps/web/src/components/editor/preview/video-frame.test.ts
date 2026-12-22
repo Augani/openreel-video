@@ -104,6 +104,7 @@ describe("waitForDrawableFrame", () => {
 
 const mediabunny = vi.hoisted(() => ({
   canDecode: vi.fn(async () => true),
+  computeDuration: vi.fn(async () => 2),
   getCanvas: vi.fn(),
   dispose: vi.fn(),
   hasTrack: true,
@@ -114,7 +115,8 @@ vi.mock("mediabunny", () => ({
     constructor(readonly blob: Blob) {}
   },
   Input: class {
-    getPrimaryVideoTrack = async () => (mediabunny.hasTrack ? { canDecode: mediabunny.canDecode } : null);
+    getPrimaryVideoTrack = async () => mediabunny.hasTrack
+      ? { canDecode: mediabunny.canDecode, computeDuration: mediabunny.computeDuration } : null;
     [Symbol.dispose] = mediabunny.dispose;
   },
   CanvasSink: class {
@@ -184,6 +186,98 @@ describe("settled preview frames", () => {
     decoder.clear();
     decoder.clear();
     expect(mediabunny.dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws an available proxy sample without caching it under the original", async () => {
+    const cache = new ScrubFrameCache(128);
+    const pending = { blob: new Blob(["part"]), current: () => true, onUsed: vi.fn() };
+    const canvas = document.createElement("canvas");
+    mediabunny.getCanvas.mockResolvedValueOnce({ canvas, timestamp: 1, duration: 1 / 24 });
+    (await decodeSettledFrame(source, 1.02, cache, decoder, current, undefined, pending))!.close();
+    expect(pending.onUsed).toHaveBeenCalledOnce();
+    expect(createImageBitmap).toHaveBeenCalledWith(canvas);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    (await decodeSettledFrame(source, 1.02, cache, decoder, current))!.close();
+    expect(mediabunny.getCanvas).toHaveBeenCalledTimes(2);
+    (await decodeSettledFrame(source, 1.02, cache, decoder, current, undefined, pending))!.close();
+    expect(mediabunny.getCanvas).toHaveBeenCalledTimes(2);
+    expect(pending.onUsed).toHaveBeenCalledOnce();
+    cache.clear();
+  });
+
+  it.each([2, 8])("skips decoding a partial video that ends before frame %s", async time => {
+    const cache = new ScrubFrameCache(128);
+    const pending = { blob: new Blob(["part"]), current: () => true, onUsed: vi.fn() };
+    (await decodeSettledFrame(source, time, cache, decoder, current, undefined, pending))!.close();
+    expect(mediabunny.getCanvas).toHaveBeenCalledOnce();
+    expect(pending.onUsed).not.toHaveBeenCalled();
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    cache.clear();
+  });
+
+  it("keeps the parsed original for distant cuts and checks each immutable prefix once", async () => {
+    const cache = new ScrubFrameCache(128);
+    const pending = { blob: new Blob(["part"]), current: () => true, onUsed: vi.fn() };
+    mediabunny.computeDuration.mockClear();
+    for (const time of [60, 30, 45]) {
+      (await decodeSettledFrame(source, time, cache, decoder, current, undefined, pending))!.close();
+    }
+    expect(pending.onUsed).not.toHaveBeenCalled();
+    expect(mediabunny.computeDuration).toHaveBeenCalledOnce();
+    expect(mediabunny.canDecode).toHaveBeenCalledTimes(2); // One prefix, one original.
+    expect(mediabunny.getCanvas).toHaveBeenCalledTimes(3);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+
+    // A new fragment makes a previously out-of-bounds time available.
+    pending.blob = new Blob([pending.blob, "more"]);
+    mediabunny.computeDuration.mockResolvedValueOnce(8);
+    mediabunny.getCanvas.mockResolvedValueOnce({ canvas: document.createElement("canvas"), timestamp: 6, duration: 1 / 30 });
+    (await decodeSettledFrame(source, 6, cache, decoder, current, undefined, pending))!.close();
+    expect(pending.onUsed).toHaveBeenCalledOnce();
+    expect(mediabunny.computeDuration).toHaveBeenCalledTimes(2);
+    decoder.clear();
+    expect(mediabunny.dispose).toHaveBeenCalledTimes(3);
+    cache.clear();
+  });
+
+  it.each([NaN, Infinity])("uses the original when the partial duration is %s", async duration => {
+    const cache = new ScrubFrameCache(128);
+    const pending = { blob: new Blob(["part"]), current: () => true, onUsed: vi.fn() };
+    mediabunny.computeDuration.mockResolvedValueOnce(duration);
+    (await decodeSettledFrame(source, 1, cache, decoder, current, undefined, pending))!.close();
+    expect(pending.onUsed).not.toHaveBeenCalled();
+    expect(mediabunny.getCanvas).toHaveBeenCalledOnce();
+    expect(cache.get(`exact:${blobIdentity(source)}:1`)).toBeTruthy();
+    cache.clear();
+  });
+
+  it.each([0.53, 1.51, NaN])("rejects an out-of-range or undated proxy frame at %s", async timestamp => {
+    const cache = new ScrubFrameCache(128);
+    const pending = { blob: new Blob(["part"]), current: () => true, onUsed: vi.fn() };
+    const canvas = document.createElement("canvas");
+    mediabunny.getCanvas.mockResolvedValueOnce({ canvas, timestamp, duration: 1 / 24 });
+    (await decodeSettledFrame(source, 1.5, cache, decoder, current, undefined, pending))!.close();
+    expect(pending.onUsed).not.toHaveBeenCalled();
+    // Different empty DOM canvases are structurally equal. Check identity.
+    expect(vi.mocked(createImageBitmap).mock.calls.some(([image]) => image === canvas)).toBe(false);
+    expect(mediabunny.getCanvas).toHaveBeenCalledTimes(2);
+    cache.clear();
+  });
+
+  it("returns to the source if the partial output closes or cannot be parsed", async () => {
+    for (const bad of [false, true]) {
+      const cache = new ScrubFrameCache(128);
+      const pending = { blob: new Blob(["part"]), current: vi.fn(() => true), onUsed: vi.fn() };
+      if (bad) mediabunny.computeDuration.mockRejectedValueOnce(new Error("invalid mp4"));
+      else mediabunny.getCanvas.mockImplementationOnce(async () => {
+        pending.current.mockReturnValue(false);
+        return { canvas: document.createElement("canvas"), timestamp: 1, duration: 0.1 };
+      });
+      (await decodeSettledFrame(source, 1, cache, decoder, current, undefined, pending))!.close();
+      expect(pending.onUsed).not.toHaveBeenCalled();
+      expect(cache.get(`exact:${blobIdentity(source)}:1`)).toBeTruthy();
+      cache.clear();
+    }
   });
 
   it("cannot restore an in-flight source after a project switch", async () => {

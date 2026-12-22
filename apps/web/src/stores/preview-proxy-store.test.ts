@@ -1,6 +1,7 @@
 import "../test/install-local-storage-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MediaImportService, getMediaEngine, type MediaItem } from "@openreel/core";
+import { MediaImportService, getMediaEngine, type MediaItem, type NativeProxyPreview } from "@openreel/core";
+import * as fragments from "../services/proxy-fragments";
 import { createEmptyProject } from "./project/project-helpers";
 import { useProjectStore } from "./project-store";
 import { previewProxyCache } from "./preview-proxy-store";
@@ -8,9 +9,55 @@ import { previewProxyCache } from "./preview-proxy-store";
 afterEach(() => {
   useProjectStore.setState({ hasOpenProject: false, project: createEmptyProject("Reset") });
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("project/export proxy isolation", () => {
+  it.each([
+    { capability: true, preset: "medium", supported: true, probe: true, stream: true },
+    { capability: false, preset: "medium", supported: true, probe: false, stream: false },
+    { capability: true, preset: "medium", supported: false, probe: true, stream: false },
+    { capability: true, preset: "low", supported: true, probe: false, stream: false },
+  ] as const)("keeps early video out of export with desktop settings %j", async test => {
+    const original = new File(["source"], "Video.mp4", { type: "video/mp4" });
+    const item: MediaItem = {
+      id: "camera", name: original.name, type: "video", blob: original, fileHandle: null, waveformData: null, thumbnailUrl: null,
+      metadata: { width: 3840, height: 2160, duration: 4, frameRate: 30, codec: "avc", sampleRate: 48000, channels: 2, fileSize: original.size },
+    };
+    const project = createEmptyProject("In progress");
+    const probe = vi.spyOn(fragments, "supportsProxyFragments").mockResolvedValue(test.supported);
+    vi.spyOn(getMediaEngine(), "extractMetadata").mockResolvedValue({
+      ...item.metadata, hasVideo: true, hasAudio: true, canDecode: true, canDecodeVideo: true,
+      rotation: 0, mimeType: "video/mp4", width: 1280, height: 720,
+    });
+    const fromProject = () => useProjectStore.getState().getFullProject().mediaLibrary.items[0].blob;
+    const pending = () => previewProxyCache.pendingVideo(project.id, item.id, original);
+    let snapshot: ReturnType<typeof pending>;
+    let exportSource: ReturnType<typeof fromProject> | undefined;
+    const generateProxy = vi.fn(async (_args: unknown, preview?: NativeProxyPreview) => {
+      preview?.onFragment?.(new ArrayBuffer(32));
+      snapshot = pending();
+      exportSource = fromProject();
+      return { outPath: "/temp/ready.mp4" };
+    });
+    vi.stubGlobal("openreel", {
+      platform: "desktop",
+      fs: { pathForFile: () => "/camera/Video.mp4", readFileBytes: async () => new ArrayBuffer(64), releaseTemp: async () => true },
+      media: { proxyFragments: test.capability, generateProxy },
+    });
+    useProjectStore.setState({ hasOpenProject: true, project: { ...project, mediaLibrary: { ...project.mediaLibrary, items: [item] } } });
+    previewProxyCache.request(item, test.preset);
+    await vi.waitFor(() => expect(previewProxyCache.store.getState().entries[item.id]?.status).toBe("ready"));
+    expect(probe).toHaveBeenCalledTimes(test.probe ? 1 : 0);
+    expect(generateProxy).toHaveBeenCalledOnce();
+    expect(generateProxy.mock.calls[0][1]?.onFrame).toBeTypeOf("function");
+    expect(snapshot?.blob.size).toBe(test.stream ? 32 : undefined);
+    if (snapshot) expect(snapshot.current()).toBe(false);
+    expect(pending()).toBeUndefined();
+    expect(exportSource).toBe(original);
+    expect(fromProject()).toBe(original);
+  });
+
   it("passes original library blobs through getFullProject for export and clears session proxies on relink/close", async () => {
     const original = new Blob(["original-source"]);
     const proxy = new Blob(["proxy"]);
