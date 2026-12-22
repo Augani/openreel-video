@@ -4,6 +4,7 @@ packages:
 patchedDependencies:
   "@ffmpeg/core-mt@0.12.6": "patches/@ffmpeg__core-mt@0.12.6.patch"
   "@ffmpeg/core@0.12.6": "patches/@ffmpeg__core@0.12.6.patch"
+  mediabunny@1.25.3: patches/mediabunny@1.25.3.patch
 onlyBuiltDependencies:
   - electron
 ignoredBuiltDependencies:
