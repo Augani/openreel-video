@@ -27,6 +27,11 @@ on:
       - 'apps/web/src/types/global.d.ts'
       - '.github/workflows/desktop-readiness.yml'
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Only verify the Windows installer and installed app
+        type: boolean
+        default: false
   schedule:
     # Weekly, on macos-15 and macos-latest: catches runner image / ffmpeg / Electron drift without a code change.
     - cron: '41 4 * * 2'
@@ -40,6 +45,7 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
     name: Verify (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -80,6 +86,7 @@ jobs:
   #   export-check            native smart render in the built app (H.264, HEVC, ProRes, declines)
   #   perf harness smoke      the built app cold-starts to an interactive editor (no budgets here)
   suites:
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
     name: Electron suites (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -207,11 +214,18 @@ jobs:
           $setup = Get-ChildItem apps/desktop/release/OpenReel-*-x64.exe
           if (@($setup).Count -ne 1) { throw "Expected one Windows installer" }
           $destination = Join-Path $env:RUNNER_TEMP 'Custom folder\OpenReel'
-          # NSIS requires /D to be the last argument, even for paths with spaces.
-          $process = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$destination" -PassThru -Wait
+          # electron-builder reads /D through StdUtils. Keep the path and switch together.
+          $arguments = '/S /currentuser "/D={0}"' -f $destination
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -PassThru -Wait
           if ($process.ExitCode -ne 0) { throw "Installer failed ($($process.ExitCode))" }
           $exe = Join-Path $destination 'OpenReel.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw "Installer ignored the custom folder" }
+          if (-not (Test-Path -LiteralPath $exe)) {
+            Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object DisplayName -Like 'OpenReel*' | Select-Object DisplayName, InstallLocation | Out-Host
+            Get-ChildItem "$env:RUNNER_TEMP\Custom*", "$env:LOCALAPPDATA\Programs\OpenReel*" -Filter OpenReel.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object FullName | Out-Host
+            throw "Installer did not create $exe"
+          }
           if (Test-Path (Join-Path $destination 'resources/renderer/demos')) { throw "Web demos found in desktop app" }
           "OPENREEL_SMOKE_EXECUTABLE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Import a clip and open the Inspector and AI assistant
