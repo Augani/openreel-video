@@ -33,7 +33,10 @@ For a Mac release, run `node apps/desktop/scripts/build-plughost.mjs --all` and
 includes the FFmpeg, Audio Unit and VST3 helpers for its own CPU. Check both DMGs
 for the matching `darwin-arm64` or `darwin-x64` directories and the VST3 notices.
 Keep both the MCP shim and Aurora preview host in `app.asar.unpacked/dist` so
-their child processes can start. Run `scripts/smoke-editor.mjs` with
+their child processes can start. The native Aurora binaries under
+`resources/aurora` are for macOS only. Windows and Linux use the portable
+renderer and should contain neither the Mac executable nor its dylib.
+Run `scripts/smoke-editor.mjs` with
 `OPENREEL_SMOKE_EXECUTABLE` pointing at the packaged executable to check the
 editor and all six native menu languages.
 

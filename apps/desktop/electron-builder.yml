@@ -51,10 +51,6 @@ extraResources:
     to: samples
     filter:
       - "**/*"
-  - from: resources/aurora
-    to: aurora
-    filter:
-      - "**/*"
   - from: LICENSES
     to: LICENSES
     filter:
@@ -116,6 +112,14 @@ fileAssociations:
 mac:
   category: public.app-category.video
   icon: build/icon.png
+  # The bundled native preview renderer is Mach-O. Other systems use the
+  # portable renderer in the unpacked Aurora host.
+  extraResources:
+    - from: resources/aurora
+      to: aurora
+      filter:
+        - creation_aurora_renderer
+        - libcreation_core.dylib
   target:
     - target: dmg
       arch: [arm64, x64]
