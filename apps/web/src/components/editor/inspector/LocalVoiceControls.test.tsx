@@ -21,12 +21,34 @@ describe("offline voice controls", () => {
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "transient" } });
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Load voices" }));
-    await waitFor(() => expect(screen.getByDisplayValue("Ada")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Voice ID").value).toBe("Ada"));
     expect(request).toHaveBeenCalledOnce();
     fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "http://127.0.0.1:9100/v1" } });
     expect(screen.queryByDisplayValue("transient")).toBeNull();
-    expect(screen.queryByDisplayValue("Ada")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Voice ID").value).toBe("");
     expect(localStorage.getItem("openreel.speech.provider")).toBe("qwentts.cpp");
+  });
+
+  it("keeps all nine Qwen speakers selectable and allows manual overrides", async () => {
+    const voices = ["serena", "vivian", "uncle_fu", "ryan", "aiden", "ono_anna", "sohee", "eric", "dylan"]
+      .map(name => ({ name, kind: "speaker" }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ voices })));
+    render(<TestVoice onError={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "qwentts.cpp" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load voices" }));
+    const picker = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Voice (9)" });
+    const id = screen.getByLabelText<HTMLInputElement>("Voice ID");
+    expect(Array.from(picker.options, option => option.value)).toEqual([...voices.map(v => v.name), ""]);
+    expect(id.value).toBe("serena");
+    fireEvent.change(picker, { target: { value: "dylan" } });
+    expect(id.value).toBe("dylan");
+    fireEvent.change(picker, { target: { value: "" } });
+    expect(id.value).toBe("");
+    fireEvent.change(id, { target: { value: "custom-name" } });
+    expect(picker.value).toBe("");
+    expect(id.value).toBe("custom-name");
+    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "http://localhost:8081/v1" } });
+    expect(screen.queryByRole("combobox", { name: "Voice (9)" })).toBeNull();
   });
 
   it("allows a manual ID without a voice list", async () => {

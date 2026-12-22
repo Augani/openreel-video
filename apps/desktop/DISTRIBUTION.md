@@ -68,7 +68,9 @@ Then `pnpm dist` signs with the Developer ID, staples the notarization ticket, a
 
 ---
 
-## 4. Windows signing
+## 4. Windows installer and signing
+
+The Windows installer uses the NSIS wizard. On a fresh install, choose a destination folder before installing. To smoke-test a release, install to a non-default folder on a second drive, launch OpenReel from the shortcut, then update and confirm the shortcut still points to that folder. The destination applies to app files. Projects, user settings and caches keep their existing locations.
 
 Provide an OV/EV Authenticode certificate via env (used by electron-builder for the NSIS installer):
 

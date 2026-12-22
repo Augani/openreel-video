@@ -201,15 +201,25 @@ jobs:
         run: |
           if [ -z "${CSC_LINK:-}" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
           pnpm exec electron-builder --win nsis --x64 --publish never
+      - name: Install to a custom path and check the packaged resources
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/release/OpenReel-*-x64.exe
+          if (@($setup).Count -ne 1) { throw "Expected one Windows installer" }
+          $destination = Join-Path $env:RUNNER_TEMP 'Custom folder\OpenReel'
+          # NSIS requires /D to be the last argument, even for paths with spaces.
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$destination" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer failed ($($process.ExitCode))" }
+          $exe = Join-Path $destination 'OpenReel.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Installer ignored the custom folder" }
+          if (Test-Path (Join-Path $destination 'resources/renderer/demos')) { throw "Web demos found in desktop app" }
+          "OPENREEL_SMOKE_EXECUTABLE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Import a clip and open the Inspector and AI assistant
-        env:
-          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
         run: node apps/desktop/scripts/smoke-editor.mjs
       - name: Verify early MCP catalog and tool calls
         run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
         env:
           OPENREEL_ELECTRON_TEST: '1'
-          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer

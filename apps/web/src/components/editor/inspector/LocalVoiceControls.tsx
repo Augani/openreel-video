@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@openreel/i18n/react";
 import {
   requestLocalSpeech,
@@ -103,7 +103,7 @@ interface Props {
 
 export function LocalVoiceControls({ options: v, disabled, onError, onChange }: Props) {
   const t = useT();
-  const list = useId();
+  const selected = v.voices.find(item => item.id === v.voice);
   return (
     <fieldset className="min-w-0 space-y-2" disabled={disabled}>
       <label className={labelClass}>
@@ -135,16 +135,29 @@ export function LocalVoiceControls({ options: v, disabled, onError, onChange }: 
         </div>
         <span className="block text-[10px] text-fg-2">{t("Model and key are optional. The key stays in memory.")}</span>
         <div className="flex min-w-0 items-end gap-1.5">
-          <label className={labelClass + " flex-1"}>
-            <span>{t("Voice ID")}</span>
-            <input className={inputClass} list={list} value={v.voice} maxLength={256} onChange={e => v.setVoice(e.target.value)} />
-            <datalist id={list}>{v.voices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</datalist>
-          </label>
+          {v.voices.length > 0 && (
+            <label className={labelClass + " flex-1"}>
+              <span>{t("Voice")} ({v.voices.length})</span>
+              <select className={inputClass} value={selected?.id ?? ""}
+                onChange={event => v.setVoice(event.target.value)}>
+                {v.voices.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {item.name === item.id ? item.id : item.name + " (" + item.id + ")"}
+                  </option>
+                ))}
+                <option value="">{t("Custom")}</option>
+              </select>
+            </label>
+          )}
           <button type="button" className="h-8 shrink-0 rounded-[7px] border border-border bg-bg-2 px-2 text-[11px] text-fg hover:bg-bg-3" disabled={v.loading || !v.baseUrl.trim()}
             onClick={() => void v.loadVoices(message => onError(message ? t("Cannot list voices. Enter a voice ID manually.") : null))}>
             {v.loading ? t("Loading...") : t("Load voices")}
           </button>
         </div>
+        <label className={labelClass}>
+          <span>{t("Voice ID")}</span>
+          <input className={inputClass} value={v.voice} maxLength={256} onChange={e => v.setVoice(e.target.value)} />
+        </label>
       </>}
     </fieldset>
   );

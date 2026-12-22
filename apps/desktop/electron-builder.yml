@@ -24,6 +24,7 @@ extraResources:
     to: renderer
     filter:
       - "**/*"
+      - "!demos/**" # The campaign films are only served on the web.
   - from: resources/bin
     to: bin
     filter:
@@ -151,6 +152,9 @@ win:
   target:
     - target: nsis
       arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
 linux:
   icon: build/icon.png
   target:
