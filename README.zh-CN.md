@@ -389,12 +389,6 @@ MIT License。可自由用于个人与商业项目。
 
 ---
 
-## $OPENREEL Token
-
-合约地址：`B7wDnfrdtvdG7SCkRjSMJ6LkVwGWvdWrQ75iV8G9pump`
-
----
-
 **由 [@python_xi](https://x.com/python_xi) 与 AI 共同用心打造。**
 
 *让每个人都能使用专业视频剪辑。永久免费，永久开源。*
