@@ -657,6 +657,16 @@ async function memoryPeakSample(app) {
   return { totalMB: r1(sum("ws")), privateMB: r1(sum("priv")), rendererMB: r1(sum("ws", "Tab")), gpuMB: r1(sum("ws", "GPU")) };
 }
 
+// A matching clip goes straight to the timeline. Waiting for a dialog that
+// never opens adds its whole timeout to import and first-frame timings.
+async function waitForFirstClip(page) {
+  const match = page.getByRole("button", { name: "Match Video", exact: true });
+  const clip = page.locator("[data-timeline-clip]").first();
+  await match.or(clip).first().waitFor({ timeout: 60000 });
+  if (await match.isVisible()) await match.click();
+  await clip.waitFor({ timeout: 60000 });
+}
+
 async function importAndPlace(app, page) {
   const input = page.locator("input[type=file]").first();
   await page.evaluate(() => window.__perfMon.start(false));
@@ -672,8 +682,7 @@ async function importAndPlace(app, page) {
   // Double-click now opens the Source monitor; the actions menu places the clip.
   await page.getByRole("button", { name: `Media actions for ${base}` }).click();
   await page.getByRole("menuitem", { name: "Add to timeline" }).click();
-  await page.getByRole("button", { name: "Match Video" }).click({ timeout: 4000 }).catch(() => undefined);
-  await page.waitForSelector("[data-timeline-clip]", { timeout: 60000 });
+  await waitForFirstClip(page);
   const tPlaced = Date.now();
   // First non-empty program frame.
   await page.waitForFunction(() => {
