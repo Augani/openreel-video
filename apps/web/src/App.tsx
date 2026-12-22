@@ -17,7 +17,7 @@ import { useCollabInvite } from "./hooks/useCollabInvite";
 import { useProjectRecovery } from "./hooks/useProjectRecovery";
 import { SOCIAL_MEDIA_PRESETS, type SocialMediaCategory } from "@openreel/core";
 
-import { getLoadedEditor, loadEditorModule } from "./editor-loader";
+import { EditorRoute } from "./EditorRoute";
 import { keyboardShortcuts } from "./services/keyboard-shortcuts";
 import { createEditorProject } from "./services/project-creation";
 import { toast } from "./stores/notification-store";
@@ -27,14 +27,6 @@ import { translateNow } from "@openreel/i18n/translate";
 // Polls accepted KieAI generations; loads after first paint so the poller and the KieAI client are not in the startup chunk.
 const KieAIPollerHost = lazy(() => import("./hooks/KieAIPollerHost"));
 
-const LazyEditorInterface = lazy(() =>
-  loadEditorModule().then((m) => ({ default: m.EditorInterface })),
-);
-/** Renders synchronously when the chunk is already loaded (see editor-loader). */
-const EditorInterface: React.FC = () => {
-  const Loaded = getLoadedEditor();
-  return Loaded ? <Loaded /> : <LazyEditorInterface />;
-};
 // Only shown when crash-recovery saves exist; pulls Collapsible (framer-motion), so keep it off the startup entry.
 const RecoveryDialog = lazy(() =>
   import("./components/welcome/RecoveryDialog").then((m) => ({
@@ -298,9 +290,7 @@ function App() {
           }
         />
       ) : (
-        <Suspense fallback={<LoadingSpinner message="Loading editor..." />}>
-          <EditorInterface />
-        </Suspense>
+        <EditorRoute fallback={<LoadingSpinner message="Loading editor..." />} />
       )}
       <ToastContainer />
       <Suspense fallback={null}>

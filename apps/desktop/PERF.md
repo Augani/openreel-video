@@ -940,6 +940,14 @@ desktop build now keeps each full dictionary separate. The main process reads
 the selected JSON file from the app archive. Its entry fell from 3,413,430 to
 732,920 bytes on the arm64 build compared with `12138efe3`.
 
+Opening a project while the editor chunk is loading used to trigger a second
+delay. React could keep the loading indicator visible for about 300 ms even
+when the import finished a few milliseconds after the click. The editor route
+now renders as soon as the shared import resolves. To check this path, compare
+`openreel:editor-mounted` with `openreel:warm-editor` and test clicks on both
+sides of the preload finishing. Measure until the Program canvas and timeline
+ruler are present, since the route can change while the indicator is visible.
+
 Native decoding and path restoration still finish before opening a project.
 The default encoder loads on demand. An immediate export can start the encoder
 probe itself. The speculative probe waits 2.5 seconds after the window appears.

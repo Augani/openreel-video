@@ -230,6 +230,8 @@ jobs:
           "OPENREEL_SMOKE_EXECUTABLE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Import a clip and open the Inspector and AI assistant
         run: node apps/desktop/scripts/smoke-editor.mjs
+      - name: Check installed startup and gray window recovery with the GPU disabled
+        run: node apps/desktop/scripts/smoke-recovery.mjs
       - name: Verify early MCP catalog and tool calls
         run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
         env:
