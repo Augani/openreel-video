@@ -5847,6 +5847,7 @@ export const Preview: React.FC = () => {
       });
 
       await openClipResources(initialClips);
+      if (!isActive) return;
 
       const hasTextOrShapeContent =
         activeTextClips.length > 0 ||
@@ -5890,6 +5891,9 @@ export const Preview: React.FC = () => {
       await Promise.all([compoundAudioPreview.prepareAt(project, playbackStartPosition), cacheReady]);
       if (!isActive) return;
       await audioGraph.resume();
+      // A suspended audio device can finish resuming after Pause and even
+      // after the next Play. That old session no longer owns the clock.
+      if (!isActive) return;
 
       const mainCtx = canvas.getContext("2d");
       if (!mainCtx) {
@@ -5926,6 +5930,7 @@ export const Preview: React.FC = () => {
       audioGraph.seekTo(playbackStartPosition);
       recordPlaybackEvent("clock-play-await", playbackStartPosition);
       await masterClock.play();
+      if (!isActive) return;
       recordPlaybackEvent("clock-playing", playbackStartPosition);
       audioGraph.startScheduler(getAudioClipsForScheduler);
 
@@ -5944,11 +5949,9 @@ export const Preview: React.FC = () => {
       let lastCachedFrameIndex = -1;
 
       const processMultiTrackFrame = async () => {
-        if (!isActive) {
-          cleanupPlaybackResources();
-          masterClock.pause();
-          return;
-        }
+        // The effect already stopped this session. The shared decoders
+        // and clock may now be in use by a new session.
+        if (!isActive) return;
 
         if (isProcessingFrame) {
           return;
@@ -6142,6 +6145,7 @@ export const Preview: React.FC = () => {
           frameStage = "open-decoders";
           const openAt = performance.now();
           await openClipResources(activeClips);
+          if (!isActive) return;
           tracePlaybackStage("frame:open-decoders", openAt, currentPlayhead);
           warmUpcomingClips(currentPlayhead);
           frameStage = "transition-or-decode";
@@ -6617,6 +6621,10 @@ export const Preview: React.FC = () => {
           );
 
           const validFrames = [...imageClipFrames, ...validVideoFrames];
+          if (!isActive) {
+            for (const frame of validFrames) frame.cleanup();
+            return;
+          }
 
           if (
             validFrames.length > 0 ||
@@ -6798,6 +6806,7 @@ export const Preview: React.FC = () => {
             for (const frame of validFrames) {
               frame.cleanup();
             }
+            if (!isActive) return;
 
             const activeSubtitles = getActiveSubtitles(
               allSubtitlesRef.current,
@@ -6877,6 +6886,7 @@ export const Preview: React.FC = () => {
           }
         } catch (error) {
           isProcessingFrame = false;
+          if (!isActive) return;
           console.error("[Preview] Multi-track frame error:", error);
           cleanupPlaybackResources();
           pause();
