@@ -112,7 +112,6 @@ import {
   NativeCanvasSink,
   createMediaImageBitmap,
   isDevelopedRaw,
-  mediaImageVersion,
   frameSampleTime,
 } from "@openreel/core";
 import { useEngineStore } from "../../stores/engine-store";
@@ -211,6 +210,8 @@ import {
 import { useMemoryPolicy } from "../../hooks/use-memory-policy";
 import { FrameDecodeTimeoutError, withDecodeDeadline } from "./preview/decode-deadline";
 import { isLookaheadStale, planLookahead, PLAYBACK_LOOKAHEAD_S } from "./preview/playback-lookahead";
+import { indexNativeVideos } from "./preview/native-clip-plan";
+import { createNativeStills } from "./preview/native-stills";
 import { recordPlaybackEvent, startFrameWatchdog, tracePlaybackLoopGap, tracePlaybackStage } from "./preview/playback-watchdog";
 import { sameProjectForPlayback, useStablePlaybackProject } from "./preview/playback-project";
 import type {
@@ -247,6 +248,12 @@ interface GPULayer {
 }
 
 type PreviewClip = Track["clips"][number];
+interface NativeClipEntry {
+  clip: PreviewClip;
+  mediaItem: MediaItem;
+  trackIndex: number;
+  clipIndex: number;
+}
 type StopNativePlayback = (preserveCaches?: boolean) => void;
 type PreviewFrameSource = Parameters<typeof drawFrameWithTransform>[1];
 const applyPreviewAdjustmentLayers = async (
@@ -931,8 +938,6 @@ export const Preview: React.FC = () => {
     Map<string, { video: HTMLVideoElement; url: string }>
   >(new Map());
   const nativeImageBitmapCacheRef = useRef<PreviewBitmapCache>(createBitmapCache(0.4));
-  /** RAW settings identity each cached native-playback still was developed with (stale pixels are dropped on the next play). */
-  const nativeImageVersionRef = useRef<Map<string, string>>(new Map());
 
   const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -4025,14 +4030,8 @@ export const Preview: React.FC = () => {
       startPosition: number,
     ): {
       canUse: boolean;
-      clips: Array<{
-        clip: (typeof timelineTracks)[0]["clips"][0];
-        mediaItem: NonNullable<ReturnType<typeof getMediaItem>>;
-      }>;
-      imageClips?: Array<{
-        clip: (typeof timelineTracks)[0]["clips"][0];
-        trackIndex: number;
-      }>;
+      clips: NativeClipEntry[];
+      imageClips?: NativeClipEntry[];
     } => {
       const tracks = timelineTracks;
       // The video element draws display-referred pixels; ACES mode renders every frame through the float compositor.
@@ -4050,23 +4049,23 @@ export const Preview: React.FC = () => {
       ) {
         return { canUse: false, clips: [] };
       }
-      const videoTracks = tracks.filter((track) => !track.hidden);
-
-      const allVideoClips: Array<{
-        clip: (typeof tracks)[0]["clips"][0];
-        mediaItem: NonNullable<ReturnType<typeof getMediaItem>>;
-      }> = [];
+      const allVideoClips: NativeClipEntry[] = [];
+      const imageClips: NativeClipEntry[] = [];
       const speedEngine = getSpeedEngine();
 
-      for (const track of videoTracks) {
-        for (const clip of track.clips) {
+      for (const [trackIndex, track] of tracks.entries()) {
+        if (track.hidden) continue;
+        for (const [clipIndex, clip] of track.clips.entries()) {
           if (clip.startTime + clip.duration > startPosition) {
             if (clipMasksById.has(clip.id)) {
               return { canUse: false, clips: [] };
             }
             const mediaItem = getMediaItem(clip.mediaId);
-            if (mediaItem?.type === "image" && clipNeedsFrameProcessing(clip.id, clip)) {
-              return { canUse: false, clips: [] };
+            if (mediaItem?.type === "image") {
+              if (clipNeedsFrameProcessing(clip.id, clip)) {
+                return { canUse: false, clips: [] };
+              }
+              imageClips.push({ clip, mediaItem, trackIndex, clipIndex });
             }
             if (mediaItem?.blob && mediaItem.type === "video") {
               const clipSpeed = speedEngine.getClipSpeed(clip.id);
@@ -4097,7 +4096,7 @@ export const Preview: React.FC = () => {
               if (clipNeedsFrameProcessing(clip.id, clip) && renderCacheService.hasCachedFrames()) {
                 return { canUse: false, clips: [] };
               }
-              allVideoClips.push({ clip, mediaItem });
+              allVideoClips.push({ clip, mediaItem, trackIndex, clipIndex });
             }
           }
         }
@@ -4138,28 +4137,6 @@ export const Preview: React.FC = () => {
         }
       }
 
-      // Note: Text/graphics overlays are now supported in native video playback
-      // They are rendered using CPU canvas2D after the video frame
-
-      // Collect image clips for background compositing (don't disable native playback)
-      const imageTracks = tracks.filter((track) => !track.hidden);
-      const imageClips: Array<{
-        clip: (typeof tracks)[0]["clips"][0];
-        trackIndex: number;
-      }> = [];
-      imageTracks.forEach((track) => {
-        const trackIndex = tracks.indexOf(track);
-        for (const clip of track.clips) {
-          if (getMediaItem(clip.mediaId)?.type === "image") {
-            imageClips.push({ clip, trackIndex });
-          }
-        }
-      });
-
-      if (imageClips.some(({ clip }) => clipMasksById.has(clip.id))) {
-        return { canUse: false, clips: [] };
-      }
-
       return { canUse: true, clips: allVideoClips, imageClips };
     },
     [
@@ -4176,14 +4153,8 @@ export const Preview: React.FC = () => {
   // Start native video playback using hardware-accelerated video elements (handles multiple clips)
   const startNativeVideoPlayback = useCallback(
     async (
-      clips: Array<{
-        clip: (typeof timelineTracks)[0]["clips"][0];
-        mediaItem: NonNullable<ReturnType<typeof getMediaItem>>;
-      }>,
-      imageClips: Array<{
-        clip: (typeof timelineTracks)[0]["clips"][0];
-        trackIndex: number;
-      }>,
+      clips: NativeClipEntry[],
+      imageClips: NativeClipEntry[],
       startPosition: number,
       onEnd: () => void,
       shouldContinue: () => boolean,
@@ -4210,47 +4181,44 @@ export const Preview: React.FC = () => {
       const lastGoodCopyGate = new IntervalGate(500);
 
       const imageBitmapCache = nativeImageBitmapCacheRef.current;
-      // The cache is byte-budgeted, so a still can be evicted while its clip is still on screen:
-      // a miss in the draw loop re-decodes it in the background (drawn from the next frame).
-      const imageReloads = new Set<string>();
-      const reloadNativeImage = (clipId: string) => {
-        if (imageReloads.has(clipId) || imageBitmapCache.has(clipId)) return;
-        const clipMedia = imageClips.find((entry) => entry.clip.id === clipId);
-        const item = clipMedia ? getMediaItem(clipMedia.clip.mediaId) : undefined;
-        if (item?.type !== "image" || !item.blob) return;
-        imageReloads.add(clipId);
-        createMediaImageBitmap(item)
-          .then((bitmap) => {
-            if (!isCurrentPlayback()) bitmap.close();
-            else {
-              imageBitmapCache.set(clipId, bitmap);
-              nativeImageVersionRef.current.set(clipId, mediaImageVersion(item));
-            }
-          })
-          .catch(() => {})
-          .finally(() => imageReloads.delete(clipId));
+      const stills = createNativeStills(imageClips, imageBitmapCache, isCurrentPlayback);
+      const { at: findClipAtTime, next: findNextNativeClip, byId: findNativeClipById } =
+        indexNativeVideos(clips);
+      const latest = (entry: NativeClipEntry) => {
+        const tracks = timelineTracksRef.current;
+        const current = tracks[entry.trackIndex]?.clips[entry.clipIndex];
+        if (current?.id === entry.clip.id) return current;
+        // An edit moved the clip between the last render and this tick.
+        for (const track of tracks) {
+          const found = track.clips.find(clip => clip.id === entry.clip.id);
+          if (found) return found;
+        }
+        return entry.clip;
       };
-      for (const { clip } of imageClips) {
-        const mediaItem = getMediaItem(clip.mediaId);
-        if (imageBitmapCache.has(clip.id)) {
-          // RAW Source Settings can change while paused (or undone); a still developed with other settings is stale.
-          const stale = !!mediaItem && (nativeImageVersionRef.current.get(clip.id) ?? "") !== mediaImageVersion(mediaItem);
-          if (!stale) continue;
-          imageBitmapCache.delete(clip.id);
+      const drawStills = (
+        visible: readonly NativeClipEntry[],
+        time: number,
+        videoTrack = -1,
+        foreground = false,
+      ) => {
+        for (const entry of visible) {
+          // Smaller track indices are closer to the viewer.
+          if ((entry.trackIndex < videoTrack) !== foreground) continue;
+          const bitmap = stills.bitmap(entry);
+          if (!bitmap) continue;
+          const clip = latest(entry);
+          const transform = scaleTransformPositionForPreview(
+            getAnimatedTransform(
+              (clip.transform as ClipTransform) || DEFAULT_TRANSFORM,
+              clip.keyframes,
+              time - clip.startTime,
+            ),
+            previewRes.scale,
+          );
+          drawFrameWithTransform(ctx, bitmap, transform, canvas.width, canvas.height);
         }
-        if (mediaItem?.type === "image" && mediaItem.blob) {
-          try {
-            const bitmap = await createMediaImageBitmap(mediaItem);
-            if (!isCurrentPlayback()) { bitmap.close(); return; }
-            imageBitmapCache.set(clip.id, bitmap);
-            nativeImageVersionRef.current.set(clip.id, mediaImageVersion(mediaItem));
-          } catch (error) {
-            console.warn(`Failed to cache image bitmap for ${clip.id}:`, error);
-          }
-        }
-      }
+      };
 
-      if (!isCurrentPlayback()) return;
       preDecodeAllAudioBuffers().catch((error) => {
         console.warn("[Preview] Audio warmup failed:", error);
       });
@@ -4259,8 +4227,8 @@ export const Preview: React.FC = () => {
       const loadingVideos = new Map<string, Promise<void>>();
 
       const loadVideoForClip = (
-        clip: (typeof timelineTracks)[0]["clips"][0],
-        mediaItem: NonNullable<ReturnType<typeof getMediaItem>>,
+        clip: PreviewClip,
+        mediaItem: MediaItem,
       ): Promise<void> => {
         if (!isCurrentPlayback()) return Promise.resolve();
         const vidstabCheck = getVidstabEngine();
@@ -4330,14 +4298,11 @@ export const Preview: React.FC = () => {
         return loadPromise;
       };
 
-      const activeStartClip = clips.find(
-        ({ clip }) =>
-          startPosition >= clip.startTime &&
-          startPosition < clip.startTime + clip.duration,
-      );
-      if (activeStartClip) {
-        await loadVideoForClip(activeStartClip.clip, activeStartClip.mediaItem);
-      }
+      const activeStartClip = findClipAtTime(startPosition);
+      await Promise.all([
+        stills.prime(startPosition),
+        activeStartClip && loadVideoForClip(activeStartClip.clip, activeStartClip.mediaItem),
+      ]);
       if (!isCurrentPlayback()) return;
 
       const masterClock = getMasterClock();
@@ -4371,21 +4336,6 @@ export const Preview: React.FC = () => {
       let rafId: number | null = null;
       let currentClipId: string | null = null;
 
-      const findClipAtTime = (time: number) => {
-        for (const { clip, mediaItem } of clips) {
-          if (time >= clip.startTime && time < clip.startTime + clip.duration) {
-            return { clip, mediaItem };
-          }
-        }
-        return null;
-      };
-
-      const findNextNativeClip = (clipId: string) => {
-        const sorted = [...clips].sort((a, b) => a.clip.startTime - b.clip.startTime);
-        const index = sorted.findIndex(({ clip }) => clip.id === clipId);
-        return index >= 0 ? sorted[index + 1] ?? null : null;
-      };
-
       const nativeVideoCacheId = (clip: (typeof clips)[0]["clip"]): string =>
         getVidstabEngine().hasStabilized(clip.id) ? `stabilized:${clip.id}` : clip.mediaId;
 
@@ -4402,9 +4352,6 @@ export const Preview: React.FC = () => {
           videoCache.delete(cacheId);
         }
       };
-
-      const findNativeClipById = (clipId: string) =>
-        clips.find(({ clip }) => clip.id === clipId) ?? null;
 
       // Only the clip that is playing and the one after it are kept decoded. Clips load on demand
       // (drawFrame) and the next one is prefetched a second before the cut, so opening a decoder
@@ -4534,6 +4481,7 @@ export const Preview: React.FC = () => {
           setPlayheadPosition(currentPlayhead);
         }
 
+        const visibleStills = stills.at(currentPlayhead);
         const transitionInfo = getTransitionAtTime(
           currentPlayhead,
           timelineTracksRef.current,
@@ -4632,7 +4580,9 @@ export const Preview: React.FC = () => {
                   canvas.width,
                   canvas.height,
                 );
+                drawStills(visibleStills, currentPlayhead, clipARecord.trackIndex);
                 ctx.drawImage(blended, 0, 0, canvas.width, canvas.height);
+                drawStills(visibleStills, currentPlayhead, clipARecord.trackIndex, true);
               }
 
               const activeShapeClipsTr = getActiveShapeClips(
@@ -4709,44 +4659,7 @@ export const Preview: React.FC = () => {
             canvas.height,
           );
 
-          const sortedImageClipsNoVideo = [...imageClips].sort(
-            (a, b) => b.trackIndex - a.trackIndex,
-          );
-          for (const { clip: imgClip } of sortedImageClipsNoVideo) {
-            if (
-              currentPlayhead >= imgClip.startTime &&
-              currentPlayhead < imgClip.startTime + imgClip.duration
-            ) {
-              const bitmap = imageBitmapCache.get(imgClip.id);
-              if (!bitmap) reloadNativeImage(imgClip.id);
-              if (bitmap) {
-                const latestImgClip = (() => {
-                  for (const track of timelineTracksRef.current) {
-                    const found = track.clips.find((c) => c.id === imgClip.id);
-                    if (found) return found;
-                  }
-                  return imgClip;
-                })();
-                const imgClipLocalTime = currentPlayhead - imgClip.startTime;
-                const imgTransform = scaleTransformPositionForPreview(
-                  getAnimatedTransform(
-                    (latestImgClip.transform as ClipTransform) ||
-                      DEFAULT_TRANSFORM,
-                    latestImgClip.keyframes,
-                    imgClipLocalTime,
-                  ),
-                  previewRes.scale,
-                );
-                drawFrameWithTransform(
-                  ctx,
-                  bitmap,
-                  imgTransform,
-                  canvas.width,
-                  canvas.height,
-                );
-              }
-            }
-          }
+          drawStills(visibleStills, currentPlayhead);
 
           const activeShapeClipsNoVideo = getActiveShapeClips(
             allShapeClipsRef.current,
@@ -4822,13 +4735,7 @@ export const Preview: React.FC = () => {
           releaseUnneededNativeVideos(clip.id);
         }
 
-        const latestClip = (() => {
-          for (const track of timelineTracksRef.current) {
-            const found = track.clips.find((c) => c.id === clip.id);
-            if (found) return found;
-          }
-          return clip;
-        })();
+        const latestClip = latest(activeClip);
 
         const clipLocalTime = currentPlayhead - latestClip.startTime;
         const speedEngine = getSpeedEngine();
@@ -4892,9 +4799,7 @@ export const Preview: React.FC = () => {
           if (latestClip.stabilization?.enabled) return null;
           const bg = getBackgroundRemovalEngine();
           if (bg?.isInitialized() && bg.getSettings(clip.id).enabled) return null;
-          for (const { clip: imgClip } of imageClips) {
-            if (currentPlayhead >= imgClip.startTime && currentPlayhead < imgClip.startTime + imgClip.duration) return null;
-          }
+          if (visibleStills.length > 0) return null;
           if (
             getActiveShapeClips(allShapeClipsRef.current, currentPlayhead).length > 0 ||
             getActiveTextClips(allTextClipsRef.current, currentPlayhead).length > 0 ||
@@ -4936,45 +4841,7 @@ export const Preview: React.FC = () => {
           );
         }
 
-        // Sort by track index descending (higher index = background = render first)
-        const sortedImageClips = [...imageClips].sort(
-          (a, b) => b.trackIndex - a.trackIndex,
-        );
-        for (const { clip: imgClip } of sortedImageClips) {
-          if (
-            currentPlayhead >= imgClip.startTime &&
-            currentPlayhead < imgClip.startTime + imgClip.duration
-          ) {
-            const bitmap = imageBitmapCache.get(imgClip.id);
-            if (!bitmap) reloadNativeImage(imgClip.id);
-            if (bitmap) {
-              const latestImgClip = (() => {
-                for (const track of timelineTracksRef.current) {
-                  const found = track.clips.find((c) => c.id === imgClip.id);
-                  if (found) return found;
-                }
-                return imgClip;
-              })();
-              const imgClipLocalTime = currentPlayhead - imgClip.startTime;
-              const imgTransform = scaleTransformPositionForPreview(
-                getAnimatedTransform(
-                  (latestImgClip.transform as ClipTransform) ||
-                    DEFAULT_TRANSFORM,
-                  latestImgClip.keyframes,
-                  imgClipLocalTime,
-                ),
-                previewRes.scale,
-              );
-              drawFrameWithTransform(
-                ctx,
-                bitmap,
-                imgTransform,
-                canvas.width,
-                canvas.height,
-              );
-            }
-          }
-        }
+        drawStills(visibleStills, currentPlayhead, activeClip.trackIndex);
 
         const allShapeClipsData = allShapeClipsRef.current;
         const activeShapeClips = getActiveShapeClips(
@@ -5041,6 +4908,7 @@ export const Preview: React.FC = () => {
         if (videoFrame !== video && videoFrame instanceof ImageBitmap) {
           videoFrame.close();
         }
+        drawStills(visibleStills, currentPlayhead, activeClip.trackIndex, true);
         const subjectFrame = hasBehindSubjectText(activeTextClips)
           ? await captureSubjectFrame(ctx, canvas.width, canvas.height)
           : null;
@@ -5148,13 +5016,11 @@ export const Preview: React.FC = () => {
       if (!isCurrentPlayback()) return;
       audioGraph.startScheduler(getAudioClipsForScheduler);
       rafId = requestAnimationFrame(() => { drawFrame(); });
-
     },
     [
       actualEndTime,
       editingFrameDuration,
       allSubtitles,
-      getMediaItem,
       failProxyPlayback,
       getAudioClipsForScheduler,
       isMuted,

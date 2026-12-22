@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { useProjectStore } from "../src/stores/project-store";
 import type { useTimelineStore } from "../src/stores/timeline-store";
 import { openEditor, seek } from "./helpers";
 
@@ -55,4 +56,89 @@ test("pause and resume while the first native play is still pending", async ({ p
     await probe.evaluate(p => p.restore());
     await probe.dispose();
   }
+});
+
+test("native playback keeps stills in track order without decoding distant photos", async ({ page }) => {
+  await openEditor(page);
+  await page.evaluate(async () => {
+    const { project: store } = (window as unknown as {
+      __openreelE2E: { project: typeof useProjectStore };
+    }).__openreelE2E;
+    const { project } = store.getState();
+    const main = project.timeline.tracks.find(t => t.name === "Main")!;
+    const prototype = main.clips[0];
+    const source = project.mediaLibrary.items.find(item => item.id === prototype.mediaId)!;
+    const picture = async (id: string, color: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 180;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 320, 180);
+      const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), "image/png"));
+      const name = id + ".png";
+      return {
+        ...source, id, name, type: "image" as const, thumbnailUrl: null,
+        blob: new File([blob], name, { type: "image/png" }),
+        metadata: { ...source.metadata, codec: "png", hasAudio: false, width: 320, height: 180 },
+      };
+    };
+    const media = await Promise.all([
+      picture("green", "#00ff00"), picture("blue", "#0000ff"),
+      picture("backdrop", "#00ffff"), picture("distant", "#ffffff"),
+    ]);
+    const clip = (trackId: string, id: string, startTime: number, duration: number) => ({
+      ...prototype, id, trackId, mediaId: id, startTime, duration, inPoint: 0, outPoint: duration,
+      linkedClipId: undefined, linkGroupId: undefined,
+    });
+    // Between 2 and 4 s the video fixture is solid red. Leave a gap in
+    // the foreground to check that the lower layer stays below the video.
+    const front = { ...main, name: "Foreground", id: "front", clips: [
+      clip("front", "green", 1.5, 1.1), clip("front", "blue", 3.25, 1), clip("front", "distant", 30, 1),
+    ] };
+    const back = { ...main, name: "Background", id: "back", clips: [clip("back", "backdrop", 1, 7)] };
+    store.setState({ project: {
+      ...project,
+      timeline: { ...project.timeline, tracks: [front, ...project.timeline.tracks, back] },
+      mediaLibrary: { ...project.mediaLibrary, items: [...project.mediaLibrary.items, ...media] },
+    } });
+  });
+  await seek(page, 2);
+  const result = await page.evaluate(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label^="Program frame"]')!;
+    const ctx = canvas.getContext("2d")!;
+    const center = () => Array.from(ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data)
+      .slice(0, 3).map(value => Number(value > 128)).join("");
+    const hook = (window as unknown as {
+      __openreelE2E: { timeline: typeof useTimelineStore; playbackEvents(): { kind: string }[] };
+    }).__openreelE2E;
+    const timeline = hook.timeline.getState;
+    const starts = () => hook.playbackEvents().filter(e => e.kind === "native-started").length;
+    const before = starts();
+    const original = window.createImageBitmap;
+    const decoded: string[] = [];
+    window.createImageBitmap = ((...args: Parameters<typeof original>) => {
+      if (args[0] instanceof File) decoded.push(args[0].name);
+      return original.apply(window, args);
+    }) as typeof original;
+    const colors = [center()];
+    try {
+      const deadline = performance.now() + 10000;
+      timeline().play();
+      for (const time of [2.2, 2.85, 3.5]) {
+        while (timeline().playheadPosition < time && performance.now() < deadline) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        colors.push(center());
+      }
+      return { starts: starts() - before, colors, decoded };
+    } finally {
+      timeline().pause();
+      window.createImageBitmap = original;
+    }
+  });
+  expect(result.starts).toBe(1);
+  expect(result.colors).toEqual(["010", "010", "100", "001"]);
+  expect(result.decoded).toContain("blue.png");
+  expect(result.decoded).not.toContain("distant.png");
 });
