@@ -6,6 +6,7 @@
  * @openreel/desktop build` first) through Playwright's _electron API with a
  * throw-away --user-data-dir, and reports:
  *   cold      cold start to window shown / editor interactive (median of N)
+ *   projectStart  launch a saved .oreel file directly (--project-clips 4000, --cold-runs 3)
  *   import    import + place a 1080p 60 s clip
  *   scrub     click-seek latency to a new presented frame, plus drag scrubbing
  *   revisit   random 1080p seeks followed by a four-point loop with sampled frame checks
@@ -33,7 +34,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { rulerMap, scrubClicks } from "./lib/perf-probes.mjs";
 import { analyzeTrace } from "./perf-trace.mjs";
 import { analyzePlayback, cpuPctOfCore, sumCpuMs, summarizeImport } from "./perf-analysis.mjs";
@@ -138,7 +139,7 @@ function ensureClip() {
   ]);
 }
 
-function buildBenchFixture() {
+function buildBenchFixture(startupClips = null) {
   const esbuildDir = fs
     .readdirSync(path.join(thisRepo, "node_modules/.pnpm"))
     .find((d) => d.startsWith("esbuild@"));
@@ -147,10 +148,18 @@ function buildBenchFixture() {
   const js = esbuild.transformSync(src, { loader: "ts", format: "esm" }).code;
   const tmp = path.join(work, "bench-project.mjs");
   fs.writeFileSync(tmp, js);
-  return import(tmp).then(({ buildBenchProject }) => {
-    const project = buildBenchProject({ clips: 400, tracks: 8, textItems: 50, waveformSamples: 64 });
-    for (const item of project.mediaLibrary.items) delete item.waveformData;
-    const file = path.join(work, "bench-400.oreel");
+  return import(pathToFileURL(tmp).href).then(({ buildBenchProject }) => {
+    const clips = startupClips ?? 400;
+    const project = buildBenchProject({ clips, tracks: 8, textItems: Math.round(clips / 8), waveformSamples: 64 });
+    for (const item of project.mediaLibrary.items) {
+      delete item.waveformData;
+      if (startupClips !== null) {
+        // Measure opening an offline edit without trying to decode synthetic JPEGs.
+        item.thumbnailUrl = null;
+        delete item.filmstripThumbnails;
+      }
+    }
+    const file = path.join(work, startupClips === null ? "bench-400.oreel" : `startup-${clips}.oreel`);
     fs.writeFileSync(file, JSON.stringify(project));
     return file;
   });
@@ -168,13 +177,16 @@ async function closeApp(app) {
   try { proc.kill("SIGKILL"); } catch { /* already gone */ }
 }
 
-async function launch(extraArgs = [], launchRoot = root, existingUserData = null) {
+async function launch(extraArgs = [], launchRoot = root, existingUserData = null, openFile = null) {
   const userData = existingUserData ?? fs.mkdtempSync(path.join(work, "ud-"));
   const load = sampleLoad();
   const t0 = Date.now();
   const app = await _electron.launch({
     executablePath: executable ? path.resolve(executable) : undefined,
-    args: [...extraArgs, ...(executable ? [] : [path.join(launchRoot, "apps/desktop")]), `--user-data-dir=${userData}`, "--js-flags=--expose-gc"],
+    args: [
+      ...extraArgs, ...(executable ? [] : [path.join(launchRoot, "apps/desktop")]),
+      `--user-data-dir=${userData}`, "--js-flags=--expose-gc", ...(openFile ? [openFile] : []),
+    ],
     // Keeps first-run onboarding out of every measurement (set OPENREEL_FORCE_ONBOARDING=1 to measure it).
     env: { ...process.env, OPENREEL_PERF: "1", OPENREEL_MCP_ENDPOINT_FILE: path.join(userData, "perf-mcp.json") },
     timeout: 90000,
@@ -706,6 +718,40 @@ async function guardScenario(names, app, body) {
   }
 }
 
+/** A file launch has no welcome-screen click. Verify real clips appeared and
+ * include one animation frame after editor initialization and layout. */
+async function measureProjectStart(fixture) {
+  const { app, t0 } = await launch([], root, null, fixture);
+  try {
+    const page = await app.firstWindow();
+    const ready = await page.waitForFunction((start) => {
+      const init = performance.getEntriesByName("openreel:init:ready")[0];
+      const paint = performance.getEntriesByName("first-contentful-paint")[0];
+      if (!init || !paint || !location.hash.startsWith("#/editor") ||
+          !document.querySelector("[data-timeline-ruler]") ||
+          !document.querySelector('canvas[aria-label^="Program"]') ||
+          !document.querySelector("[data-timeline-clip]")) return false;
+      // Keep the predicate synchronous until it matches. Playwright can
+      // accept the Promise itself as truthy while waiting for the page.
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const offset = performance.timeOrigin - start;
+        resolve({
+          firstContentMs: Math.round(offset + paint.startTime),
+          initReadyMs: Math.round(offset + init.startTime),
+          projectReadyMs: Math.round(offset + performance.now()),
+          mountedBars: document.querySelectorAll("[data-timeline-clip]").length,
+        });
+      }));
+    }, t0, { timeout: 60_000 });
+    const sample = await ready.jsonValue();
+    if (!(sample?.mountedBars > 0 && sample.projectReadyMs >= sample.initReadyMs &&
+          sample.projectReadyMs >= sample.firstContentMs)) throw new Error("Invalid saved-project timing sample");
+    return sample;
+  } finally {
+    await closeApp(app);
+  }
+}
+
 async function main() {
   results.env = {
     os: `${os.type()} ${os.release()} ${os.arch()}`,
@@ -716,6 +762,23 @@ async function main() {
     playwright: "1.60.0",
     commit: (() => { try { return execFileSync("git", ["-C", root, "rev-parse", "--short", "HEAD"]).toString().trim(); } catch { return "?"; } })(),
   };
+
+  if (only.has("projectStart")) {
+    const clips = Number(opt("project-clips", 4000));
+    if (![clips, coldRuns].every(n => Number.isSafeInteger(n) && n > 0)) {
+      throw new Error("--project-clips and --cold-runs must be positive integers");
+    }
+    const fixture = await buildBenchFixture(clips);
+    const runs = [];
+    for (let i = 0; i < coldRuns; i++) {
+      runs.push(await measureProjectStart(fixture));
+      log("projectStart", "run", i, JSON.stringify(runs[i]));
+    }
+    results.scenarios.projectStart = {
+      clips, titles: Math.round(clips / 8), runs,
+      median: Object.fromEntries(Object.keys(runs[0]).map(key => [key, median(runs.map(run => run[key]))])),
+    };
+  }
 
   if (only.has("cold")) {
     // dwell 0 = click the instant the welcome screen is up (worst case);

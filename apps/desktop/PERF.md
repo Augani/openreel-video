@@ -974,3 +974,30 @@ cd apps/desktop
 OPENREEL_FORCE_ONBOARDING=1 node scripts/perf-harness.mjs --only cold --cold-runs 5 --out /tmp/openreel-first.json
 node scripts/perf-harness.mjs --only trace --trace-runs 3 --out /tmp/openreel-trace.json
 ```
+
+### Opening a saved timeline from the desktop
+
+Run this separately from the welcome-screen benchmarks. After building the
+desktop app, start in `apps/desktop`. The optional scenario creates an offline
+project in a temporary directory and passes it to the desktop executable just
+like a user opening an existing file. Each launch gets its own profile.
+
+```sh
+OPENREEL_FORCE_ONBOARDING=1 node scripts/perf-harness.mjs --only projectStart --project-clips 4000 --cold-runs 3 --out /tmp/openreel-project.json
+```
+
+The fixture has eight tracks, the requested number of media clips and one title
+per eight clips. This measures loading edits without relinking or decoding
+camera files. `projectReadyMs` includes the first animation frame after the
+Program canvas, timeline ruler, timeline clips, initial content paint and
+`openreel:init:ready` are all present. `mountedBars` counts visible and
+overscan items in the DOM. Their number depends on window size and zoom.
+
+In six interleaved pairs against 2.0.3 on an M2 Pro, mounting just the nearby
+overlay bars reduced the initial count from 620 to 138 on the 4,000-clip
+project. The editor opened faster in five pairs. The median of the paired
+differences was 80.5 ms. Separate renderer measurements with Chromium's
+Performance domain showed a median 68 ms less main-thread CPU work across
+the same six pairs. On a 40-clip project, both versions mounted all 45 bars.
+The browser regressions in `e2e/timeline-overlay-window.spec.ts` cover large
+selections and moving the window during a trim.
