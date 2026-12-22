@@ -247,6 +247,7 @@ interface GPULayer {
 }
 
 type PreviewClip = Track["clips"][number];
+type StopNativePlayback = (preserveCaches?: boolean) => void;
 type PreviewFrameSource = Parameters<typeof drawFrameWithTransform>[1];
 const applyPreviewAdjustmentLayers = async (
   canvas: OffscreenCanvas,
@@ -4186,19 +4187,20 @@ export const Preview: React.FC = () => {
       startPosition: number,
       onEnd: () => void,
       shouldContinue: () => boolean,
-    ): Promise<() => void> => {
+      registerStop: (stop: StopNativePlayback) => void,
+    ): Promise<void> => {
       let isActive = true;
       const isCurrentPlayback = () => isActive && shouldContinue();
       const canvas = canvasRef.current;
       if (!canvas || clips.length === 0) {
         onEnd();
-        return () => {};
+        return;
       }
 
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         onEnd();
-        return () => {};
+        return;
       }
 
       nativePlaybackActiveRef.current = true;
@@ -4239,7 +4241,7 @@ export const Preview: React.FC = () => {
         if (mediaItem?.type === "image" && mediaItem.blob) {
           try {
             const bitmap = await createMediaImageBitmap(mediaItem);
-            if (!isCurrentPlayback()) { bitmap.close(); return () => {}; }
+            if (!isCurrentPlayback()) { bitmap.close(); return; }
             imageBitmapCache.set(clip.id, bitmap);
             nativeImageVersionRef.current.set(clip.id, mediaImageVersion(mediaItem));
           } catch (error) {
@@ -4248,7 +4250,7 @@ export const Preview: React.FC = () => {
         }
       }
 
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) return;
       preDecodeAllAudioBuffers().catch((error) => {
         console.warn("[Preview] Audio warmup failed:", error);
       });
@@ -4336,7 +4338,7 @@ export const Preview: React.FC = () => {
       if (activeStartClip) {
         await loadVideoForClip(activeStartClip.clip, activeStartClip.mediaItem);
       }
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) return;
 
       const masterClock = getMasterClock();
       masterClock.setDuration(actualEndTime);
@@ -4364,7 +4366,7 @@ export const Preview: React.FC = () => {
       }
 
       await audioGraph.resume();
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) return;
       audioGraph.seekTo(startPosition);
       let rafId: number | null = null;
       let currentClipId: string | null = null;
@@ -5092,7 +5094,8 @@ export const Preview: React.FC = () => {
         });
       };
 
-      const cleanup = (preserveCaches = false) => {
+      const cleanup: StopNativePlayback = (preserveCaches = false) => {
+        if (!isActive) return;
         isActive = false;
         nativePlaybackActiveRef.current = false;
         if (rafId) cancelAnimationFrame(rafId);
@@ -5123,6 +5126,9 @@ export const Preview: React.FC = () => {
         audioGraph.stopScheduler();
       };
 
+      // play() can start the decoder before its promise settles. Give the
+      // effect ownership now so a pause can stop this session immediately.
+      registerStop(cleanup);
       if (activeStartClip) {
         const startupCacheId = getVidstabEngine().hasStabilized(
           activeStartClip.clip.id,
@@ -5132,21 +5138,17 @@ export const Preview: React.FC = () => {
         const startupVideo = videoCache.get(startupCacheId)?.video;
         if (startupVideo) {
           await syncVideoToClipTime(startupVideo, activeStartClip.clip, startPosition);
-          if (!isActive || !nativePlaybackActiveRef.current) {
-            cleanup(true);
-            return () => {};
-          }
+          if (!isCurrentPlayback()) return;
           await playVideoElement(startupVideo);
         }
       }
 
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) return;
       await masterClock.play();
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) return;
       audioGraph.startScheduler(getAudioClipsForScheduler);
       rafId = requestAnimationFrame(() => { drawFrame(); });
 
-      return cleanup;
     },
     [
       actualEndTime,
@@ -5195,7 +5197,7 @@ export const Preview: React.FC = () => {
     }
 
     let isActive = true;
-    let nativeCleanup: ((preserveCaches?: boolean) => void) | null = null;
+    let nativeCleanup: StopNativePlayback | null = null;
     {
       // Which dependency restarted playback (a restart mid-play is where a silent freeze can start).
       const now: Record<string, unknown> = {
@@ -7133,16 +7135,20 @@ export const Preview: React.FC = () => {
       if (nativeCheck.canUse && nativeCheck.clips.length > 0) {
         try {
           recordPlaybackEvent("native-start-await", playbackStartPosition);
-          nativeCleanup = await startNativeVideoPlayback(
+          await startNativeVideoPlayback(
             nativeCheck.clips,
             nativeCheck.imageClips || [],
             playbackStartPosition,
             () => pause(),
             () => isActive && previewProxyCache.store.getState().revision === proxySourceRevision,
+            stop => { nativeCleanup = stop; },
           );
-          recordPlaybackEvent("native-started", playbackStartPosition);
-          return nativeCleanup;
+          if (isActive) recordPlaybackEvent("native-started", playbackStartPosition);
+          return;
         } catch (error) {
+          if (!isActive) return;
+          nativeCleanup?.();
+          nativeCleanup = null;
           console.warn(
             "[Preview] Native video playback failed, falling back to MediaBunny:",
             error,
