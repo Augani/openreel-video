@@ -40,6 +40,15 @@ preload has to run before navigation.
 | `importN` | `--import-clips` (8) distinct 3 s 1080p clips handed to the import input at once. `firstThumbnailMs`, `allThumbnailsMs`, `perClipThumbnailMs` (time until the thumbnail `<img>` of each clip shows) and `cpuMs` / `cpuMsPerClip`. |
 | (in `bench`) | `bench.seekClick` is the same click-seek measure on the 400-clip project (`--bench-scrubs`, 20). |
 
+The click probes hit-test the ruler before starting the clock. Its full width
+can extend underneath the output meters, so the probe scrolls a clipped target
+into view and reads the new ruler position before clicking. `rulerScrolls`
+counts those adjustments. A covered target that is still unreachable fails the
+probe. The timestamps, number of clicks, four-second timeout and budgets stay
+the same, and CPU totals include scrolling. On a 1,024 × 720 Electron window,
+the previous probe clicked the meters on clicks 11, 16 and 18. With the same
+30 fps file, all 20 clicks landed on the ruler after this correction.
+
 Profiling switches (all print to stderr / the JSON): `OPENREEL_PERF_PROFILE_SELECT=1`,
 `OPENREEL_PERF_TRACE_SELECT=1`, `OPENREEL_PERF_PROFILE_DRAG=1`, `OPENREEL_PERF_TRACE_DRAG=1`
 (trace + style-invalidation causes), `OPENREEL_PERF_PROFILE_ENTER=1`, `OPENREEL_PERF_TRACE_ENTER=1`,

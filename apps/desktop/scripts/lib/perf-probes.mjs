@@ -150,6 +150,44 @@ export async function rulerMap(page) {
   });
 }
 
+// The ruler spans the whole edit, including the portion clipped by the
+// viewport. On a 1024px display the audio meters cover three of the seeded
+// clicks. Keep the original timestamps and scroll them into view, just as
+// an editor would. A bad probe must fail explicitly, not look like a decode
+// timeout or silently skip the end of a long GOP.
+export async function seekPoint(page, time, pxPerSec) {
+  return page.evaluate(async ({ time, pxPerSec }) => {
+    const ruler = document.querySelector("[data-timeline-ruler]");
+    const read = () => {
+      const rect = ruler.getBoundingClientRect();
+      const x = Math.round(rect.left + time * pxPerSec);
+      const y = Math.floor(rect.top + rect.height / 2);
+      if (!ruler.contains(document.elementFromPoint(x, y))) return null;
+      return { x, y, selected: (x - rect.left) / pxPerSec, before: window.__perfMon.hash() };
+    };
+    const visible = read();
+    if (visible) return visible;
+
+    const tracks = document.querySelector('[data-testid="timeline-tracks-scroll"]');
+    if (tracks) {
+      const previous = tracks.scrollLeft;
+      const viewport = tracks.getBoundingClientRect();
+      const target = ruler.getBoundingClientRect().left + time * pxPerSec;
+      if (target < viewport.left || target >= viewport.right) {
+        tracks.scrollLeft += Math.round(target - (viewport.left + viewport.right) / 2);
+        // The ruler follows scrollLeft through React, one or more paints later.
+        const deadline = performance.now() + 1500;
+        do {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const moved = read();
+          if (moved) return { ...moved, previous };
+        } while (performance.now() < deadline);
+      }
+    }
+    throw new Error(`Timeline ruler is not clickable at ${time.toFixed(3)}s`);
+  }, { time, pxPerSec });
+}
+
 /**
  * Seek N random times by clicking the ruler.
  *   exact   = pointerdown -> Program label shows the target (exact frame presented)
@@ -163,6 +201,7 @@ export async function scrubClicks(page, n, targets = null) {
   let mismatchedFrames = 0;
   const map = await rulerMap(page);
   const lats = [], firsts = [];
+  let originalScroll, rulerScrolls = 0;
   let stale = 0, timeouts = 0, prev = 0, staleAfterFinal = 0;
   let seed = 12345;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -173,12 +212,13 @@ export async function scrubClicks(page, n, targets = null) {
     } else {
       do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
     }
-    // Chromium delivers integer mouse coordinates. Match the 30 fps
-    // monitor to the timestamp that this click can actually select.
-    const x = Math.round(map.x0 + t * map.pxPerSec);
-    t = (x - map.x0) / map.pxPerSec;
+    const { x, y, selected, before, previous } = await seekPoint(page, t, map.pxPerSec);
+    if (previous !== undefined) {
+      originalScroll ??= previous;
+      rulerScrolls++;
+    }
+    t = selected;
     prev = t;
-    const before = await page.evaluate(() => window.__perfMon.hash());
     const waiter = page.evaluate(({ t, before }) => new Promise((resolve) => {
       const mon = window.__perfMon;
       const cv = mon.program();
@@ -202,7 +242,7 @@ export async function scrubClicks(page, n, targets = null) {
       setTimeout(() => finish({ lat: null }), 4000);
     }), { t, before });
     await sleep(30);
-    await page.mouse.click(x, map.y);
+    await page.mouse.click(x, y);
     const res = await waiter;
     if (res.lat == null) timeouts++;
     else {
@@ -219,9 +259,15 @@ export async function scrubClicks(page, n, targets = null) {
     }
     await sleep(100);
   }
+  if (rulerScrolls) {
+    await page.evaluate(async (left) => {
+      document.querySelector('[data-testid="timeline-tracks-scroll"]').scrollLeft = left;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, originalScroll);
+  }
   const stat = (a) => ({ medianMs: r1(median(a)), p95Ms: r1(pct(a, 0.95)), maxMs: r1(Math.max(0, ...a)), meanMs: r1(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) });
   return {
-    n, timeouts, staleFrames: stale, staleAfterFinal,
+    n, timeouts, staleFrames: stale, staleAfterFinal, rulerScrolls,
     ...(targets ? { mismatchedFrames, targetHashes: Object.fromEntries(targetHashes) } : {}),
     // Raw per-click latencies in click order (ms): shows whether the tail is the cold first seeks or steady state.
     samplesMs: lats.map(r1),
