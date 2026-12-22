@@ -1,3 +1,4 @@
+import { findMediaItem } from "../../services/media-lookup";
 import { v4 as uuidv4 } from "uuid";
 import { backgroundTasks } from "@openreel/core/tasks/task-registry";
 import type { StoreApi } from "zustand";
@@ -641,7 +642,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
     },
 
     getMediaItem: (mediaId: string) =>
-      get().project.mediaLibrary.items.find((item) => item.id === mediaId),
+      findMediaItem(get().project.mediaLibrary.items, mediaId),
   };
 
   // Every import is one background task covering the whole action (decode and adding to the project),

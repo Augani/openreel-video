@@ -192,3 +192,46 @@ describe("Toggle Proxies and persisted proxies", () => {
   });
 });
 
+
+describe("large proxy libraries", () => {
+  it("checks a replacement library in one pass and removes stale sources in one update", () => {
+    const cache = new PreviewProxyCache({ loadOriginal: vi.fn(), generate: vi.fn() });
+    const items = Array.from({ length: 400 }, (_, i) => media(String(i)));
+    cache.syncProject(project(items));
+    const blob = new Blob(["proxy"]);
+    for (const item of items) cache.hydrate(item, blob, { width: 960, height: 540 });
+    const notify = vi.fn();
+    cache.store.subscribe(notify);
+    const next = items.slice(100);
+    next[0] = media("100"); // same ID, different original
+    let reads = 0;
+    const observed = next.map(item => ({ ...item, get id() { reads++; return item.id; } }));
+    cache.syncProject(project(observed));
+    expect(reads).toBeLessThanOrEqual(next.length * 3);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(Object.keys(cache.store.getState().entries)).toHaveLength(299);
+    expect(cache.resolve("project", next[0])).toBe(next[0]);
+    expect(cache.resolve("project", next[1]).blob).toBe(blob);
+    expect(cache.resolve("project", next[1], "export")).toBe(next[1]);
+    cache.syncProject(project(observed));
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels removed jobs without dropping unrelated ones", async () => {
+    const generate = vi.fn(async () => new Blob(["preview"]));
+    let paused = true;
+    const cache = new PreviewProxyCache({
+      loadOriginal: async (_, item) => item.blob!, generate, isPaused: () => paused,
+    });
+    const items = Array.from({ length: 48 }, (_, i) => media(String(i)));
+    cache.syncProject(project(items));
+    for (const item of items) cache.request(item, "high");
+    const last = items[47];
+    cache.syncProject(project([last]));
+    paused = false;
+    cache.resume();
+    await ready(cache, last.id);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(Object.keys(cache.store.getState().entries)).toEqual([last.id]);
+  });
+});

@@ -1,3 +1,4 @@
+import { findMediaItem } from "./media-lookup";
 import { createStore } from "zustand/vanilla";
 import type { MediaItem, Project } from "@openreel/core";
 
@@ -90,15 +91,18 @@ export class PreviewProxyCache {
       for (const key of Object.keys(this.decodes)) delete this.decodes[key];
       return;
     }
+    if (!project) return;
+    const stale: string[] = [];
     for (const [id, entry] of Object.entries(state.entries)) {
-      const item = project?.mediaLibrary.items.find((candidate) => candidate.id === id);
-      if (!item || !sameSource(entry.source, item)) this.remove(id);
+      const item = findMediaItem(project.mediaLibrary.items, id);
+      if (!item || !sameSource(entry.source, item)) stale.push(id);
     }
+    if (stale.length) this.removeBatch(stale);
   }
 
   request(item: MediaItem, preset: PreviewProxyPreset): void {
     if (!this.project || item.type !== "video" || item.isPlaceholder || item.isPending) return;
-    const current = this.project.mediaLibrary.items.find((candidate) => candidate.id === item.id);
+    const current = findMediaItem(this.project.mediaLibrary.items, item.id);
     if (!current || !sameSource(item, current)) return;
     this.remove(item.id);
     const controller = new AbortController();
@@ -109,13 +113,21 @@ export class PreviewProxyCache {
   }
 
   remove(id: string): void {
-    this.jobs.get(id)?.abort();
-    this.jobs.delete(id);
-    this.queue = this.queue.filter((job) => job.id !== id);
+    if (!this.jobs.has(id) && !this.store.getState().entries[id]) return;
+    this.removeBatch([id]);
+  }
+
+  // A bulk relink or removal should invalidate the Program monitor once.
+  private removeBatch(ids: string[]): void {
+    const removed = new Set(ids);
+    for (const id of removed) {
+      this.jobs.get(id)?.abort();
+      this.jobs.delete(id);
+    }
+    this.queue = this.queue.filter(job => !removed.has(job.id));
     const state = this.store.getState();
-    if (!state.entries[id]) return;
     const entries = { ...state.entries };
-    delete entries[id];
+    for (const id of removed) delete entries[id];
     this.store.setState({ entries, revision: state.revision + 1 });
   }
 
@@ -230,11 +242,14 @@ export class PreviewProxyCache {
       if (blob.size > maxBytes) throw new Error(`Proxy exceeds this preview cache (${Math.round(maxBytes / 1024 / 1024)} MB). Choose a smaller quality.`);
       let bytes = Object.values(this.store.getState().entries).reduce((total, cached) => total + (cached.blob && !cached.persisted ? cached.blob.size : 0), 0);
       const oldest = Object.entries(this.store.getState().entries).filter(([key, cached]) => key !== id && cached.blob && !cached.persisted).sort((a, b) => a[1].createdAt - b[1].createdAt);
+      const evicted: string[] = [];
       for (const [key, cached] of oldest) {
         if (bytes + blob.size <= maxBytes) break;
         bytes -= cached.blob!.size;
-        this.remove(key);
+        evicted.push(key);
       }
+      if (evicted.length) this.removeBatch(evicted);
+      if (!isCurrent()) return;
       this.patch(id, { ...entry, ...dimensions, status: "ready", progress: 1, blob, createdAt: Date.now() }, true);
     } catch (error) {
       if (isCurrent()) this.patch(id, { ...entry, status: "error", enabled: false, error: error instanceof Error ? error.message : "Could not create a preview proxy." });
