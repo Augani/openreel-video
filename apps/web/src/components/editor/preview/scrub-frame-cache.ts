@@ -1,9 +1,6 @@
 /**
- * Byte-budgeted LRU of downscaled decoded video frames used while the playhead
- * is being dragged. Seeking a long-GOP clip through an HTMLVideoElement costs
- * ~100 ms per frame (decode from the previous keyframe), so a scrub that
- * revisits a frame it already decoded can be answered immediately. Frames are
- * stored small (the paused/settled render always re-decodes at full quality).
+ * Byte-budgeted LRU shared by downscaled drag previews and full-resolution
+ * settled seeks. Each uses a separate key space and owns its stored bitmaps.
  */
 import { ByteBudgetCache } from "@openreel/core/device/byte-budget-cache";
 

@@ -170,7 +170,7 @@ import { IntervalGate, NativeFrameGate, VideoFrameTokens } from "./preview/nativ
 import { isColorBypassed } from "./preview/program-frame-control";
 import { DecoderRefusals, admitDecoder, decoderLimitActive, decoderLimitMessage, noticeAfterFailedProxy, precheckDecoder, requestProxyFallback, syncProxyOutcomes, type ProxyFallbackResult, type ProxyRequestLedger } from "./preview/decoder-refusals";
 import { proxiesOn, queueProxies } from "../../services/proxy-ingest";
-import { captureNativeVideoFrame, decodeFrameWithWebCodecs } from "./preview/video-frame";
+import { captureNativeVideoFrame, decodeFrameWithWebCodecs, decodeSettledFrame, PausedVideoSource } from "./preview/video-frame";
 import { cacheProjectPreview } from "../../services/project-preview-cache";
 import { pausedSeekTime, seekVideoFrame, waitForVideoMetadata } from "./preview/native-video-ready";
 import { ScrubFrameCache, blobIdentity, scrubCacheSize, scrubFrameKey } from "./preview/scrub-frame-cache";
@@ -1209,8 +1209,8 @@ export const Preview: React.FC = () => {
     Map<string, { video: HTMLVideoElement; url: string; blob: Blob; lastUsed: number }>
   >(new Map());
 
-  // Downscaled frames decoded while dragging the playhead; revisiting a frame
-  // skips the ~100 ms long-GOP seek. 96 MB budget (~46 frames at 960x540).
+  const pausedSourceRef = useRef(new PausedVideoSource());
+  // Drag previews and exact paused frames share one device-adjusted budget.
   const scrubFrameCacheRef = useRef(new ScrubFrameCache(getMediaMemoryBudget().scrubFrameBytes));
   useEffect(() => {
     const apply = (budget: MediaMemoryBudget): void => {
@@ -1289,6 +1289,7 @@ export const Preview: React.FC = () => {
   const releaseScrubVideoElements = useCallback((): void => {
     scrubVideoReleaserRef.current.cancel();
     cancelPendingScrubDecode();
+    pausedSourceRef.current.clear();
     for (const entry of videoElementCacheRef.current.values()) {
       releaseVideoElement(entry);
     }
@@ -2800,7 +2801,9 @@ export const Preview: React.FC = () => {
             // Match the export decoder's chroma sampling on a settled frame. While dragging,
             // keep the seekable video element and scrub cache for low-latency feedback.
             if (!useTimelineStore.getState().isScrubbing) {
-              const exact = await decodeFrameWithWebCodecs(mediaBlob, mediaTime).catch(() => null);
+              const exact = await decodeSettledFrame(
+                mediaBlob, mediaTime, scrubFrameCacheRef.current, pausedSourceRef.current, () => !!isStaleRequest(),
+              ).catch(() => null);
               if (isStaleRequest()) { exact?.close(); finish(null); return; }
               if (exact) {
                 previewProxyCache.noteDecode(clip.mediaId, mediaBlob);

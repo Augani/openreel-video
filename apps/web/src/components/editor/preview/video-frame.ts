@@ -1,3 +1,5 @@
+import { ScrubFrameCache, blobIdentity } from "./scrub-frame-cache";
+
 /** HTMLMediaElement.HAVE_CURRENT_DATA: the current frame is decoded and drawable. */
 const HAVE_CURRENT_DATA = 2;
 
@@ -62,24 +64,103 @@ export async function captureNativeVideoFrame(
   }
 }
 
-/**
- * Decodes one frame of a media blob with WebCodecs (mediabunny), without an
- * HTMLVideoElement. The paused preview's last fallback: some decoders (e.g.
- * headless Chrome on Linux without a GPU) never make a <video> frame usable for
- * createImageBitmap, while WebCodecs (the export path) decodes it fine.
- */
+async function openVideoSource(blob: Blob) {
+  const { Input, ALL_FORMATS, BlobSource, CanvasSink } = await import("mediabunny");
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  const close = () => input[Symbol.dispose]?.();
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (track && await track.canDecode()) return { blob, sink: new CanvasSink(track), close };
+  } catch (error) {
+    close();
+    throw error;
+  }
+  close();
+  return null;
+}
+
+/** Keep one parsed track between paused seeks. Never share an in-flight sink. */
+export class PausedVideoSource {
+  private idle: Awaited<ReturnType<typeof openVideoSource>> = null;
+  private generation = 0;
+
+  clear(): void {
+    this.generation++;
+    this.idle?.close();
+    this.idle = null;
+  }
+
+  async decode(blob: Blob, time: number, isStale: () => boolean): Promise<ImageBitmap | null> {
+    const generation = ++this.generation;
+    let source = this.idle;
+    this.idle = null;
+    if (source?.blob !== blob) {
+      source?.close();
+      source = await openVideoSource(blob);
+    }
+    if (!source) return null;
+    try {
+      if (isStale() || generation !== this.generation) return null;
+      const wrapped = await source.sink.getCanvas(Math.max(0, time));
+      if (!wrapped || isStale() || generation !== this.generation) return null;
+      const frame = await createImageBitmap(wrapped.canvas);
+      if (generation === this.generation && !isStale()) {
+        this.idle = source;
+        source = null;
+      }
+      return frame;
+    } finally {
+      source?.close();
+    }
+  }
+}
+
+/** One-shot fallback for native video elements that cannot present a drawable frame. */
 export async function decodeFrameWithWebCodecs(
   blob: Blob,
   timeSeconds: number,
 ): Promise<ImageBitmap | null> {
-  const { Input, ALL_FORMATS, BlobSource, CanvasSink } = await import("mediabunny");
-  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  const source = new PausedVideoSource();
   try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track || !(await track.canDecode())) return null;
-    const wrapped = await new CanvasSink(track).getCanvas(Math.max(0, timeSeconds));
-    return wrapped ? await createImageBitmap(wrapped.canvas) : null;
+    return await source.decode(blob, timeSeconds, () => false);
   } finally {
-    input[Symbol.dispose]?.();
+    source.clear();
   }
+}
+
+/**
+ * A settled seek must use full-resolution, uncomposited pixels. Never round
+ * these timestamps to a nominal frame rate (variable-rate video), or share
+ * entries with the reduced-size native frames used during a drag.
+ */
+export async function decodeSettledFrame(
+  blob: Blob,
+  timeSeconds: number,
+  cache: ScrubFrameCache,
+  source: PausedVideoSource,
+  isStale: () => boolean,
+): Promise<ImageBitmap | null> {
+  const time = Math.max(0, timeSeconds);
+  const key = `exact:${blobIdentity(blob)}:${time}`;
+  const hit = cache.get(key);
+  if (hit) {
+    try {
+      return await createImageBitmap(hit);
+    } catch {
+      // An evicted or lost bitmap is recoverable from the source.
+    }
+  }
+  if (isStale()) return null;
+  const frame = await source.decode(blob, time, isStale);
+  if (!frame || isStale() || ScrubFrameCache.byteSize(frame) > cache.maxBytes / 2) return frame;
+  // The compositor closes its own bitmap. Give the cache an independent
+  // handle and drop it if the request was superseded during the copy.
+  try {
+    const copy = await createImageBitmap(frame);
+    if (isStale()) copy.close();
+    else cache.set(key, copy);
+  } catch {
+    // A copy failure must not prevent the original frame from being shown.
+  }
+  return frame;
 }

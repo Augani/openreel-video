@@ -439,7 +439,9 @@ async function rulerMap(page) {
  * staleAfterFinal counts seeks whose canvas changed AGAIN after the exact frame was
  * presented (an approximation overwriting the final frame would show up here).
  */
-async function scrubClicks(page, n) {
+async function scrubClicks(page, n, targets = null) {
+  const targetHashes = new Map();
+  let mismatchedFrames = 0;
   const map = await rulerMap(page);
   const lats = [], firsts = [];
   let stale = 0, timeouts = 0, prev = 0, staleAfterFinal = 0;
@@ -447,7 +449,11 @@ async function scrubClicks(page, n) {
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < n; i++) {
     let t;
-    do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
+    if (targets) {
+      t = targets[i % targets.length] * Math.min(28, map.maxT);
+    } else {
+      do { t = 1 + rnd() * Math.min(28, map.maxT - 1); } while (Math.abs(t - prev) < 1.5);
+    }
     prev = t;
     const before = await page.evaluate(() => window.__perfMon.hash());
     const waiter = page.evaluate(({ t, before }) => new Promise((resolve) => {
@@ -480,6 +486,10 @@ async function scrubClicks(page, n) {
       lats.push(res.lat);
       firsts.push(res.first ?? res.lat);
       if (res.hash === before) stale++;
+      if (targets) {
+        if (!targetHashes.has(t)) targetHashes.set(t, res.hash);
+        if (!res.hash || targetHashes.get(t) !== res.hash) mismatchedFrames++;
+      }
       await sleep(250);
       const after = await page.evaluate(() => window.__perfMon.hash());
       if (after !== res.hash) staleAfterFinal++;
@@ -489,6 +499,7 @@ async function scrubClicks(page, n) {
   const stat = (a) => ({ medianMs: r1(median(a)), p95Ms: r1(pct(a, 0.95)), maxMs: r1(Math.max(0, ...a)), meanMs: r1(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)) });
   return {
     n, timeouts, staleFrames: stale, staleAfterFinal,
+    ...(targets ? { mismatchedFrames, targetHashes: Object.fromEntries(targetHashes) } : {}),
     // Raw per-click latencies in click order (ms): shows whether the tail is the cold first seeks or steady state.
     samplesMs: lats.map(r1),
     ...stat(lats),
@@ -502,9 +513,9 @@ async function scrubClicks(page, n) {
 const appCpuMs = (app) => app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => ({ cpu: { cumulativeCPUUsage: m.cpu.cumulativeCPUUsage } }))).then(sumCpuMs);
 
 /** click-seek run with the CPU it cost: `cpuMsPerSeek` is CPU time per successful seek (idle waits cost ~0). */
-async function scrubClicksWithCpu(app, page, n) {
+async function scrubClicksWithCpu(app, page, n, targets) {
   const cpu0 = await appCpuMs(app);
-  const res = await scrubClicks(page, n);
+  const res = await scrubClicks(page, n, targets);
   const cpu1 = await appCpuMs(app);
   const ok = res.latency.n;
   return { ...res, cpuMsPerSeek: ok ? r1(Math.max(0, cpu1 - cpu0) / ok) : null };
@@ -924,7 +935,7 @@ async function main() {
     }
   }
 
-  if (["import", "scrub", "playback", "memory", "session"].some((s) => only.has(s))) {
+  if (["import", "scrub", "revisit", "playback", "memory", "session"].some((s) => only.has(s))) {
     ensureClip();
     const { app, page } = await (async () => {
       const l = await launch();
@@ -944,6 +955,15 @@ async function main() {
       performance.getEntriesByType("mark").filter((m) => m.name.startsWith("openreel:seek-anchors")).map((m) => [m.name, Math.round(m.startTime)]),
     ));
 
+    if (only.has("revisit")) {
+      // Separate random seeks from a short loop checking the same four edits.
+      // Do not discard the initial cache misses or fold these into scrub budgets.
+      const random = await scrubClicksWithCpu(app, page, 10);
+      await sleep(500);
+      const loop = await scrubClicksWithCpu(app, page, 22, [0.16, 0.44, 0.69, 0.9]);
+      results.scenarios.revisit = { random, loop };
+      log("revisit", JSON.stringify(results.scenarios.revisit));
+    }
     if (only.has("scrub")) {
       await page.evaluate(() => window.__perfMon.start(false));
       const clicks = await scrubClicks(page, scrubCount);
