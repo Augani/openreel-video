@@ -5,6 +5,7 @@ import { TextClipComponent } from "./TextClipComponent";
 import { ShapeClipComponent } from "./ShapeClipComponent";
 import { useProjectStore } from "../../../stores/project-store";
 import { useUIStore } from "../../../stores/ui-store";
+import { isTimelineClipPinned } from "./visible-clips";
 
 const track: Track = { id: "titles", name: "Titles", type: "text", clips: [], transitions: [], locked: false, hidden: false, muted: false, solo: false };
 beforeEach(() => {
@@ -31,9 +32,28 @@ describe.each(["text", "shape"] as const)("%s clip selection and dragging", (kin
   });
   it("still commits a drag after the pointer crosses the movement threshold", async () => {
     const { move, button } = mount();
+    const id = button.dataset.timelineItemId!;
     fireEvent.mouseDown(button, { button: 0, clientX: 170, clientY: 15 });
     fireEvent.mouseMove(window, { clientX: 220, clientY: 15 });
+    expect(isTimelineClipPinned(id)).toBe(true);
     await act(async () => { fireEvent.mouseUp(window); });
     expect(move).toHaveBeenLastCalledWith(expect.any(String), 4, track.id);
+    expect(isTimelineClipPinned(id)).toBe(false);
+  });
+  it("pins a trim until release and unpins on unmount", async () => {
+    const { button } = mount();
+    const id = button.dataset.timelineItemId!;
+    const startTrim = () => fireEvent.mouseDown(button.querySelector('[data-timeline-trim="right"]')!, {
+      button: 0, clientX: 298, clientY: 15,
+    });
+    expect(isTimelineClipPinned(id)).toBe(false);
+    startTrim();
+    expect(isTimelineClipPinned(id)).toBe(true);
+    await act(async () => { fireEvent.mouseUp(window); });
+    expect(isTimelineClipPinned(id)).toBe(false);
+    startTrim();
+    expect(isTimelineClipPinned(id)).toBe(true);
+    cleanup();
+    expect(isTimelineClipPinned(id)).toBe(false);
   });
 });

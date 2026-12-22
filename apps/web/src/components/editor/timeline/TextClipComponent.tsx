@@ -1,4 +1,5 @@
 import { trackIdAtOffset } from "./track-hit-test";
+import { useTimelineClipPin } from "./useTimelineClipPin";
 import { useTimelineTouchGesture, listenTimelineGesture } from "./touch-gestures";
 import { TimelineTouchMoveHandle } from "./TimelineTouchMoveHandle";
 import React, { useRef, useState, useEffect, useCallback } from "react";
@@ -245,6 +246,7 @@ const TextClipComponentImpl: React.FC<TextClipComponentProps> = ({
 
   const isInteracting = isDragging || isTrimming;
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  useTimelineClipPin(textClip.id, Boolean(isInteracting) || contextMenuOpen);
 
   return (
     <ContextMenu onOpenChange={setContextMenuOpen}>

@@ -388,6 +388,19 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   }, [track.clips, textClips, shapeClips, scrollX, cullViewportWidth, cullOverscan, pixelsPerSecond, selectedClipIds]);
   previousVisible.current = visibleClips;
 
+  // Titles and graphics live outside track.clips. Keep their complete lists
+  // for selection, snapping and edits, and mount only the bars we can see.
+  const visibleOverlays = useMemo(() => {
+    // A very short overlay still draws a 40 px bar at low zoom.
+    const windowArgs = [scrollX, cullViewportWidth, pixelsPerSecond, selectedClipIds, Math.max(40, cullOverscan)] as const;
+    return {
+      text: getVisibleClips(textClips, ...windowArgs),
+      shapes: getVisibleClips(shapeClips, ...windowArgs),
+      graphics: graphics && getVisibleClips(graphics, ...windowArgs),
+      adjustments: getVisibleClips(adjustmentLayers, ...windowArgs),
+    };
+  }, [textClips, shapeClips, graphics, adjustmentLayers, scrollX, cullViewportWidth, pixelsPerSecond, selectedClipIds, cullOverscan]);
+
   // Cross-clip derived state (linked audio, J/L offsets, neighbour transitions, lane badge) is
   // folded into primitives once per commit, with identity preserved per clip when unchanged, so
   // a one-clip move re-renders O(changed) clips rather than every mounted clip.
@@ -500,12 +513,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
               onTrimClip={onTrimClip}
             />
           ))}
-        {textClips.map((textClip) => (
+        {visibleOverlays.text.map((textClip) => (
           <TextClipComponent
             key={textClip.id}
             textClip={textClip}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(textClip.id)}
+            isSelected={selectedClipSet.has(textClip.id)}
             onSelect={onSelectClip}
             onTrim={onTrimTextClip}
             onMoveClip={onMoveTextClip}
@@ -516,12 +529,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             trackTopInset={trackTopInset}
           />
         ))}
-        {shapeClips.map((shapeClip) => (
+        {visibleOverlays.shapes.map((shapeClip) => (
           <ShapeClipComponent
             key={shapeClip.id}
             shapeClip={shapeClip}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(shapeClip.id)}
+            isSelected={selectedClipSet.has(shapeClip.id)}
             onSelect={onSelectClip}
             onTrim={onTrimShapeClip}
             onMoveClip={onMoveClip}
@@ -532,18 +545,18 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             trackTopInset={trackTopInset}
           />
         ))}
-        {graphics?.map(({ instance, anchorId }) => (
+        {visibleOverlays.graphics?.map(({ instance, anchorId }) => (
           <GraphicClipComponent
             key={instance.id}
             instance={instance}
             anchorId={anchorId}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(anchorId)}
+            isSelected={selectedClipSet.has(anchorId)}
             onSelect={onSelectClip}
             allTracks={allTracks}
           />
         ))}
-        {adjustmentLayers.map((layer) => {
+        {visibleOverlays.adjustments.map((layer) => {
           const ownerClip = track.clips.find(
             (clip) =>
               layer.startTime < clip.startTime + clip.duration &&
@@ -555,7 +568,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
               layer={layer}
               pixelsPerSecond={pixelsPerSecond}
               frameRate={frameRate}
-              isSelected={Boolean(ownerClip && selectedClipIds.includes(ownerClip.id))}
+              isSelected={Boolean(ownerClip && selectedClipSet.has(ownerClip.id))}
               onSelectOwner={() => ownerClip && onSelectClip(ownerClip.id, false)}
             />
           );

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTimelineClipPin } from "./useTimelineClipPin";
 import { protectedDurations, type GraphicInstance, type Track } from "@openreel/core";
 import { useT } from "@openreel/i18n/react";
 import { Link2 } from "lucide-react";
@@ -51,7 +52,9 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
   const locked = allTracks.find((track) => track.id === instance.trackId)?.locked ?? false;
   const snapSettings = useUIStore((state) => state.snapSettings);
   const [live, setLive] = useState<{ startTime: number; duration: number } | null>(null);
-  const gesture = useRef<Gesture | null>(null);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useTimelineClipPin(instance.id, gesture !== null || menuOpen);
   const moved = useRef(false);
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -66,7 +69,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     if (locked || event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
-    gesture.current = next;
+    setGesture(next);
     moved.current = false;
     onSelect(anchorId, event.shiftKey || event.metaKey || event.ctrlKey);
     document.body.style.userSelect = "none";
@@ -90,9 +93,9 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
   );
 
   useEffect(() => {
+    if (!gesture) return;
+    const current = gesture;
     const onMove = (event: MouseEvent) => {
-      const current = gesture.current;
-      if (!current) return;
       const dx = event.clientX - current.originX;
       if (!moved.current && Math.abs(dx) < 3) return;
       moved.current = true;
@@ -110,12 +113,11 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
       }
     };
     const onUp = () => {
-      const current = gesture.current;
-      gesture.current = null;
+      setGesture(null);
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
       const result = liveRef.current;
-      if (!current || !moved.current || !result) {
+      if (!moved.current || !result) {
         setLive(null);
         return;
       }
@@ -131,7 +133,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [instance.id, instance.duration, minDuration, pixelsPerSecond, snapTime]);
+  }, [gesture, instance.id, instance.duration, minDuration, pixelsPerSecond, snapTime]);
 
   const introWidth = Math.min(width / 2, intro * pixelsPerSecond);
   const outroWidth = Math.min(width / 2, outro * pixelsPerSecond);
@@ -207,7 +209,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     </div>
   );
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>{bar}</ContextMenuTrigger>
       <ContextMenuContent className="w-[230px] [&_[role=menuitem]]:text-xs" data-testid="graphic-bar-menu">
         {linkedId ? (

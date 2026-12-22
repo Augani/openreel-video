@@ -1,4 +1,5 @@
 import { trackIdAtOffset } from "./track-hit-test";
+import { useTimelineClipPin } from "./useTimelineClipPin";
 import { useTimelineTouchGesture, listenTimelineGesture } from "./touch-gestures";
 import { TimelineTouchMoveHandle } from "./TimelineTouchMoveHandle";
 import React, { useRef, useState, useEffect, useCallback } from "react";
@@ -261,6 +262,7 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
   const isInteracting = isDragging || isTrimming;
   const clipType = isShape ? "shape" : isSticker ? (shapeClip.type === "emoji" ? "emoji" : "sticker") : "svg";
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  useTimelineClipPin(shapeClip.id, Boolean(isInteracting) || contextMenuOpen);
 
   return (
     <ContextMenu onOpenChange={setContextMenuOpen}>
