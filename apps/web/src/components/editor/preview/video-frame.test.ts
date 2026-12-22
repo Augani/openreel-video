@@ -103,6 +103,8 @@ describe("waitForDrawableFrame", () => {
 });
 
 const mediabunny = vi.hoisted(() => ({
+  sinkOptions: vi.fn(),
+  display: { displayWidth: 1280, displayHeight: 720 },
   canDecode: vi.fn(async () => true),
   computeDuration: vi.fn(async () => 2),
   getCanvas: vi.fn(),
@@ -116,10 +118,13 @@ vi.mock("mediabunny", () => ({
   },
   Input: class {
     getPrimaryVideoTrack = async () => mediabunny.hasTrack
-      ? { canDecode: mediabunny.canDecode, computeDuration: mediabunny.computeDuration } : null;
+      ? { ...mediabunny.display, canDecode: mediabunny.canDecode, computeDuration: mediabunny.computeDuration } : null;
     [Symbol.dispose] = mediabunny.dispose;
   },
   CanvasSink: class {
+    constructor(_track: unknown, options?: { poolSize?: number }) {
+      mediabunny.sinkOptions(options);
+    }
     getCanvas = mediabunny.getCanvas;
   },
 }));
@@ -170,6 +175,8 @@ describe("settled preview frames", () => {
   beforeEach(() => {
     mediabunny.hasTrack = true;
     mediabunny.canDecode.mockClear().mockResolvedValue(true);
+    mediabunny.display = { displayWidth: 1280, displayHeight: 720 };
+    mediabunny.sinkOptions.mockClear();
     mediabunny.dispose.mockClear();
     mediabunny.getCanvas.mockReset().mockResolvedValue({ canvas: document.createElement("canvas") });
     vi.stubGlobal("createImageBitmap", vi.fn(async () => makeBitmap()));
@@ -179,6 +186,9 @@ describe("settled preview frames", () => {
   it("reuses just one open track and releases it on relink and idle", async () => {
     (await decoder.decode(source, 1, current))!.close();
     (await decoder.decode(source, 2, current))!.close();
+    expect(mediabunny.sinkOptions).toHaveBeenCalledOnce();
+    expect(mediabunny.sinkOptions).toHaveBeenCalledWith({ poolSize: 1 });
+    expect(decoder.idleCanvasBytes).toBe(1280 * 720 * 4);
     expect(mediabunny.canDecode).toHaveBeenCalledOnce();
     expect(mediabunny.dispose).not.toHaveBeenCalled();
     (await decoder.decode(new Blob(["new"]), 2, current))!.close();
@@ -333,6 +343,36 @@ describe("settled preview frames", () => {
     (await decoder.decode(source, 24, current))!.close();
     expect(mediabunny.canDecode).toHaveBeenCalledTimes(2);
     expect(mediabunny.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("does not retain a full-size UHD canvas after a seek or a surface after idle release", async () => {
+    mediabunny.display = { displayWidth: 2160, displayHeight: 3840 };
+    (await decoder.decode(source, 3, current))!.close();
+    expect(mediabunny.sinkOptions).toHaveBeenCalledWith({ poolSize: 0 });
+    expect(decoder.idleCanvasBytes).toBe(0);
+    mediabunny.display = { displayWidth: 1080, displayHeight: 1920 };
+    (await decoder.decode(new Blob(["HD"]), 2, current))!.close();
+    expect(decoder.idleCanvasBytes).toBe(1920 * 1080 * 4);
+    decoder.clear();
+    expect(decoder.idleCanvasBytes).toBe(0);
+  });
+
+  it("keeps a decoder's canvas private until the bitmap copy has finished", async () => {
+    let finish!: (frame: ImageBitmap) => void;
+    const late = makeBitmap();
+    vi.mocked(createImageBitmap).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const old = decoder.decode(source, 3, current);
+    await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalledOnce());
+    const currentFrame = await decoder.decode(source, 4, current);
+    expect(mediabunny.sinkOptions).toHaveBeenCalledTimes(2);
+    expect(mediabunny.dispose).toHaveBeenCalledOnce();
+    finish(late);
+    await expect(old).resolves.toBeNull();
+    expect(late.close).toHaveBeenCalledOnce();
+    expect(currentFrame?.close).not.toHaveBeenCalled();
+    currentFrame?.close();
+    (await decoder.decode(source, 5, current))!.close();
+    expect(mediabunny.sinkOptions).toHaveBeenCalledTimes(2);
   });
 
   it("closes a bitmap completed after cancellation without admitting it to the cache", async () => {

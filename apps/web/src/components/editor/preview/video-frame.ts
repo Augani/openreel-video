@@ -70,7 +70,15 @@ async function openVideoSource(blob: Blob) {
   const close = () => input[Symbol.dispose]?.();
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (track && await track.canDecode()) return { blob, track, sink: new CanvasSink(track), close };
+    if (track && await track.canDecode()) {
+      // The caller finishes copying the canvas to a bitmap before returning
+      // this sink to the idle slot. An overlapping seek gets its own sink.
+      // Retain at most one HD surface, never a 4K or 8K camera frame.
+      const pixels = track.displayWidth * track.displayHeight;
+      const reuse = pixels > 0 && pixels <= 1920 * 1080;
+      const sink = new CanvasSink(track, { poolSize: reuse ? 1 : 0 });
+      return { blob, track, sink, close, canvasBytes: reuse ? pixels * 4 : 0 };
+    }
   } catch (error) {
     close();
     throw error;
@@ -85,6 +93,10 @@ export class PausedVideoSource {
   private active: Awaited<ReturnType<typeof openVideoSource>> = null;
   private readonly prefixEnds = new WeakMap<Blob, number>();
   private generation = 0;
+
+  get idleCanvasBytes(): number {
+    return this.idle?.canvasBytes ?? 0;
+  }
 
   /** Disposing the input stops packet reads and the decoder inside getCanvas.
    * Ignoring its eventual result alone leaves every previous 4K seek running. */

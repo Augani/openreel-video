@@ -594,6 +594,23 @@ with software decoding. A repeat toggling the stream in the same build,
 with the proxy ready and the same 960 × 540 monitor, saw 84.5 → 92.85 ms
 of CPU and 27.35 → 26.8 ms of elapsed time per click with hardware allowed.
 
+### Reusing the paused decoder canvas
+
+On a completed preview, traces showed repeated garbage collection between
+seeks. A paused decoder now keeps one canvas for frames up to 1,920 × 1,080
+pixels, including portrait orientations. It returns to the idle slot only
+after the bitmap copy finishes. A competing seek gets a different decoder.
+The memory governor counts the idle canvas and idle release drops the sink.
+Larger frames keep the default allocation policy.
+
+I tested the same 30 s 4K source after the 720p preview finished. Four
+alternating pairs of launches each visited 16 positions and returned to four
+of them. The 16 copies came from one canvas instead of 16. Across 80 clicks
+per build the median dropped from 23.85 to 21.2 ms and the 95th percentile
+from 38.2 to 35 ms. The slowest click went from 42 to 50.7 ms. Median app
+CPU per click across runs fell from 90.9 to 63.8 ms. Sampled frame hashes
+matched on every run. The experiment kept hardware acceleration available.
+
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 
 Profiling with per-click samples (`scrub4k.samplesMs`, click order) and the preview-proxy state (`scrub4k.previewProxy`,

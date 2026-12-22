@@ -1224,7 +1224,9 @@ export const Preview: React.FC = () => {
     const unregister = [
       // Decoded audio is ArrayBuffer memory: the page's heap and memory figures already include it.
       governor.registerConsumer("preview-audio", { bytes: () => audioBufferCacheRef.current.byteLength, inPageMemory: true }),
-      governor.registerConsumer("preview-scrub-frames", { bytes: () => scrubFrameCacheRef.current.byteLength }),
+      governor.registerConsumer("preview-scrub-frames", {
+        bytes: () => scrubFrameCacheRef.current.byteLength + pausedSourceRef.current.idleCanvasBytes,
+      }),
       governor.registerConsumer("preview-bitmaps", {
         bytes: () =>
           nativeImageBitmapCacheRef.current.byteLength +
