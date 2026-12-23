@@ -678,7 +678,7 @@ export class MediaImportService {
   async generateThumbnailsForMedia(
     file: File | Blob,
     mediaType: "video" | "audio" | "image",
-    options: { count?: number; width?: number } = {},
+    options: { count?: number; width?: number; waitForIdle?: () => Promise<boolean> } = {},
   ): Promise<ThumbnailResult[]> {
     if (!this.initialized) {
       await this.initialize();
@@ -687,7 +687,7 @@ export class MediaImportService {
     const { count = 10, width = 160 } = options;
 
     if (mediaType === "video") {
-      return this.mediaEngine.generateThumbnails(file, count, width);
+      return this.mediaEngine.generateThumbnails(file, count, width, options.waitForIdle);
     }
 
     if (mediaType === "image") {

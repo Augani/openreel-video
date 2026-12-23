@@ -26,6 +26,14 @@ import type {
   WrappedCanvas,
 } from "mediabunny";
 
+// Only returned thumbnails can be released by the caller. A failed decoder
+// may already have emitted frames before the element fallback takes over.
+function discardThumbnails(thumbnails: ThumbnailResult[]) {
+  for (const { dataUrl } of thumbnails) {
+    if (dataUrl?.startsWith("blob:")) URL.revokeObjectURL(dataUrl);
+  }
+}
+
 /**
  * Spherical Video V1 / V2 metadata only exists in MP4 / MOV (ISO BMFF) files, so the parser (which also holds the
  * export-side box writers) is a lazy chunk that loads only when one is probed: a file whose bytes 4-8 read "ftyp".
@@ -666,14 +674,17 @@ export class MediaBunnyEngine {
     file: File | Blob,
     count: number = 5,
     width: number = 320,
+    /** Resolve to false if a background request no longer owns the source. */
+    waitForIdle?: () => Promise<boolean>,
   ): Promise<ThumbnailResult[]> {
     this.ensureInitialized();
     const native = await claimNativeSource(file);
     if (native) {
-      return this.nativeThumbnails(native, count, width);
+      return this.nativeThumbnails(native, count, width, native.duration, waitForIdle);
     }
     const { CanvasSink } = this.mediabunny!;
     const input = await this.createInput(file);
+    const thumbnails: ThumbnailResult[] = [];
 
     try {
       const videoTrack = await input.getPrimaryVideoTrack();
@@ -706,9 +717,16 @@ export class MediaBunnyEngine {
               (_, i) => startTimestamp + (i / (count - 1)) * duration,
             );
 
-      const thumbnails: ThumbnailResult[] = [];
-
-      for await (const result of sink.canvasesAtTimestamps(timestamps)) {
+      // Gate the timestamps going into the decoder. Waiting only for the
+      // resulting canvases lets the decoder queue the next group of pictures.
+      async function* idleTimes(ready: () => Promise<boolean>) {
+        for (const time of timestamps) {
+          if (!(await ready())) return;
+          yield time;
+        }
+      }
+      const times = waitForIdle ? idleTimes(waitForIdle) : timestamps;
+      for await (const result of sink.canvasesAtTimestamps(times)) {
         if (result) {
           // Clone the canvas since the pool reuses them
           const clone = new OffscreenCanvas(
@@ -737,6 +755,9 @@ export class MediaBunnyEngine {
       }
 
       return thumbnails;
+    } catch (error) {
+      discardThumbnails(thumbnails);
+      throw error;
     } finally {
       input[Symbol.dispose]?.();
     }
@@ -747,21 +768,28 @@ export class MediaBunnyEngine {
     count: number,
     width: number,
     span: number = native.duration,
+    waitForIdle?: () => Promise<boolean>,
   ): Promise<ThumbnailResult[]> {
     const sink = new NativeCanvasSink(native, { width, quality: "preview" });
     const last = Math.max(0, span - 1 / Math.max(1, native.frameRate));
     const thumbnails: ThumbnailResult[] = [];
-    for (let i = 0; i < count; i++) {
-      const time = count === 1 ? 0 : (i / (count - 1)) * last;
-      const frame = await sink.getCanvas(time);
-      if (!frame) continue;
-      let dataUrl: string | undefined;
-      try {
-        dataUrl = URL.createObjectURL(await frame.canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 }));
-      } catch {}
-      thumbnails.push({ timestamp: frame.timestamp, canvas: frame.canvas, dataUrl });
+    try {
+      for (let i = 0; i < count; i++) {
+        if (waitForIdle && !(await waitForIdle())) break;
+        const time = count === 1 ? 0 : (i / (count - 1)) * last;
+        const frame = await sink.getCanvas(time);
+        if (!frame) continue;
+        let dataUrl: string | undefined;
+        try {
+          dataUrl = URL.createObjectURL(await frame.canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 }));
+        } catch {}
+        thumbnails.push({ timestamp: frame.timestamp, canvas: frame.canvas, dataUrl });
+      }
+      return thumbnails;
+    } catch (error) {
+      discardThumbnails(thumbnails);
+      throw error;
     }
-    return thumbnails;
   }
 
   async generateFilmstripThumbnails(

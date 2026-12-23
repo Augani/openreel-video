@@ -35,17 +35,34 @@ function release(thumbs: { dataUrl: string }[], poster: string) {
   }
 }
 
+function editorBusy() {
+  const timeline = useTimelineStore.getState();
+  return timeline.playbackState === "playing" || timeline.isScrubbing ||
+    useUIStore.getState().exportState.isExporting;
+}
+
 async function generate(job: FilmstripJob, item: MediaItem) {
   const bridge = getMediaBridge();
   const source = previewProxyCache.resolve(job.projectId, item).blob!;
-  let thumbs = await bridge.generateThumbnailsForMedia(source, "video").catch(() => []);
+  // Playback can start partway through a long decode. Keep completed frames
+  // and ask for the next timestamp only when the editor is idle again.
+  const waitForIdle = async () => {
+    while (editorBusy()) {
+      if (!current(job)) return false;
+      await new Promise<void>(resolve => setTimeout(resolve, 150));
+    }
+    return !!current(job);
+  };
+  let thumbs = await bridge.generateThumbnailsForMedia(source, "video", { waitForIdle }).catch(() => []);
   if (thumbs.length < 2 && source !== item.blob) {
     release(thumbs, job.poster);
-    if (!current(job)) return;
-    thumbs = await bridge.generateThumbnailsForMedia(item.blob!, "video");
+    if (!(await waitForIdle())) return;
+    thumbs = await bridge.generateThumbnailsForMedia(item.blob!, "video", { waitForIdle });
   }
-  const live = current(job);
-  if (!live || thumbs.length < 2) {
+  // Publishing a new media array can restart an active preview.
+  const ready = thumbs.length >= 2 && (await waitForIdle());
+  const live = ready ? current(job) : undefined;
+  if (!live) {
     release(thumbs, job.poster);
     return;
   }
@@ -64,8 +81,7 @@ async function drain() {
         waiting.delete(id);
         continue;
       }
-      if (useTimelineStore.getState().playbackState === "playing" ||
-          useTimelineStore.getState().isScrubbing || useUIStore.getState().exportState.isExporting) break;
+      if (editorBusy()) break;
       // While a smaller preview is being encoded, let other files go first.
       if (previewProxyCache.isPreparing(job.projectId, id, item.blob!)) continue;
       waiting.delete(id);

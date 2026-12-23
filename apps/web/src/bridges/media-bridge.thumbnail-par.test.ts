@@ -74,6 +74,30 @@ describe("anamorphic thumbnail drawing", () => {
     expect(canvases[0].height).toBe(120);
   });
 
+  it("does not open the fallback video once a background request is cancelled", async () => {
+    stubDom(1920, 1080);
+    const create = vi.spyOn(URL, "createObjectURL");
+    const bridge = new MediaBridge();
+    const generate = vi.fn().mockRejectedValue(new Error("decode failed"));
+    Object.assign(bridge, { initialized: true, mediaImportService: { generateThumbnailsForMedia: generate } });
+    const result = await bridge.generateThumbnailsForMedia(new Blob(), "video", { waitForIdle: async () => false });
+    expect(result).toEqual([]);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("checks for idle time in the decoder and before each fallback seek", async () => {
+    stubDom(1920, 1080);
+    const source = new Blob(["recording"]);
+    const bridge = new MediaBridge();
+    const generate = vi.fn().mockResolvedValue([]);
+    Object.assign(bridge, { initialized: true, mediaImportService: { generateThumbnailsForMedia: generate } });
+    const waitForIdle = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValue(false);
+    const result = await bridge.generateThumbnailsForMedia(source, "video", { waitForIdle });
+    expect(generate).toHaveBeenCalledWith(source, "video", { count: 10, width: 160, waitForIdle });
+    expect(waitForIdle).toHaveBeenCalledTimes(3);
+    expect(result).toHaveLength(1);
+  });
+
   it("requests a single early poster on the quick path, including the element fallback", async () => {
     stubDom(1440, 1080);
     const bridge = new MediaBridge();

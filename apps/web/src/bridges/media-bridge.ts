@@ -60,8 +60,9 @@ export class MediaBridge {
     count = 10,
     width = 160,
     pixelAspect = 1,
+    waitForIdle?: () => Promise<boolean>,
   ): Promise<{ timestamp: number; dataUrl: string }[]> {
-    if (typeof document === "undefined") {
+    if (typeof document === "undefined" || (waitForIdle && !(await waitForIdle()))) {
       return [];
     }
 
@@ -134,6 +135,7 @@ export class MediaBridge {
 
       const thumbnails: { timestamp: number; dataUrl: string }[] = [];
       for (const timestamp of timestamps) {
+        if (waitForIdle && !(await waitForIdle())) break;
         if (Math.abs(video.currentTime - timestamp) > 0.01) {
           video.currentTime = timestamp;
           await waitForEvent("seeked");
@@ -307,13 +309,20 @@ export class MediaBridge {
   async generateThumbnailsForMedia(
     file: File | Blob,
     mediaType: "video" | "audio" | "image",
-    options: { pixelAspect?: number; firstFrameOnly?: boolean } = {},
+    options: {
+      pixelAspect?: number;
+      firstFrameOnly?: boolean;
+      waitForIdle?: () => Promise<boolean>;
+    } = {},
   ): Promise<{ timestamp: number; dataUrl: string }[]> {
     const pixelAspect = options.pixelAspect ?? 1;
     const count = options.firstFrameOnly ? 1 : 10;
+    const { waitForIdle } = options;
+    const fromElement = () =>
+      this.generateVideoElementThumbnails(file, count, 160, pixelAspect, waitForIdle);
     if (mediaType === "video" && Math.abs(pixelAspect - 1) > 1e-6) {
       // The import service draws at the stored aspect; non-square pixels need the stretching path.
-      return await this.generateVideoElementThumbnails(file, count, 160, pixelAspect);
+      return await fromElement();
     }
     if (!this.initialized || !this.mediaImportService) {
       return [];
@@ -323,7 +332,7 @@ export class MediaBridge {
       const thumbnails = await this.mediaImportService.generateThumbnailsForMedia(
         file,
         mediaType,
-        { count, width: 160 },
+        { count, width: 160, waitForIdle },
       );
 
       const mapped = thumbnails.map((thumb) => ({
@@ -334,14 +343,10 @@ export class MediaBridge {
       if (mapped.length > 0 || mediaType !== "video") {
         return mapped;
       }
-
-      return await this.generateVideoElementThumbnails(file, count, 160);
     } catch {
-      if (mediaType === "video") {
-        return await this.generateVideoElementThumbnails(file, count, 160);
-      }
-      return [];
+      if (mediaType !== "video") return [];
     }
+    return fromElement();
   }
 
   /**

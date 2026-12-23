@@ -64,11 +64,11 @@ describe("large video filmstrips", () => {
     scheduleFilmstrip("project", b);
     await run();
     expect(env.generate).toHaveBeenCalledOnce();
-    expect(env.generate).toHaveBeenCalledWith(b.blob, "video");
+    expect(env.generate).toHaveBeenCalledWith(b.blob, "video", { waitForIdle: expect.any(Function) });
     env.pending.clear();
     env.proxy = new Blob(["proxy"]);
     await run();
-    expect(env.generate).toHaveBeenLastCalledWith(env.proxy, "video");
+    expect(env.generate).toHaveBeenLastCalledWith(env.proxy, "video", { waitForIdle: expect.any(Function) });
     expect(items()[0].blob).toBe(a.blob);
     expect(items()[0].thumbnailUrl).toBe("blob:poster");
     expect(items()[0].filmstripThumbnails).toHaveLength(2);
@@ -90,8 +90,67 @@ describe("large video filmstrips", () => {
     expect(env.generate).not.toHaveBeenCalled();
     env.exporting = false;
     await run();
-    expect(env.generate).toHaveBeenLastCalledWith(item.blob, "video");
+    expect(env.generate).toHaveBeenLastCalledWith(item.blob, "video", { waitForIdle: expect.any(Function) });
     expect(items()[0].filmstripThumbnails).toHaveLength(2);
+  });
+
+  it("pauses a running filmstrip between frames and resumes the same pass after the edit", async () => {
+    const [item] = items();
+    const next = vi.fn();
+    env.generate.mockImplementationOnce(async (_file, _type, options) => {
+      env.video.playbackState = "playing";
+      if (await options.waitForIdle()) next();
+      return thumbs;
+    });
+    scheduleFilmstrip("project", item);
+    await run();
+    env.video = { playbackState: "paused", isScrubbing: true };
+    await run();
+    env.video.isScrubbing = false;
+    env.exporting = true;
+    await run();
+    expect(next).not.toHaveBeenCalled();
+    expect(items()[0].filmstripThumbnails).toHaveLength(1);
+    env.exporting = false;
+    await run();
+    expect(next).toHaveBeenCalledOnce();
+    expect(env.generate).toHaveBeenCalledOnce();
+    expect(items()[0].filmstripThumbnails).toHaveLength(2);
+  });
+
+  it("keeps the project stable if playback begins during the last frame", async () => {
+    const [item] = items();
+    env.generate.mockImplementationOnce(async () => {
+      env.video.playbackState = "playing";
+      return thumbs;
+    });
+    scheduleFilmstrip("project", item);
+    await run();
+    expect(items()[0]).toBe(item);
+    env.video.playbackState = "paused";
+    await run();
+    expect(items()[0].filmstripThumbnails).toHaveLength(2);
+    expect(env.generate).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting and releases partial results if media changes while playing", async () => {
+    const [item, other] = items();
+    const ready = vi.fn();
+    env.generate.mockImplementationOnce(async (_file, _type, options) => {
+      env.video.playbackState = "playing";
+      ready(await options.waitForIdle());
+      return [thumbs[0]];
+    });
+    scheduleFilmstrip("project", item);
+    await run();
+    expect(ready).not.toHaveBeenCalled();
+    const replacement = media(item.id);
+    env.project = { ...env.project, mediaLibrary: { items: [replacement, other] } };
+    await run();
+    expect(ready).toHaveBeenCalledWith(false);
+    expect(revoke).toHaveBeenCalledWith("blob:start");
+    expect(items()[0]).toBe(replacement);
+    expect(env.generate).toHaveBeenCalledOnce();
   });
 
   it("releases results that arrive after relink and serializes a batch", async () => {
