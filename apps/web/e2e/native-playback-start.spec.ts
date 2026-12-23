@@ -63,6 +63,74 @@ test("a background waveform cannot start another renderer or distort the native 
   }
 });
 
+test("a short decoder delay recovers without repeated seeks or changing the edit speed", async ({ page }) => {
+  await openEditor(page);
+  const probe = await page.evaluateHandle(() => {
+    const hook = (window as unknown as {
+      __openreelE2E: { engine: typeof useEngineStore; timeline: typeof useTimelineStore };
+    }).__openreelE2E;
+    const timeline = hook.timeline.getState;
+    const clock = hook.engine.getState().playbackController!.getMasterClock();
+    const { play } = HTMLVideoElement.prototype;
+    const active: { video?: HTMLVideoElement } = {};
+    let origin = 0;
+    let seeks = 0;
+    let peakRate = 1;
+    const rateChanged = () => { peakRate = Math.max(peakRate, active.video!.playbackRate); };
+    HTMLVideoElement.prototype.play = function () {
+      if (this.muted) active.video ??= this;
+      return play.call(this);
+    };
+    timeline().play();
+    return {
+      ready: () => !!active.video && !active.video.paused && active.video.currentTime > 0.65 && clock.isPlaying,
+      delay() {
+        // Move only the muted preview. Model a slow GOP by making every
+        // corrective seek land 160 ms behind the clock. The next frame
+        // still comes from the real video element.
+        const target = active.video!;
+        origin = clock.currentTime;
+        target.addEventListener("ratechange", rateChanged);
+        target.currentTime -= 0.22;
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")!;
+        Object.defineProperty(target, "currentTime", {
+          ...descriptor,
+          set(time: number) {
+            seeks++;
+            descriptor.set!.call(target, Math.max(0, time - 0.16));
+          },
+        });
+      },
+      recovered: () => {
+        const { video } = active;
+        return !!video && !video.paused && !video.seeking && video.playbackRate === 1 &&
+          clock.currentTime > origin + 0.35 && Math.abs(clock.currentTime - video.currentTime) < 0.08;
+      },
+      stats: () => ({ seeks, peakRate, clock: clock.rate, timeline: timeline().playbackRate }),
+      restore() {
+        timeline().pause();
+        HTMLVideoElement.prototype.play = play;
+        active.video?.removeEventListener("ratechange", rateChanged);
+        if (active.video) Reflect.deleteProperty(active.video, "currentTime");
+      },
+    };
+  });
+  try {
+    await expect.poll(() => probe.evaluate(p => p.ready())).toBe(true);
+    await probe.evaluate(p => p.delay());
+    await expect.poll(() => probe.evaluate(p => p.recovered())).toBe(true);
+    const stats = await probe.evaluate(p => p.stats());
+    expect(stats.seeks).toBeLessThanOrEqual(1);
+    expect(stats.peakRate).toBeGreaterThan(1);
+    expect(stats.peakRate).toBeLessThanOrEqual(1.25);
+    expect(stats.clock).toBe(1);
+    expect(stats.timeline).toBe(1);
+  } finally {
+    await probe.evaluate(p => p.restore());
+    await probe.dispose();
+  }
+});
+
 test("pause and resume while the first native play is still pending", async ({ page }) => {
   await openEditor(page);
   await seek(page, 1);

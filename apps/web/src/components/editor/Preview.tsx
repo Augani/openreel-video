@@ -166,6 +166,7 @@ import { ProxyToggleButton } from "./preview/ProxyToggleButton";
 import { useMaskPenStore } from "../../stores/mask-pen-store";
 import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, playbackSinkSize } from "./preview/playback-sink-size";
 import { IntervalGate, NativeFrameDrops, NativeFrameGate, VideoFrameTokens } from "./preview/native-frame-gate";
+import { NativeVideoSync } from "./preview/native-video-sync";
 import { isColorBypassed } from "./preview/program-frame-control";
 import { DecoderRefusals, admitDecoder, decoderLimitActive, decoderLimitMessage, noticeAfterFailedProxy, precheckDecoder, requestProxyFallback, syncProxyOutcomes, type ProxyFallbackResult, type ProxyRequestLedger } from "./preview/decoder-refusals";
 import { proxiesOn, queueProxies } from "../../services/proxy-ingest";
@@ -4179,6 +4180,7 @@ export const Preview: React.FC = () => {
       const frameTokens = new VideoFrameTokens();
       const frameGate = new NativeFrameGate();
       const drops = new NativeFrameDrops(count => sharedDroppedFrames.increment(count));
+      const videoSync = new NativeVideoSync();
       const lastGoodCopyGate = new IntervalGate(500);
 
       const imageBitmapCache = nativeImageBitmapCacheRef.current;
@@ -4395,6 +4397,7 @@ export const Preview: React.FC = () => {
         video: HTMLVideoElement,
         clip: (typeof clips)[0]["clip"],
         time: number,
+        followClock = false,
       ): Promise<void> => {
         const speedEngine = getSpeedEngine();
         const localTime = Math.max(
@@ -4413,6 +4416,18 @@ export const Preview: React.FC = () => {
         const videoTime = vidstabPlay.hasStabilized(clip.id)
           ? sourceTime - clip.inPoint
           : sourceTime;
+
+        // Only continuous, normal-speed playback can follow the audio clock
+        // this way. Startup, transitions, holds and explicit seeks align directly.
+        const correction = followClock && rateRef.current === 1 && sourceTime < clip.outPoint
+          ? videoSync.rateFor(video, clip.id, videoTime, time, masterClock)
+          : videoSync.reset();
+        const rate = correction ?? rateRef.current;
+        if (video.playbackRate !== rate) video.playbackRate = rate;
+        if (correction !== null) {
+          if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) await waitForDrawableVideoFrame(video);
+          return;
+        }
 
         let needsDrawableWait = video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA;
         if (Math.abs(video.currentTime - videoTime) > 0.1) {
@@ -4443,7 +4458,6 @@ export const Preview: React.FC = () => {
 
       const playVideoElement = async (video: HTMLVideoElement): Promise<void> => {
         drops.observe(video, performance.now());
-        video.playbackRate = rateRef.current;
         if (!video.paused) {
           return;
         }
@@ -4655,6 +4669,7 @@ export const Preview: React.FC = () => {
         const activeClip = findClipAtTime(currentPlayhead);
 
         if (!activeClip) {
+          videoSync.reset();
           drops.finish();
           fillPreviewBackground(
             ctx,
@@ -4751,9 +4766,16 @@ export const Preview: React.FC = () => {
           latestClip.inPoint,
           Math.min(latestClip.outPoint, latestClip.inPoint + adjustedLocalTime),
         );
-        await syncVideoToClipTime(video, latestClip, currentPlayhead);
+        await syncVideoToClipTime(video, latestClip, currentPlayhead, true);
         if (!isActive || !nativePlaybackActiveRef.current) return;
         await playVideoElement(video);
+        if (!isActive || !nativePlaybackActiveRef.current) return;
+        // A decoder can still be buffering after the bounded wait. Retain
+        // the last drawn frame until the next one is actually available.
+        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.seeking) {
+          rafId = requestAnimationFrame(() => { drawFrame(); });
+          return;
+        }
 
         const timeUntilClipEnd =
           latestClip.startTime + latestClip.duration - currentPlayhead;
