@@ -130,6 +130,26 @@ beforeEach(() => {
 });
 
 describe("RenderStatusBar", () => {
+  it("keeps nearby ranges and restores distant ones after a scroll or zoom", async () => {
+    const bar = (scrollX: number, pixelsPerSecond: number, viewportWidth = 100) =>
+      <RenderStatusBar pixelsPerSecond={pixelsPerSecond} width={4 * pixelsPerSecond}
+        scrollX={scrollX} viewportWidth={viewportWidth} />;
+    const { rerender } = render(bar(0, 200));
+    await flush();
+    const segment = () => screen.queryByTestId("render-status-segment");
+    expect(segment()).toBeNull();
+    rerender(bar(320, 200));
+    expect(segment()?.style.left).toBe("400px");
+    rerender(bar(700, 200));
+    expect(segment()?.style.width).toBe("400px");
+    rerender(bar(0, 200));
+    expect(segment()).toBeNull();
+    rerender(bar(0, 40));
+    expect(segment()?.style.left).toBe("80px");
+    rerender(bar(0, 200, 0));
+    expect(segment()).not.toBeNull();
+  });
+
   it("draws nothing for plain media and a red segment for the effects-heavy clip, positioned on the timeline scale", async () => {
     render(<RenderStatusBar pixelsPerSecond={100} width={400} />);
     await flush();

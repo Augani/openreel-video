@@ -1,4 +1,5 @@
 import type { Clip, Track, Transition, TransitionEdge } from "@openreel/core";
+import { findIndexedItem } from "../../../utils/indexed-item";
 
 export const TRANSITION_ADJACENCY_TOLERANCE = 0.05;
 
@@ -19,6 +20,18 @@ export function resolveTransitionHandles(
     .filter(isEligibleClip)
     .sort((a, b) => a.startTime - b.startTime || a.id.localeCompare(b.id));
   const handles: ResolvedTransitionHandle[] = [];
+  const joins = new Map<string, Transition[]>();
+  const edges: Transition[] = [];
+  for (const transition of track.transitions) {
+    if (!transition.clipBId) {
+      edges.push(transition);
+      continue;
+    }
+    // Preserve the first matching pair in imported projects with duplicates.
+    const candidates = joins.get(transition.clipAId);
+    if (candidates) candidates.push(transition);
+    else joins.set(transition.clipAId, [transition]);
+  }
 
   for (let i = 0; i < sorted.length - 1; i++) {
     const clipA = sorted[i];
@@ -26,9 +39,7 @@ export function resolveTransitionHandles(
     const gap = Math.abs(clipB.startTime - (clipA.startTime + clipA.duration));
     if (gap > TRANSITION_ADJACENCY_TOLERANCE) continue;
 
-    const transition = track.transitions.find(
-      (t) => t.clipAId === clipA.id && t.clipBId === clipB.id,
-    );
+    const transition = joins.get(clipA.id)?.find((t) => t.clipBId === clipB.id);
 
     handles.push({
       clipA,
@@ -38,9 +49,8 @@ export function resolveTransitionHandles(
     });
   }
 
-  for (const transition of track.transitions) {
-    if (transition.clipBId) continue;
-    const clip = sorted.find((candidate) => candidate.id === transition.clipAId);
+  for (const transition of edges) {
+    const clip = findIndexedItem(sorted, transition.clipAId);
     if (!clip) continue;
     const edge = transition.edge ?? "out";
     handles.push({

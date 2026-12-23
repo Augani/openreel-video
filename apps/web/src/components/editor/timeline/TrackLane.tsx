@@ -15,6 +15,7 @@ import {
   resolveTimelinePlacement,
 } from "@openreel/core";
 import { ClipComponent } from "./ClipComponent";
+import { findMediaItem } from "../../../services/media-lookup";
 import { getVisibleClips } from "./visible-clips";
 import { computeLaneInfos, type ClipLaneInfo } from "./clip-lane-info";
 import { TextClipComponent } from "./TextClipComponent";
@@ -175,9 +176,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const transitionHandles = useMemo(
     () =>
       resolveTransitionHandles(track, pixelsPerSecond, (clip) =>
-        getMediaItemCapabilities(
-          mediaItems.find((item) => item.id === clip.mediaId),
-        ).visual,
+        getMediaItemCapabilities(findMediaItem(mediaItems, clip.mediaId)).visual,
       ),
     [track, pixelsPerSecond, mediaItems],
   );

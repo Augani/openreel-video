@@ -40,6 +40,23 @@ function track(clips: Clip[], transitions: Transition[]): Track {
 }
 
 describe("resolveTransitionHandles", () => {
+  it("preserves the first match without searching every transition for every cut", () => {
+    let reads = 0;
+    const clips = Array.from({ length: 500 }, (_, i) => clip(String(i), i, 1));
+    const joins = Array.from({ length: 100 }, (_, i) => ({
+      ...transition("join-" + i, String(i * 5), String(i * 5 + 1)),
+      get clipAId() { reads++; return String(i * 5); },
+    }));
+    const extra = transition("later", "0", "1");
+    const wrong = transition("wrong pair", "0", "3");
+    const handles = resolveTransitionHandles(track(clips, [wrong, ...joins, extra]), 100);
+    expect(handles).toHaveLength(499);
+    expect(handles[0].transition?.id).toBe("join-0");
+    expect(handles[495].transition?.id).toBe("join-99");
+    expect(handles.filter(handle => handle.transition)).toHaveLength(100);
+    expect(reads).toBeLessThan(1000);
+  });
+
   it("resolves a handle centered on the cut for an adjacent pair", () => {
     const a = clip("a", 0, 2);
     const b = clip("b", 2, 3);

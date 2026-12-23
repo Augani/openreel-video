@@ -1520,7 +1520,12 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                 transform: `translateX(${-scrollX}px)`,
               }}
             >
-              <RenderStatusBar pixelsPerSecond={pixelsPerSecond} width={timelineDuration * pixelsPerSecond} />
+              <RenderStatusBar
+                pixelsPerSecond={pixelsPerSecond}
+                width={timelineDuration * pixelsPerSecond}
+                scrollX={Math.floor(scrollX / LANE_SCROLL_BUCKET) * LANE_SCROLL_BUCKET}
+                viewportWidth={viewportWidth > 0 ? viewportWidth + LANE_SCROLL_BUCKET : 0}
+              />
               <TimeRuler
                 duration={timelineDuration}
                 phone={phone}
