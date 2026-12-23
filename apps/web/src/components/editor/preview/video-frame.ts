@@ -1,5 +1,5 @@
 import { ScrubFrameCache, blobIdentity } from "./scrub-frame-cache";
-import { pausedFrameReader } from "./avc-seek";
+import { pausedFrameReader } from "@openreel/core/media/avc-seek";
 
 /** HTMLMediaElement.HAVE_CURRENT_DATA: the current frame is decoded and drawable. */
 const HAVE_CURRENT_DATA = 2;

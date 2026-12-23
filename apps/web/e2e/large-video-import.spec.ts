@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, statSync, truncateSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import type { useProjectStore } from "../src/stores/project-store";
@@ -9,12 +10,8 @@ type TestWindow = Window & {
   filmstripUpdates: { count: number; poster: string | null }[];
 };
 
-test("large imports show the first picture before filling the timeline strip", async ({ page }, info) => {
-  test.setTimeout(150_000);
-  // Add a sparse MP4 free-space box so we exercise the real quick-import
-  // threshold without shipping a large fixture or encoding a long clip.
-  const file = info.outputPath("large.mp4");
-  copyFileSync(FIXTURE_PATH, file);
+// A sparse free-space box triggers the quick-import path without a huge fixture.
+function padForQuickImport(file: string) {
   const size = statSync(file).size;
   const header = Buffer.alloc(8);
   const padding = 51 * 1024 ** 2;
@@ -22,6 +19,13 @@ test("large imports show the first picture before filling the timeline strip", a
   header.write("free", 4);
   appendFileSync(file, header);
   truncateSync(file, size + padding);
+}
+
+test("large imports show the first picture before filling the timeline strip", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  const file = info.outputPath("large.mp4");
+  copyFileSync(FIXTURE_PATH, file);
+  padForQuickImport(file);
 
   await openEditor(page);
   await page.evaluate(() => {
@@ -46,4 +50,62 @@ test("large imports show the first picture before filling the timeline strip", a
   expect(updates[1].poster).toBe(updates[0].poster);
   expect(updates[1].count).toBeGreaterThanOrEqual(8);
   await expect.poll(() => card.locator("img").first().evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+test("filmstrips keep all requested B pictures in a shared group without decoding every frame", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  // Ten samples at half-second intervals. All three flashes land on
+  // non-reference B pictures. Missing one turns its thumbnail blue.
+  const file = info.outputPath("flashes.mp4");
+  execFileSync("ffmpeg", [
+    "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=blue:s=640x360:r=30:d=4.5",
+    "-vf", "drawbox=c=red:t=fill:enable='eq(n,15)+eq(n,45)+eq(n,75)'",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast",
+    "-x264-params", "keyint=150:scenecut=0:bframes=3:b-adapt=0:b-pyramid=none:slices=1", file,
+  ]);
+  padForQuickImport(file);
+  await openEditor(page);
+  const probe = await page.evaluateHandle(() => {
+    const reads = new Map<VideoDecoder, number[]>();
+    const { decode } = VideoDecoder.prototype;
+    VideoDecoder.prototype.decode = function (chunk) {
+      const submitted = reads.get(this) ?? [];
+      submitted.push(Math.round(chunk.timestamp * 30 / 1_000_000));
+      reads.set(this, submitted);
+      decode.call(this, chunk);
+    };
+    return {
+      samples: () => [...reads.values()].filter(frames => frames.includes(75)),
+      restore: () => { VideoDecoder.prototype.decode = decode; },
+    };
+  });
+  try {
+    await importInput(page).setInputFiles(file);
+    await page.waitForFunction(() => {
+      const { project } = (window as unknown as TestWindow).__openreelE2E.project.getState();
+      return project.mediaLibrary.items.find(item => item.name === "flashes.mp4")?.filmstripThumbnails?.length === 10;
+    }, undefined, { timeout: 45_000 });
+    const frames = await page.evaluate(async () => {
+      const { project } = (window as unknown as TestWindow).__openreelE2E.project.getState();
+      const strip = project.mediaLibrary.items.find(item => item.name === "flashes.mp4")!.filmstripThumbnails!;
+      return Promise.all(strip.map(async ({ timestamp, url }) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const ctx = new OffscreenCanvas(1, 1).getContext("2d")!;
+        ctx.drawImage(image, 0, 0, 1, 1);
+        const [r, , b] = ctx.getImageData(0, 0, 1, 1).data;
+        return { frame: Math.round(timestamp * 30), color: r > 200 ? "red" : b > 200 ? "blue" : "other" };
+      }));
+    });
+    expect(frames.map(f => f.frame)).toEqual([0, 15, 30, 45, 60, 75, 90, 105, 120, 134]);
+    expect(frames.map(f => f.color)).toEqual(["blue", "red", "blue", "red", "blue", "red", "blue", "blue", "blue", "blue"]);
+    const reads = await probe.evaluate(p => p.samples());
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toEqual(expect.arrayContaining([15, 45, 75]));
+    expect(reads[0].length).toBeLessThan(100);
+  } finally {
+    await probe.evaluate(p => p.restore());
+    await probe.dispose();
+  }
 });

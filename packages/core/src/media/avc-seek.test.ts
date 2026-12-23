@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasSink, InputVideoTrack } from "mediabunny";
-import { canSkipAvcPacket, pausedFrameReader, supportedAvcConfig } from "./avc-seek";
+import { canSkipAvcPacket, filterAvcFilmstrip, pausedFrameReader, supportedAvcConfig } from "./avc-seek";
 
 const packet = {
   sequenceNumber: 6, timestamp: 0.2, duration: 1 / 30,
@@ -61,6 +61,51 @@ describe("selective AVC decoding for paused seeks", () => {
       const description = avcc.slice();
       description[index] ^= 1;
       expect(supportedAvcConfig({ ...config, description })).toBe(false);
+    }
+  });
+});
+
+describe("filmstrip packet selection", () => {
+  async function setup(options: Partial<InputVideoTrack> = {}) {
+    const input: { _openreelSkipPacket?: typeof canSkipAvcPacket } = {};
+    const track = {
+      input, codec: "avc", getDecoderConfig: async () => config, canBeTransparent: async () => false,
+      ...options,
+    } as unknown as InputVideoTrack;
+    return { input, filter: await filterAvcFilmstrip(track) };
+  }
+
+  it("keeps every requested picture in a batch, including earlier B pictures", async () => {
+    const { input, filter } = await setup();
+    const skip = input._openreelSkipPacket!;
+    for (const targets of [[0.2, 0.3], [0.1, 0.2, 0.3], [0.1, 0.205, 0.3], [0.1, 0.22], [], [0.1, 0.15]]) {
+      expect(skip(packet, 9, targets)).toBe(false);
+    }
+    expect(skip({ ...packet, data: new Uint8Array([0, 0, 0, 2, 0x21, 0xa8]) }, 9, [0.1, 0.3])).toBe(false);
+    expect(skip(packet, 6, [0.1, 0.3])).toBe(false);
+    expect(skip(packet, 9, [0.1, Infinity])).toBe(false);
+    expect(filter?.skipped).toBe(false);
+    const targets = [0.1, 0.3];
+    expect(skip(packet, 9, targets)).toBe(true);
+    // The decoder removes targets as it delivers samples.
+    targets.length = 0;
+    expect(filter?.skipped).toBe(true);
+    expect(filter?.complete([{ timestamp: 0.1 }, { timestamp: 0.4 }])).toBe(false);
+    expect(filter?.complete([{ timestamp: 0.3 }, { timestamp: 0.1 }])).toBe(false);
+    expect(filter?.complete([{ timestamp: 0.1 }, { timestamp: NaN }, { timestamp: 0.3 }])).toBe(false);
+    expect(filter?.complete([{ timestamp: 0.1 }, { timestamp: 0.2999999 }])).toBe(true);
+    filter?.dispose();
+    expect(input._openreelSkipPacket).toBeUndefined();
+  });
+
+  it("disables filtering on non-AVC or transparent inputs and missing configuration", async () => {
+    for (const options of [
+      { codec: "hevc" as const }, { canBeTransparent: async () => true },
+      { getDecoderConfig: async () => { throw new Error("no config"); } },
+    ]) {
+      const { filter, input } = await setup(options);
+      expect(filter).toBeUndefined();
+      expect(input._openreelSkipPacket).toBeUndefined();
     }
   });
 });

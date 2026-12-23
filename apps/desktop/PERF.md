@@ -629,7 +629,7 @@ completed 1,267 keyframe lookups each on the variable-rate clip.
 
 ### Single-frame AVC seeks before a preview is ready
 
-The reader in `apps/web/src/components/editor/preview/avc-seek.ts` runs
+The paused reader in `packages/core/src/media/avc-seek.ts` runs
 only for paused reads of AVC1 Main or High profile at 3840 × 2160 pixels
 or above. It requires a four-byte length prefix, single parameter sets
 and no alpha. It can skip earlier single-slice delta packets only when
@@ -657,6 +657,36 @@ With software decoding, 40 original jumps per build fell from 245.6 to
 showed a stale frame. An extra software run hit one timeout in 12 clicks
 during a load spike. It has no matching control. The 720p preview path
 kept the same packet count in both modes.
+
+### Import filmstrips during playback
+
+Quick import shows a poster first. The background sampler waits while
+playing, scrubbing or exporting. It checks before requesting each
+timestamp and again before publishing the strip. A group already in
+flight can finish. Relinking the source cancels further requests.
+
+For supported AVC1 video the sampler checks every pending timestamp
+in the group. It keeps all reference pictures, each requested picture
+and any packet with extra NAL units or alpha. It checks the returned
+timestamps and frame count after a skip. An incomplete or failed
+selective decode retries once on a fresh input with all packets, if
+the clip still belongs to the project. Foreground imports, the first
+poster, native decoding, playback and export keep their existing paths.
+
+Run `pnpm --filter @openreel/web exec playwright test e2e/large-video-import.spec.ts --project=gpu`
+to check the first poster and three individual red flashes on blue
+video. The flashes fall on non-reference B pictures requested by the
+timeline. The test checks every thumbnail's colour and time and counts
+the packets submitted to the decoder.
+
+Across ten H.264 clips, the sampler sent 1,947 packets to WebCodecs
+instead of 3,108. All 100 thumbnails matched the full decode in pixels,
+JPEG bytes and timestamps. Repeating with accelerated decoding disabled
+gave the same packet counts and another 100 matches. The multi-slice
+clip kept every packet. The fixtures included a 1080p minute of
+long-GOP video, a 30-second 4K video, a proxy, both OpenReel trailers
+and five variations covering AVC High profile, a timestamp offset,
+rotation, multiple slices and variable frame rate.
 
 ### scrub4k p95: the proxy warm-up window (w21 f-scrub)
 

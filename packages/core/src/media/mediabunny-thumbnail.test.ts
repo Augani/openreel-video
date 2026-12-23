@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaImportService } from "./media-import-service";
 import { MediaBunnyEngine } from "./mediabunny-engine";
+import type { canSkipAvcPacket } from "./avc-seek";
 
 const native = vi.hoisted(() => ({
   claim: vi.fn().mockResolvedValue(null),
@@ -43,6 +44,70 @@ describe("background filmstrip sampling", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
+  it.each(["good", "missing", "wrong time", "error", "foreground", "replaced"])(
+    "uses a separate input to recover an incomplete AVC filmstrip (%s)", async scenario => {
+      let replaced = false;
+      const engine = new MediaBunnyEngine();
+      const disposable = {
+        type: "delta" as const, sequenceNumber: 2, timestamp: 0.2, duration: 0.1,
+        data: new Uint8Array([0, 0, 0, 2, 1, 0xa8]), sideData: {},
+      };
+      type Input = { _openreelSkipPacket?: typeof canSkipAvcPacket };
+      const attempts: boolean[] = [];
+      const dispose = vi.fn();
+      const inputs: Input[] = [];
+      const createInput = async () => {
+        const input: Input = {};
+        inputs.push(input);
+        return Object.assign(input, {
+          [Symbol.dispose]: dispose,
+          getPrimaryVideoTrack: async () => ({
+            input, codec: "avc", displayWidth: 1920, displayHeight: 1080,
+            canDecode: async () => true, canBeTransparent: async () => false,
+            getFirstTimestamp: async () => 0, computeDuration: async () => 1,
+            getDecoderConfig: async () => ({
+              codec: "avc1.4d4033",
+              description: new Uint8Array([1, 77, 64, 51, 255, 225, 0, 4, 103, 77, 64, 51, 1, 0, 2, 104, 235]),
+            }),
+          }),
+        });
+      };
+      class CanvasSink {
+        constructor(private track: { input: Input }) {}
+        async *canvasesAtTimestamps(times: Iterable<number> | AsyncIterable<number>) {
+          const skip = this.track.input._openreelSkipPacket?.(disposable, 3, [0, 1]) ?? false;
+          attempts.push(skip);
+          for await (const time of times) {
+            if (skip && time === 1) {
+              if (scenario === "replaced") replaced = true;
+              if (scenario === "missing" || replaced) { yield null; continue; }
+              if (scenario === "error") throw new Error("decode failed");
+            }
+            const wrong = skip && scenario === "wrong time" && time === 1;
+            yield { timestamp: wrong ? 0.9 : time, canvas: { width: 160, height: 90 } };
+          }
+        }
+      }
+      Object.assign(engine, { mediabunny: { CanvasSink }, createInput });
+      vi.stubGlobal("OffscreenCanvas", class {
+        getContext() { return { drawImage() {} }; }
+        async convertToBlob() { return new Blob(); }
+      });
+      let seq = 0;
+      vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:" + ++seq);
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      const background = scenario !== "foreground";
+      const results = await engine.generateThumbnails(new Blob(), 2, 160, background ? async () => !replaced : undefined);
+      const retry = ["missing", "wrong time", "error"].includes(scenario);
+      expect(attempts).toEqual(retry ? [true, false] : [background]);
+      expect(results.map(t => t.timestamp)).toEqual(replaced ? [] : [0, 1]);
+      expect(dispose).toHaveBeenCalledTimes(attempts.length);
+      expect(inputs.every(i => !i._openreelSkipPacket)).toBe(true);
+      expect(revoke).toHaveBeenCalledTimes(scenario === "wrong time" ? 2 : retry || replaced ? 1 : 0);
+      for (const result of results) expect(revoke).not.toHaveBeenCalledWith(result.dataUrl);
+    },
+  );
 
   it.each(["web", "native"])("releases partial %s results on a decoder failure", async path => {
     const { service, dispose } = setup(true);

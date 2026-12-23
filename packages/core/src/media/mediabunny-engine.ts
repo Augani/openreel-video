@@ -10,6 +10,7 @@ import type {
   FrameCacheEntry,
 } from "./types";
 import { extractAudioWav } from "./extract-audio";
+import { filterAvcFilmstrip } from "./avc-seek";
 import {
   claimNativeSource,
   isNativeContainerFile,
@@ -682,9 +683,20 @@ export class MediaBunnyEngine {
     if (native) {
       return this.nativeThumbnails(native, count, width, native.duration, waitForIdle);
     }
+    return this.decodeThumbnails(file, count, width, waitForIdle, !!waitForIdle && count > 1);
+  }
+
+  private async decodeThumbnails(
+    file: File | Blob,
+    count: number,
+    width: number,
+    waitForIdle: (() => Promise<boolean>) | undefined,
+    filterPackets: boolean,
+  ): Promise<ThumbnailResult[]> {
     const { CanvasSink } = this.mediabunny!;
     const input = await this.createInput(file);
     const thumbnails: ThumbnailResult[] = [];
+    let filter: Awaited<ReturnType<typeof filterAvcFilmstrip>>;
 
     try {
       const videoTrack = await input.getPrimaryVideoTrack();
@@ -725,6 +737,7 @@ export class MediaBunnyEngine {
           yield time;
         }
       }
+      if (filterPackets) filter = await filterAvcFilmstrip(videoTrack);
       const times = waitForIdle ? idleTimes(waitForIdle) : timestamps;
       for await (const result of sink.canvasesAtTimestamps(times)) {
         if (result) {
@@ -754,13 +767,24 @@ export class MediaBunnyEngine {
         }
       }
 
-      return thumbnails;
+      if (!filter?.skipped || (thumbnails.length === timestamps.length && filter.complete(thumbnails))) {
+        return thumbnails;
+      }
     } catch (error) {
-      discardThumbnails(thumbnails);
-      throw error;
+      if (!filter?.skipped) {
+        discardThumbnails(thumbnails);
+        throw error;
+      }
     } finally {
+      filter?.dispose();
       input[Symbol.dispose]?.();
     }
+
+    // One retry from a fresh input with every packet. A relink or closed
+    // project cancels the retry just as it cancels the next timestamp.
+    discardThumbnails(thumbnails);
+    if (!waitForIdle || !(await waitForIdle())) return [];
+    return this.decodeThumbnails(file, count, width, waitForIdle, false);
   }
 
   private async nativeThumbnails(
