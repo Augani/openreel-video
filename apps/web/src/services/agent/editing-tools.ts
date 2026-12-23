@@ -6,6 +6,7 @@ import { withProEffectDefaults } from "@openreel/core/video/pro-effects";
 import type { Effect } from "@openreel/core/types/timeline";
 import { TRANSITION_TYPES, AUDIO_EFFECT_TYPES } from "@openreel/core/types/effects";
 import { visualSchemas } from "@openreel/agent/visual-tools";
+import { pageRenderStatus, parseRenderStatusPage, renderStatusPageSchema } from "@openreel/agent/render-status-page";
 import { EditingSession } from "./editing-session";
 import { addEditingTransition, getTransitionOptions } from "./transition-tools";
 
@@ -22,7 +23,7 @@ const videoEffectGuide = Object.entries(VIDEO_EDIT_PARAM_SCHEMAS).map(([type, sc
 ).join("; ");
 const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   get_editor_state: obj({}), list_media: obj({}), list_tracks: obj({}), get_capabilities: obj({}),
-  get_render_status: obj({ fromSec: time, toSec: time, offset: num(0, Number.MAX_SAFE_INTEGER), limit: num(1, 100) }),
+  get_render_status: renderStatusPageSchema,
   list_clips: obj({ trackIndex: num(0, 99), fromSec: time, toSec: time, offset: num(0, 2000), limit: num(1, 100) }),
   get_clip: obj(clipId, ["clipId"]),
   get_transition_options: obj({ clipId: id, offset: num(0, 2000), limit: num(1, 100) }),
@@ -145,22 +146,14 @@ export async function executeEditingTool(name: string, args: Record<string, unkn
     if (!schema) throw new Error(`Unsupported workspace tool: ${name}`);
     args = normalizeVideoEffectArgs(name, args, host);
     if (name === "apply_edit_preset") args = { ...args, preset: normalizeEditPreset(args.preset) };
-    validateEditJSON(args, schema);
     if (name === "get_render_status") {
       if (!(host instanceof EditingSession)) throw new Error("Render status requires a local editing session");
-      const from = Number(args.fromSec ?? 0), to = Number(args.toSec ?? Infinity);
-      const offset = Number(args.offset ?? 0), limit = Number(args.limit ?? 50);
-      if (to <= from) throw new Error("toSec must be greater than fromSec");
-      if (!Number.isInteger(offset) || !Number.isInteger(limit)) throw new Error("offset and limit must be integers");
+      const query = parseRenderStatusPage(args);
       const { source, segments } = host.getRenderStatus();
-      const matches = segments.filter((s) => s.level !== "none" && s.end > from && s.start < to);
-      const page = matches.slice(offset, offset + limit).map(({ start, end, level, reasons }) => ({ start, end, level, reasons }));
-      return {
-        ok: true,
-        summary: `${matches.length} matching ${source} render ranges`,
-        data: { source, segments: page, total: matches.length, offset, limit, nextOffset: offset + limit < matches.length ? offset + limit : null },
-      };
+      const page = pageRenderStatus(segments, query);
+      return { ok: true, summary: `${page.total} matching ${source} render ranges`, data: { source, ...page } };
     }
+    validateEditJSON(args, schema);
     if (name === "get_transition_options") {
       const pairs = getTransitionOptions(host.getProject(), args.clipId as string | undefined);
       const offset = Number(args.offset ?? 0), limit = Number(args.limit ?? 50);
