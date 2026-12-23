@@ -1,7 +1,67 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { useEngineStore } from "../src/stores/engine-store";
 import type { useProjectStore } from "../src/stores/project-store";
 import type { useTimelineStore } from "../src/stores/timeline-store";
 import { openEditor, seek } from "./helpers";
+
+test("a background waveform cannot start another renderer or distort the native drop counter", async ({ page }) => {
+  await openEditor(page);
+  const probe = await page.evaluateHandle(() => {
+    const hook = (window as unknown as {
+      __openreelE2E: {
+        engine: typeof useEngineStore;
+        project: typeof useProjectStore;
+        timeline: typeof useTimelineStore;
+        playbackEvents(): { kind: string }[];
+      };
+    }).__openreelE2E;
+    const timeline = hook.timeline.getState;
+    const controller = hook.engine.getState().playbackController!;
+    const starts = () => hook.playbackEvents().filter(e => e.kind === "native-started").length;
+    const initial = starts();
+    // Only replace the browser's lifetime counter. Playback, the shared
+    // clock, the project subscription and the monitor are all real.
+    const { getVideoPlaybackQuality } = HTMLVideoElement.prototype;
+    let total = 12;
+    HTMLVideoElement.prototype.getVideoPlaybackQuality = function () {
+      return Object.defineProperty(getVideoPlaybackQuality.call(this), "droppedVideoFrames", { value: total });
+    };
+    timeline().play();
+    return {
+      starts: () => starts() - initial,
+      position: () => timeline().playheadPosition,
+      waveform: () => {
+        total += 2;
+        const { project } = hook.project.getState();
+        const items = project.mediaLibrary.items.map(item => ({ ...item, waveformData: new Float32Array(64) }));
+        hook.project.setState({ project: { ...project, mediaLibrary: { ...project.mediaLibrary, items } } });
+        return controller.isPlaying();
+      },
+      pause: () => timeline().pause(),
+      resume: () => timeline().play(),
+      restore: () => {
+        timeline().pause();
+        HTMLVideoElement.prototype.getVideoPlaybackQuality = getVideoPlaybackQuality;
+      },
+    };
+  });
+  try {
+    await expect.poll(() => probe.evaluate(p => p.starts())).toBe(1);
+    const position = await probe.evaluate(p => p.position());
+    expect(await probe.evaluate(p => p.waveform())).toBe(false);
+    await expect.poll(() => probe.evaluate(p => p.position())).toBeGreaterThan(position + 0.35);
+    await expect(page.getByTestId("dropped-frame-count")).toHaveText("2");
+    expect(await probe.evaluate(p => p.starts())).toBe(1);
+    await probe.evaluate(p => p.pause());
+    await expect(page.getByTestId("dropped-frame-count")).toHaveText("2");
+    await probe.evaluate(p => p.resume());
+    await expect.poll(() => probe.evaluate(p => p.starts())).toBe(2);
+    await expect(page.getByTestId("dropped-frame-count")).toHaveText("0");
+  } finally {
+    await probe.evaluate(p => p.restore());
+    await probe.dispose();
+  }
+});
 
 test("pause and resume while the first native play is still pending", async ({ page }) => {
   await openEditor(page);

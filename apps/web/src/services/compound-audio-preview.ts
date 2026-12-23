@@ -10,7 +10,7 @@ import {
   type Project,
   type Track,
 } from "@openreel/core";
-import { sameProjectForPlayback } from "../components/editor/preview/playback-project";
+import { sameProjectForPlayback } from "../utils/playback-project";
 
 export interface CompoundAudioOwner {
   project: Project;

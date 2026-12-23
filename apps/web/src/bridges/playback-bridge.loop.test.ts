@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MasterTimelineClock } from "@openreel/core";
+import { MasterTimelineClock, type Project } from "@openreel/core";
 import { PlaybackBridge } from "./playback-bridge";
 import { useTimelineStore } from "../stores/timeline-store";
 
-const mocks = vi.hoisted(() => ({ engine: vi.fn(), project: vi.fn(), subscribe: vi.fn(() => vi.fn()) }));
+const mocks = vi.hoisted(() => ({
+  engine: vi.fn(),
+  project: vi.fn(),
+  subscribe: vi.fn((_select: unknown, _update: (next: Project, previous: Project) => void) => vi.fn()),
+}));
 vi.mock("../stores/engine-store", () => ({ useEngineStore: { getState: mocks.engine, setState: vi.fn() } }));
 vi.mock("../stores/project-store", () => ({ useProjectStore: { getState: mocks.project, subscribe: mocks.subscribe } }));
 
@@ -29,7 +33,9 @@ beforeEach(async () => {
     getMasterClock: () => clock,
     getRealtimeAudioGraph: () => audio,
     getIsScrubbing: () => false,
-    play: () => clock.play(),
+    play: vi.fn(() => clock.play()),
+    scrubTo: vi.fn(),
+    isPlaying: vi.fn(() => false),
     seek: async (time: number) => { clock.seek(time); },
   };
   mocks.engine.mockReturnValue({ initialized: true, playbackController: controller });
@@ -42,6 +48,48 @@ afterEach(() => {
   clock.dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("PlaybackBridge project updates", () => {
+  const before = {
+    id: "test", timeline: { duration: 10 },
+    mediaLibrary: { items: [{ id: "a", waveformData: null, thumbnailUrl: null }] },
+  } as unknown as Project;
+
+  it.each([
+    { waveformData: new Float32Array(64) },
+    { filmstripThumbnails: [{ timestamp: 0, url: "blob:strip" }] },
+    { thumbnailUrl: "blob:poster" },
+  ])("leaves the clock, audio and controller alone for background media updates", async fields => {
+    const { playbackController: controller } = mocks.engine();
+    const update = mocks.subscribe.mock.calls[0][1];
+    useTimelineStore.getState().play();
+    await clock.play();
+    const item = { ...before.mediaLibrary.items[0], ...fields };
+    const after = { ...before, mediaLibrary: { ...before.mediaLibrary, items: [item] } };
+    controller.setProject.mockClear();
+    const seek = vi.spyOn(clock, "seek");
+    update(after, before);
+    expect(controller.setProject).not.toHaveBeenCalled();
+    expect(controller.scrubTo).not.toHaveBeenCalled();
+    expect(controller.play).not.toHaveBeenCalled();
+    expect(seek).not.toHaveBeenCalled();
+    expect(audio.seekTo).not.toHaveBeenCalled();
+    expect(clock.isPlaying).toBe(true);
+  });
+
+  it.each([false, true])("resumes a real change only when the controller owned playback (%s)", owned => {
+    useTimelineStore.getState().play();
+    const { playbackController: controller } = mocks.engine();
+    controller.isPlaying.mockReturnValue(owned);
+    const update = mocks.subscribe.mock.calls[0][1];
+    const edit = { ...before };
+    update(edit, before);
+    expect(controller.setProject).toHaveBeenLastCalledWith(edit);
+    expect(controller.scrubTo).toHaveBeenCalledOnce();
+    expect(controller.play).toHaveBeenCalledTimes(owned ? 1 : 0);
+    expect(useTimelineStore.getState().playbackState).toBe("playing");
+  });
 });
 
 describe("PlaybackBridge preview loops", () => {

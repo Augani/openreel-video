@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { MediaItem, Project } from "@openreel/core";
-import { sameProjectForPlayback, useStablePlaybackProject } from "./playback-project";
+import { sameProjectForPlayback } from "../../../utils/playback-project";
+import { useStablePlaybackProject } from "./playback-project";
 
 const item = (id: string, extra: Record<string, unknown> = {}): MediaItem =>
   ({ id, name: `${id}.mp4`, type: "video", blob: null, fileHandle: null, metadata: { width: 3840 }, thumbnailUrl: null, waveformData: null, ...extra }) as unknown as MediaItem;
@@ -50,6 +51,31 @@ describe("sameProjectForPlayback", () => {
 });
 
 describe("useStablePlaybackProject", () => {
+  it("does not compare every media item again on each playback tick", () => {
+    const before = project([item("a")]);
+    const original = before.mediaLibrary.items[0];
+    let reads = 0;
+    const updated = {
+      ...original,
+      get name() { reads++; return original.name; },
+      thumbnailUrl: "blob:poster",
+    };
+    const after = { ...before, mediaLibrary: { ...before.mediaLibrary, items: [updated] } } as Project;
+    const { result, rerender } = renderHook(({ p }) => useStablePlaybackProject(p), { initialProps: { p: before } });
+    rerender({ p: after });
+    expect(result.current).toBe(before);
+    expect(reads).toBeGreaterThan(0);
+    const initialReads = reads;
+    for (let i = 0; i < 5; i++) rerender({ p: after });
+    expect(reads).toBe(initialReads);
+
+    // A later shallow publish can signal a real in-place edit. Compare to
+    // the last input, even though the monitor still holds the old project.
+    const edit = { ...after };
+    rerender({ p: edit });
+    expect(result.current).toBe(edit);
+  });
+
   it("keeps the identity across waveform writes and follows real edits", () => {
     const a = project([item("a")]);
     const waveform = { ...a, mediaLibrary: { ...a.mediaLibrary, items: [withFields(a.mediaLibrary.items[0], { waveformData: new Float32Array(2) })] } } as Project;

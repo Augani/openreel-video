@@ -1,5 +1,51 @@
 import { describe, expect, it, vi } from "vitest";
-import { IntervalGate, NativeFrameGate, VideoFrameTokens } from "./native-frame-gate";
+import { IntervalGate, NativeFrameDrops, NativeFrameGate, VideoFrameTokens } from "./native-frame-gate";
+
+describe("native dropped frames", () => {
+  it("counts the active video's new drops once and includes the last interval on pause", () => {
+    const count = vi.fn();
+    const tracker = new NativeFrameDrops(count);
+    let total = 8;
+    const read = vi.fn(() => ({ droppedVideoFrames: total }));
+    const video = { getVideoPlaybackQuality: read } as unknown as HTMLVideoElement;
+    tracker.observe(video, 100);
+    total += 3;
+    tracker.observe(video, 120);
+    expect(read).toHaveBeenCalledOnce();
+    tracker.observe(video, 350);
+    tracker.observe(video, 600);
+    expect(count.mock.calls).toEqual([[3]]);
+    total += 1;
+    tracker.finish();
+    tracker.finish();
+    expect(count.mock.calls).toEqual([[3], [1]]);
+    // A cached element can accumulate more drops outside the next run.
+    total = 25;
+    tracker.observe(video, 700);
+    tracker.finish();
+    expect(count.mock.calls).toEqual([[3], [1]]);
+  });
+
+  it("takes a fresh baseline on cuts, counter resets and unavailable samples", () => {
+    const count = vi.fn();
+    const tracker = new NativeFrameDrops(count);
+    let a = 3;
+    let b = 30;
+    const one = { getVideoPlaybackQuality: () => ({ droppedVideoFrames: a }) } as HTMLVideoElement;
+    const two = { getVideoPlaybackQuality: () => ({ droppedVideoFrames: b }) } as HTMLVideoElement;
+    tracker.observe(one, 0);
+    a++;
+    tracker.observe(two, 20);
+    b = 1;
+    tracker.observe(two, 400);
+    b += 2;
+    tracker.observe(two, 700);
+    tracker.observe({} as HTMLVideoElement, 710);
+    tracker.observe({ getVideoPlaybackQuality: () => { throw new Error("not available"); } } as unknown as HTMLVideoElement, 720);
+    tracker.finish();
+    expect(count.mock.calls).toEqual([[1], [2]]);
+  });
+});
 
 function fakeVideo(withApi = true) {
   const callbacks = new Map<number, () => void>();

@@ -4,6 +4,7 @@ import { useTimelineStore, type PlaybackState } from "../stores/timeline-store";
 import { useEngineStore } from "../stores/engine-store";
 import { useProjectStore } from "../stores/project-store";
 import { resolvePlaybackLoop, resolvePlaybackStart, type PlaybackLoopRange } from "../utils/playback-loop";
+import { sameProjectForPlayback } from "../utils/playback-project";
 
 interface TrackAudibility {
   trackId: string;
@@ -185,10 +186,14 @@ export class PlaybackBridge {
   private setupProjectSubscription(): void {
     this.unsubscribeTimelineStore = useProjectStore.subscribe(
       (state) => state.project,
-      (project) => {
+      (project, previous) => {
+        // A poster or waveform arriving must not seek the shared clock,
+        // restart audio or turn on a second video renderer behind Preview.
+        if (sameProjectForPlayback(previous, project)) return;
         if (this.playbackController) {
           const timelineStore = useTimelineStore.getState();
           const wasPlaying = timelineStore.playbackState === "playing";
+          const resumeController = wasPlaying && this.playbackController.isPlaying();
           const duration = useProjectStore.getState().getTimelineDuration();
           const currentTime = wasPlaying ? resolvePlaybackStart(
             timelineStore.playheadPosition,
@@ -197,14 +202,19 @@ export class PlaybackBridge {
           ) : timelineStore.playheadPosition;
 
           this.isUpdatingProject = true;
-          this.playbackController.setProject(project);
-          this.isUpdatingProject = false;
+          try {
+            this.playbackController.setProject(project);
+          } finally {
+            this.isUpdatingProject = false;
+          }
           this.syncLoop();
 
           this.playbackController.scrubTo(currentTime);
           // Explicitly restore position — scrubTo may be blocked by isScrubbing
           timelineStore.setPlayheadPosition(currentTime);
-          if (wasPlaying) {
+          // Preview and the controller can use the same clock. Resume
+          // controller-driven playback only if it was running before the edit.
+          if (resumeController) {
             this.playbackController.play();
           }
         }

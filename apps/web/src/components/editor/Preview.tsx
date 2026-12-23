@@ -165,7 +165,7 @@ import { ProxyToggleButton } from "./preview/ProxyToggleButton";
 
 import { useMaskPenStore } from "../../stores/mask-pen-store";
 import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, playbackSinkSize } from "./preview/playback-sink-size";
-import { IntervalGate, NativeFrameGate, VideoFrameTokens } from "./preview/native-frame-gate";
+import { IntervalGate, NativeFrameDrops, NativeFrameGate, VideoFrameTokens } from "./preview/native-frame-gate";
 import { isColorBypassed } from "./preview/program-frame-control";
 import { DecoderRefusals, admitDecoder, decoderLimitActive, decoderLimitMessage, noticeAfterFailedProxy, precheckDecoder, requestProxyFallback, syncProxyOutcomes, type ProxyFallbackResult, type ProxyRequestLedger } from "./preview/decoder-refusals";
 import { proxiesOn, queueProxies } from "../../services/proxy-ingest";
@@ -213,7 +213,8 @@ import { isLookaheadStale, planLookahead, PLAYBACK_LOOKAHEAD_S } from "./preview
 import { indexNativeVideos } from "./preview/playback-clip-plan";
 import { createPlaybackStills } from "./preview/playback-stills";
 import { recordPlaybackEvent, startFrameWatchdog, tracePlaybackLoopGap, tracePlaybackStage } from "./preview/playback-watchdog";
-import { sameProjectForPlayback, useStablePlaybackProject } from "./preview/playback-project";
+import { sameProjectForPlayback } from "../../utils/playback-project";
+import { useStablePlaybackProject } from "./preview/playback-project";
 import type {
   GSAPMotionPathPoint,
   MotionPathConfig,
@@ -4177,6 +4178,7 @@ export const Preview: React.FC = () => {
 
       const frameTokens = new VideoFrameTokens();
       const frameGate = new NativeFrameGate();
+      const drops = new NativeFrameDrops(count => sharedDroppedFrames.increment(count));
       const lastGoodCopyGate = new IntervalGate(500);
 
       const imageBitmapCache = nativeImageBitmapCacheRef.current;
@@ -4347,6 +4349,7 @@ export const Preview: React.FC = () => {
         if (upcoming) keep.add(nativeVideoCacheId(upcoming.clip));
         for (const [cacheId, entry] of [...videoCache]) {
           if (keep.has(cacheId) || loadingVideos.has(cacheId)) continue;
+          drops.finish(entry.video);
           releaseVideoElement(entry);
           videoCache.delete(cacheId);
         }
@@ -4439,6 +4442,7 @@ export const Preview: React.FC = () => {
       };
 
       const playVideoElement = async (video: HTMLVideoElement): Promise<void> => {
+        drops.observe(video, performance.now());
         video.playbackRate = rateRef.current;
         if (!video.paused) {
           return;
@@ -4651,6 +4655,7 @@ export const Preview: React.FC = () => {
         const activeClip = findClipAtTime(currentPlayhead);
 
         if (!activeClip) {
+          drops.finish();
           fillPreviewBackground(
             ctx,
             playheadPositionRef.current,
@@ -4967,6 +4972,7 @@ export const Preview: React.FC = () => {
         nativePlaybackActiveRef.current = false;
         if (rafId) cancelAnimationFrame(rafId);
         frameTokens.dispose();
+        drops.finish();
 
         if (preserveCaches) {
           for (const [, entry] of videoCache) {
@@ -4996,6 +5002,7 @@ export const Preview: React.FC = () => {
       // play() can start the decoder before its promise settles. Give the
       // effect ownership now so a pause can stop this session immediately.
       registerStop(cleanup);
+      sharedDroppedFrames.reset();
       if (activeStartClip) {
         const startupCacheId = getVidstabEngine().hasStabilized(
           activeStartClip.clip.id,
