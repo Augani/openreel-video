@@ -19,6 +19,32 @@ const transitions: LookaheadTransition[] = [
 ];
 
 describe("planLookahead", () => {
+  it("preserves clip order when a transition and another clip need a decoder together", () => {
+    const plan = planLookahead({
+      tracks: [{ clips: [clip("a", 0, 12), clip("b", 12, 1), clip("overlay", 11.5, 0.5)] }],
+      transitionsByTrack: [[transitions[0]]], time: 11, horizonS: 0.5,
+      transitionWindow: centred, isDecodable: decodable,
+    });
+    expect(plan.clips.map(c => [c.clipId, c.reason])).toEqual([["b", "transition"], ["overlay", "start"]]);
+  });
+
+  it("skips distant, past and orphaned transitions before resolving the sources", () => {
+    const clips = Array.from({ length: 1500 }, (_, i) => clip(String(i), i, 1));
+    const cuts = Array.from({ length: 300 }, (_, i) => ({
+      id: "t" + i, type: "crossfade", clipAId: String(i * 5), clipBId: String(i * 5 + 1),
+    }));
+    cuts.push({ id: "gone", type: "crossfade", clipAId: "200", clipBId: "deleted" });
+    const checked = new Set<string>();
+    const plan = planLookahead({
+      tracks: [{ clips }], transitionsByTrack: [cuts], time: 200.1, horizonS: 0.8,
+      transitionWindow: centred,
+      isDecodable: candidate => { checked.add(candidate.id); return true; },
+    });
+    expect([...checked]).toEqual(["200", "201"]);
+    expect(plan.transitions.map(t => t.transitionId)).toEqual(["t40"]);
+    expect(plan.clips.map(c => c.clipId)).toEqual(["201"]);
+  });
+
   it("resolves only nearby media in a large sequence without transitions", () => {
     const clips = Array.from({ length: 4000 }, (_, i) => clip(String(i), i, 1));
     const checked: string[] = [];

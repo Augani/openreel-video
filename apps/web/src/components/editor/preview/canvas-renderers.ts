@@ -1,4 +1,5 @@
 import { currentBurnInSource } from "../../../utils/burn-in-source";
+import { findIndexedItem } from "../../../utils/indexed-item";
 import { useProjectStore } from "../../../stores/project-store";
 import {
   titleEngine,
@@ -2158,57 +2159,57 @@ export const getTransitionAtTime = (
       const transitions = transitionBridge.getTransitionsForTrack(track.id);
 
       for (const transition of transitions) {
-        const clipA = track.clips.find((c) => c.id === transition.clipAId);
+        const clipA = findIndexedItem(track.clips, transition.clipAId);
+        if (
+          !clipA ||
+          !transitionBridge.isTimeInTransition(
+            transition,
+            clipA as Parameters<typeof transitionBridge.isTimeInTransition>[1],
+            time,
+          )
+        ) continue;
+
         const clipB = transition.clipBId
-          ? track.clips.find((c) => c.id === transition.clipBId)
+          ? findIndexedItem(track.clips, transition.clipBId)
           : undefined;
 
         if (
-          !clipA ||
           !isEligibleClip(clipA) ||
           (transition.clipBId && (!clipB || !isEligibleClip(clipB)))
         ) {
           continue;
         }
 
-        if (
-          transitionBridge.isTimeInTransition(
-            transition,
-            clipA as Parameters<typeof transitionBridge.isTimeInTransition>[1],
-            time,
-          )
-        ) {
-          const progress = transitionBridge.calculateProgress(
-            transition,
-            clipA as Parameters<typeof transitionBridge.calculateProgress>[1],
-            time,
-          );
-          return {
-            clipA: {
-              id: clipA.id,
-              startTime: clipA.startTime,
-              duration: clipA.duration,
-              mediaId: clipA.mediaId,
-              inPoint: clipA.inPoint,
-              effects: clipA.effects,
-              keyframes: clipA.keyframes,
-            },
-            clipB: clipB
-              ? {
-                  id: clipB.id,
-                  startTime: clipB.startTime,
-                  duration: clipB.duration,
-                  mediaId: clipB.mediaId,
-                  inPoint: clipB.inPoint,
-                  effects: clipB.effects,
-                  keyframes: clipB.keyframes,
-                }
-              : null,
-            edge: transition.edge,
-            transitionId: transition.id,
-            progress,
-          };
-        }
+        const progress = transitionBridge.calculateProgress(
+          transition,
+          clipA as Parameters<typeof transitionBridge.calculateProgress>[1],
+          time,
+        );
+        return {
+          clipA: {
+            id: clipA.id,
+            startTime: clipA.startTime,
+            duration: clipA.duration,
+            mediaId: clipA.mediaId,
+            inPoint: clipA.inPoint,
+            effects: clipA.effects,
+            keyframes: clipA.keyframes,
+          },
+          clipB: clipB
+            ? {
+                id: clipB.id,
+                startTime: clipB.startTime,
+                duration: clipB.duration,
+                mediaId: clipB.mediaId,
+                inPoint: clipB.inPoint,
+                effects: clipB.effects,
+                keyframes: clipB.keyframes,
+              }
+            : null,
+          edge: transition.edge,
+          transitionId: transition.id,
+          progress,
+        };
       }
     }
 

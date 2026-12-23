@@ -1,15 +1,47 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   drawFrameWithTransform,
+  getTransitionAtTime,
   getAnimatedTransform,
   renderShapeClipToCanvas,
   renderTextClipToCanvas,
 } from "./canvas-renderers";
 import { DEFAULT_TRANSFORM, type ClipTransform } from "./types";
-import { titleEngine, type Keyframe, type SVGClip, type TextClip } from "@openreel/core";
+import { titleEngine, type Clip, type Keyframe, type SVGClip, type TextClip } from "@openreel/core";
+import { getTransitionBridge } from "../../../bridges/transition-bridge";
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("getTransitionAtTime", () => {
+  it("resolves media only inside a transition and uses the current track snapshot", () => {
+    const clips = Array.from({ length: 600 }, (_, i) => ({
+      id: String(i), mediaId: "m" + i, startTime: i, duration: 1,
+    } as Clip));
+    const track = { id: "track", type: "video", clips };
+    const bridge = getTransitionBridge();
+    vi.spyOn(bridge, "isInitialized").mockReturnValue(true);
+    vi.spyOn(bridge, "getTransitionsForTrack").mockReturnValue(
+      clips.slice(1).map((clip, i) => ({
+        id: "t" + i, type: "crossfade" as const, params: {}, duration: 0.5,
+        clipAId: clips[i].id, clipBId: clip.id,
+      })),
+    );
+    vi.spyOn(bridge, "isTimeInTransition").mockImplementation((_, outgoing, time) =>
+      Math.abs(outgoing.startTime + outgoing.duration - time) <= 0.25,
+    );
+    vi.spyOn(bridge, "calculateProgress").mockReturnValue(0.5);
+    const eligible = vi.fn(() => true);
+    expect(getTransitionAtTime(555.5, [track], eligible)).toBeNull();
+    expect(eligible).not.toHaveBeenCalled();
+    expect(getTransitionAtTime(555, [track], eligible)?.clipB?.mediaId).toBe("m555");
+    expect(eligible).toHaveBeenCalledTimes(2);
+    clips[555] = { ...clips[555], mediaId: "replacement" };
+    expect(getTransitionAtTime(555, [track])?.clipB?.mediaId).toBe("replacement");
+    const shortened = { ...track, clips: clips.slice(0, 555) };
+    expect(getTransitionAtTime(555, [shortened])).toBeNull();
+  });
 });
 
 describe("getAnimatedTransform", () => {

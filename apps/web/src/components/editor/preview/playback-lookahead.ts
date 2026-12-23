@@ -1,3 +1,5 @@
+import { findIndexedItem } from "../../../utils/indexed-item";
+
 /**
  * Look-ahead scheduling for playback (the Premiere "pre-roll" behaviour).
  *
@@ -73,43 +75,47 @@ export interface LookaheadPlan {
 export function planLookahead(input: LookaheadPlanInput): LookaheadPlan {
   const horizon = input.horizonS ?? PLAYBACK_LOOKAHEAD_S;
   const { time } = input;
-  const byClip = new Map<string, LookaheadTarget>();
+  const clips: LookaheadTarget[] = [];
   const transitions: TransitionWarmTarget[] = [];
-
-  // The earliest moment each clip is needed, over its own start and every transition that shows it first.
-  const note = (target: LookaheadTarget) => {
-    const known = byClip.get(target.clipId);
-    if (!known || target.needAt < known.needAt) byClip.set(target.clipId, target);
-  };
 
   input.tracks.forEach((track, trackIndex) => {
     if (track.hidden) return;
-    for (const clip of track.clips) {
-      // A later clip can still enter early through the transition pass below.
-      // Avoid resolving media and allocating targets for the rest of the edit.
-      if (clip.startTime <= time || clip.startTime - time > horizon) continue;
-      if (!input.isDecodable(clip)) continue;
-      note({ clipId: clip.id, trackIndex, needAt: clip.startTime, reason: "start" });
-    }
+    let early: Map<string, LookaheadTarget> | undefined;
     for (const transition of input.transitionsByTrack[trackIndex] ?? []) {
-      const clipA = track.clips.find((c) => c.id === transition.clipAId);
-      const clipB = transition.clipBId ? track.clips.find((c) => c.id === transition.clipBId) : undefined;
-      if (!clipA || !clipB || !input.isDecodable(clipA) || !input.isDecodable(clipB)) continue;
+      if (!transition.clipBId) continue;
+      const clipA = findIndexedItem(track.clips, transition.clipAId);
+      const clipB = findIndexedItem(track.clips, transition.clipBId);
+      if (!clipA || !clipB) continue;
       const { start } = input.transitionWindow(transition, clipA);
+      if (start - time > horizon) continue;
+      // Keep a transition already in progress eligible to displace the
+      // incoming clip's ordinary start, even before the cut itself.
+      if (start <= time && clipB.startTime <= time) continue;
+      if (!input.isDecodable(clipA) || !input.isDecodable(clipB)) continue;
       // The outgoing clip is on screen before the transition begins; only the incoming clip is pulled forward.
-      if (start < clipB.startTime) note({ clipId: clipB.id, trackIndex, needAt: start, reason: "transition", transitionId: transition.id });
+      if (start < clipB.startTime && start < (early?.get(clipB.id)?.needAt ?? Infinity)) {
+        early ??= new Map();
+        early.set(clipB.id, { clipId: clipB.id, trackIndex, needAt: start, reason: "transition", transitionId: transition.id });
+      }
       if (start > time && start - time <= horizon) {
         transitions.push({ transitionId: transition.id, type: transition.type, clipAId: clipA.id, clipBId: clipB.id, trackIndex, needAt: start });
       }
     }
+    // Emit in track order so a clip pulled forward by a transition keeps
+    // its place when two clips need the last available decoder at once.
+    for (const clip of track.clips) {
+      const incoming = early?.get(clip.id);
+      if (incoming) {
+        if (incoming.needAt > time) clips.push(incoming);
+        continue;
+      }
+      if (clip.startTime <= time || clip.startTime - time > horizon) continue;
+      if (!input.isDecodable(clip)) continue;
+      clips.push({ clipId: clip.id, trackIndex, needAt: clip.startTime, reason: "start" });
+    }
   });
 
-  // Already needed (the frame loop opens it on demand) or too far away to open yet.
-  for (const [id, target] of byClip) {
-    if (target.needAt <= time || target.needAt - time > horizon) byClip.delete(id);
-  }
-
-  const clips = [...byClip.values()].sort((a, b) => a.needAt - b.needAt || a.trackIndex - b.trackIndex);
+  clips.sort((a, b) => a.needAt - b.needAt || a.trackIndex - b.trackIndex);
   transitions.sort((a, b) => a.needAt - b.needAt || a.trackIndex - b.trackIndex);
   return { clips, transitions };
 }
