@@ -22,6 +22,7 @@ const videoEffectGuide = Object.entries(VIDEO_EDIT_PARAM_SCHEMAS).map(([type, sc
 ).join("; ");
 const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   get_editor_state: obj({}), list_media: obj({}), list_tracks: obj({}), get_capabilities: obj({}),
+  get_render_status: obj({ fromSec: time, toSec: time, offset: num(0, Number.MAX_SAFE_INTEGER), limit: num(1, 100) }),
   list_clips: obj({ trackIndex: num(0, 99), fromSec: time, toSec: time, offset: num(0, 2000), limit: num(1, 100) }),
   get_clip: obj(clipId, ["clipId"]),
   get_transition_options: obj({ clipId: id, offset: num(0, 2000), limit: num(1, 100) }),
@@ -80,6 +81,7 @@ const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   inspect_preview: visualSchemas.inspect_frames, open_export: obj({}),
 };
 const SPECIAL_DESCRIPTIONS: Record<string, string> = {
+  get_render_status: "Read cached, light and heavy ranges anywhere on the timeline. Optional fromSec (inclusive) and toSec (exclusive) select overlapping segments. Plain media is omitted. Follow nextOffset for more results (default 50, maximum 100). Pending edits use draft estimates without live cache data.",
   get_transition_options: "List adjacent clip pairs on unlocked tracks, in chronological order, with cutTime and maxDuration. Optional clipId restricts pairs to that clip. Use these stable clipAId/clipBId values for add_transition; the list reflects all pending draft edits. Supports offset/limit paging.",
   add_transition: "Add a rendered transition to two adjacent timeline clips on the same unlocked track. Inspect get_transition_options first. Clip IDs are sorted into timeline order; duration is shortened to fit the shorter clip, with the actual duration returned. Gaps, overlaps and cross-track pairs are rejected without moving or trimming clips. If a rejected preflight returns error.retryOf, correct the arguments and include that retryOf value so the pending request can be resolved before commit.",
   list_media: "List imported source assets with mediaId (the id field), type and duration. Library assets are not timeline clips. Use add_clip to place an asset on the timeline before trimming, splitting or applying effects.",
@@ -144,6 +146,21 @@ export async function executeEditingTool(name: string, args: Record<string, unkn
     args = normalizeVideoEffectArgs(name, args, host);
     if (name === "apply_edit_preset") args = { ...args, preset: normalizeEditPreset(args.preset) };
     validateEditJSON(args, schema);
+    if (name === "get_render_status") {
+      if (!(host instanceof EditingSession)) throw new Error("Render status requires a local editing session");
+      const from = Number(args.fromSec ?? 0), to = Number(args.toSec ?? Infinity);
+      const offset = Number(args.offset ?? 0), limit = Number(args.limit ?? 50);
+      if (to <= from) throw new Error("toSec must be greater than fromSec");
+      if (!Number.isInteger(offset) || !Number.isInteger(limit)) throw new Error("offset and limit must be integers");
+      const { source, segments } = host.getRenderStatus();
+      const matches = segments.filter((s) => s.level !== "none" && s.end > from && s.start < to);
+      const page = matches.slice(offset, offset + limit).map(({ start, end, level, reasons }) => ({ start, end, level, reasons }));
+      return {
+        ok: true,
+        summary: `${matches.length} matching ${source} render ranges`,
+        data: { source, segments: page, total: matches.length, offset, limit, nextOffset: offset + limit < matches.length ? offset + limit : null },
+      };
+    }
     if (name === "get_transition_options") {
       const pairs = getTransitionOptions(host.getProject(), args.clipId as string | undefined);
       const offset = Number(args.offset ?? 0), limit = Number(args.limit ?? 50);
