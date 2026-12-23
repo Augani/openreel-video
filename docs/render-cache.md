@@ -15,6 +15,11 @@ Commands (Sequence menu, shortcuts, agent tools): **Render In to Out** (Enter; I
 **Delete render files**. Progress and Cancel show in the timeline toolbar and as a "Render previews" row in the
 background-task panel. Agent tools: `render_in_to_out` (with `effectsOnly`), `delete_render_files`, `get_render_status`.
 
+With **Render in background when idle** enabled, scrolling or zooming the timeline
+interrupts automatic preview rendering. Once navigation stops, OpenReel waits
+three seconds before it can resume. Scrolling and zooming leave a manually
+canceled job paused. Explicit **Render In to Out** commands keep running.
+
 ## Check a section with an agent
 
 Ask the in-app agent to check render status at a particular time, or call
