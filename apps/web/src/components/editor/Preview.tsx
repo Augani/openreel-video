@@ -210,8 +210,8 @@ import {
 import { useMemoryPolicy } from "../../hooks/use-memory-policy";
 import { FrameDecodeTimeoutError, withDecodeDeadline } from "./preview/decode-deadline";
 import { isLookaheadStale, planLookahead, PLAYBACK_LOOKAHEAD_S } from "./preview/playback-lookahead";
-import { indexNativeVideos } from "./preview/native-clip-plan";
-import { createNativeStills } from "./preview/native-stills";
+import { indexNativeVideos } from "./preview/playback-clip-plan";
+import { createPlaybackStills } from "./preview/playback-stills";
 import { recordPlaybackEvent, startFrameWatchdog, tracePlaybackLoopGap, tracePlaybackStage } from "./preview/playback-watchdog";
 import { sameProjectForPlayback, useStablePlaybackProject } from "./preview/playback-project";
 import type {
@@ -248,7 +248,7 @@ interface GPULayer {
 }
 
 type PreviewClip = Track["clips"][number];
-interface NativeClipEntry {
+interface PlaybackClipEntry {
   clip: PreviewClip;
   mediaItem: MediaItem;
   trackIndex: number;
@@ -1993,7 +1993,6 @@ export const Preview: React.FC = () => {
   >(new Map());
 
   const imageBitmapCacheRef = useRef<PreviewBitmapCache>(createBitmapCache(0.4));
-  const failedImageDecodesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     rateRef.current = playbackRate;
@@ -4030,8 +4029,8 @@ export const Preview: React.FC = () => {
       startPosition: number,
     ): {
       canUse: boolean;
-      clips: NativeClipEntry[];
-      imageClips?: NativeClipEntry[];
+      clips: PlaybackClipEntry[];
+      imageClips?: PlaybackClipEntry[];
     } => {
       const tracks = timelineTracks;
       // The video element draws display-referred pixels; ACES mode renders every frame through the float compositor.
@@ -4049,8 +4048,8 @@ export const Preview: React.FC = () => {
       ) {
         return { canUse: false, clips: [] };
       }
-      const allVideoClips: NativeClipEntry[] = [];
-      const imageClips: NativeClipEntry[] = [];
+      const allVideoClips: PlaybackClipEntry[] = [];
+      const imageClips: PlaybackClipEntry[] = [];
       const speedEngine = getSpeedEngine();
 
       for (const [trackIndex, track] of tracks.entries()) {
@@ -4153,8 +4152,8 @@ export const Preview: React.FC = () => {
   // Start native video playback using hardware-accelerated video elements (handles multiple clips)
   const startNativeVideoPlayback = useCallback(
     async (
-      clips: NativeClipEntry[],
-      imageClips: NativeClipEntry[],
+      clips: PlaybackClipEntry[],
+      imageClips: PlaybackClipEntry[],
       startPosition: number,
       onEnd: () => void,
       shouldContinue: () => boolean,
@@ -4181,10 +4180,10 @@ export const Preview: React.FC = () => {
       const lastGoodCopyGate = new IntervalGate(500);
 
       const imageBitmapCache = nativeImageBitmapCacheRef.current;
-      const stills = createNativeStills(imageClips, imageBitmapCache, isCurrentPlayback);
+      const stills = createPlaybackStills(imageClips, imageBitmapCache, isCurrentPlayback);
       const { at: findClipAtTime, next: findNextNativeClip, byId: findNativeClipById } =
         indexNativeVideos(clips);
-      const latest = (entry: NativeClipEntry) => {
+      const latest = (entry: PlaybackClipEntry) => {
         const tracks = timelineTracksRef.current;
         const current = tracks[entry.trackIndex]?.clips[entry.clipIndex];
         if (current?.id === entry.clip.id) return current;
@@ -4196,7 +4195,7 @@ export const Preview: React.FC = () => {
         return entry.clip;
       };
       const drawStills = (
-        visible: readonly NativeClipEntry[],
+        visible: readonly PlaybackClipEntry[],
         time: number,
         videoTrack = -1,
         foreground = false,
@@ -5776,30 +5775,6 @@ export const Preview: React.FC = () => {
       }
     };
 
-    const preCacheAllImageBitmaps = async () => {
-      const tracks = timelineTracksRef.current;
-      const visualTracks = tracks.filter((track) => !track.hidden);
-
-      for (const track of visualTracks) {
-        for (const clip of track.clips) {
-          if (imageBitmapCacheRef.current.has(clip.id)) continue;
-
-          const mediaItem = getMediaItem(clip.mediaId);
-          if (mediaItem?.type === "image" && mediaItem.blob) {
-            try {
-              const bitmap = await createMediaImageBitmap(mediaItem);
-              imageBitmapCacheRef.current.set(clip.id, bitmap);
-            } catch (error) {
-              console.warn(
-                `[Preview] Failed to pre-cache image clip ${clip.id}:`,
-                error,
-              );
-            }
-          }
-        }
-      }
-    };
-
     const startMultiTrackPlayback = async () => {
       // Restore and decode the first cached frames alongside the media resources.
       // Starting the audio clock first can skip an entire short cached range.
@@ -5841,10 +5816,20 @@ export const Preview: React.FC = () => {
         return;
       }
 
-      preCacheAllImageBitmaps().catch((error) => {
-        console.warn("[Preview] Image warmup failed:", error);
-      });
-
+      const photos: PlaybackClipEntry[] = [];
+      if (project.mediaLibrary.items.some(item => item.type === "image")) {
+        for (const [trackIndex, track] of timelineTracksRef.current.entries()) {
+          if (track.hidden) continue;
+          for (const [clipIndex, clip] of track.clips.entries()) {
+            const mediaItem = getMediaItem(clip.mediaId);
+            if (mediaItem?.type === "image") photos.push({ clip, clipIndex, trackIndex, mediaItem });
+          }
+        }
+      }
+      const stills = createPlaybackStills(photos, imageBitmapCacheRef.current, () => isActive);
+      // Start decoding only this frame's images alongside the video decoders.
+      // Pre-rendered playback can defer them until the first live frame.
+      const firstPhotos = cacheReady ? undefined : stills.prime(playbackStartPosition);
       await openClipResources(initialClips);
       if (!isActive) return;
 
@@ -5887,7 +5872,11 @@ export const Preview: React.FC = () => {
         });
       }
 
-      await Promise.all([compoundAudioPreview.prepareAt(project, playbackStartPosition), cacheReady]);
+      await Promise.all([
+        compoundAudioPreview.prepareAt(project, playbackStartPosition),
+        cacheReady,
+        firstPhotos,
+      ]);
       if (!isActive) return;
       await audioGraph.resume();
       // A suspended audio device can finish resuming after Pause and even
@@ -6031,6 +6020,7 @@ export const Preview: React.FC = () => {
           lastCachedFrameIndex = -1;
 
           const activeClips = findAllClipsAtTime(currentPlayhead);
+          const visiblePhotos = stills.at(currentPlayhead);
           const currentTextClips = getActiveTextClips(
             allTextClipsRef.current,
             currentPlayhead,
@@ -6479,24 +6469,10 @@ export const Preview: React.FC = () => {
 
             const clipMedia = getMediaItem(clip.mediaId);
             if (clipMedia?.type === "image") {
-              let cachedBitmap = imageBitmapCacheRef.current.get(clip.id);
-              if (
-                !cachedBitmap &&
-                clipMedia?.type === "image" &&
-                clipMedia.blob instanceof Blob &&
-                !failedImageDecodesRef.current.has(clip.id)
-              ) {
-                try {
-                  cachedBitmap = await createMediaImageBitmap(clipMedia);
-                  imageBitmapCacheRef.current.set(clip.id, cachedBitmap);
-                } catch (error) {
-                  failedImageDecodesRef.current.add(clip.id);
-                  console.warn(
-                    `[Preview] On-demand image decode failed for clip ${clip.id}:`,
-                    error,
-                  );
-                }
-              }
+              const photo = visiblePhotos.find(entry => entry.clip.id === clip.id);
+              if (!photo) continue;
+              const cachedBitmap = stills.bitmap(photo) ?? await stills.readyBitmap(photo);
+              if (!isActive) continue;
               if (cachedBitmap) {
                 const processed = clipNeedsFrameProcessing(clip.id, clip)
                   ? await applyEffectsToFrame(clip.id, cachedBitmap, { clip, time: currentPlayhead })

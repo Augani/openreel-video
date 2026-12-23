@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { useProjectStore } from "../src/stores/project-store";
 import type { useTimelineStore } from "../src/stores/timeline-store";
 import { openEditor, seek } from "./helpers";
@@ -58,9 +58,9 @@ test("pause and resume while the first native play is still pending", async ({ p
   }
 });
 
-test("native playback keeps stills in track order without decoding distant photos", async ({ page }) => {
+async function checkStillPlayback(page: Page, multiTrack: boolean) {
   await openEditor(page);
-  await page.evaluate(async () => {
+  await page.evaluate(async multiTrack => {
     const { project: store } = (window as unknown as {
       __openreelE2E: { project: typeof useProjectStore };
     }).__openreelE2E;
@@ -97,14 +97,20 @@ test("native playback keeps stills in track order without decoding distant photo
       clip("front", "green", 1.5, 1.1), clip("front", "blue", 3.25, 1), clip("front", "distant", 30, 1),
     ] };
     const back = { ...main, name: "Background", id: "back", clips: [clip("back", "backdrop", 1, 7)] };
+    // Two simultaneous videos force the layered compositor.
+    const camera = {
+      ...main, id: "camera", name: "Camera B",
+      clips: [{ ...prototype, id: "angle", trackId: "camera", linkedClipId: undefined, linkGroupId: undefined }],
+    };
+    const tracks = [front, ...project.timeline.tracks, ...(multiTrack ? [camera] : []), back];
     store.setState({ project: {
       ...project,
-      timeline: { ...project.timeline, tracks: [front, ...project.timeline.tracks, back] },
+      timeline: { ...project.timeline, tracks },
       mediaLibrary: { ...project.mediaLibrary, items: [...project.mediaLibrary.items, ...media] },
     } });
-  });
+  }, multiTrack);
   await seek(page, 2);
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async started => {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label^="Program frame"]')!;
     const ctx = canvas.getContext("2d")!;
     const center = () => Array.from(ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data)
@@ -113,7 +119,7 @@ test("native playback keeps stills in track order without decoding distant photo
       __openreelE2E: { timeline: typeof useTimelineStore; playbackEvents(): { kind: string }[] };
     }).__openreelE2E;
     const timeline = hook.timeline.getState;
-    const starts = () => hook.playbackEvents().filter(e => e.kind === "native-started").length;
+    const starts = () => hook.playbackEvents().filter(e => e.kind === started).length;
     const before = starts();
     const original = window.createImageBitmap;
     const decoded: string[] = [];
@@ -136,9 +142,17 @@ test("native playback keeps stills in track order without decoding distant photo
       timeline().pause();
       window.createImageBitmap = original;
     }
-  });
+  }, multiTrack ? "loop-armed" : "native-started");
   expect(result.starts).toBe(1);
   expect(result.colors).toEqual(["010", "010", "100", "001"]);
   expect(result.decoded).toContain("blue.png");
   expect(result.decoded).not.toContain("distant.png");
+}
+
+test("native playback keeps stills in track order without decoding distant photos", async ({ page }) => {
+  await checkStillPlayback(page, false);
+});
+
+test("multi-track playback keeps stills in track order without decoding distant photos", async ({ page }) => {
+  await checkStillPlayback(page, true);
 });

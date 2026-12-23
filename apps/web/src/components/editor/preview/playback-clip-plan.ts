@@ -45,7 +45,7 @@ interface StillEntry extends TimedEntry {
  * Stills can overlap. Walk their start times once and rebuild the small
  * back-to-front list only at a cut. A backwards jump resets the cursor.
  */
-export function planNativeStills<T extends StillEntry>(entries: readonly T[]) {
+export function planPlaybackStills<T extends StillEntry>(entries: readonly T[]) {
   const ordered = [...entries].sort((a, b) => a.clip.startTime - b.clip.startTime);
   let cursor = 0;
   let lastChange = -Infinity;

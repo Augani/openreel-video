@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexNativeVideos, planNativeStills } from "./native-clip-plan";
+import { indexNativeVideos, planPlaybackStills } from "./playback-clip-plan";
 
 const entry = (index: number, start: number, duration = 1, track = 0) => ({
   trackIndex: track,
@@ -36,13 +36,13 @@ describe("native video lookup", () => {
   });
 });
 
-describe("native image tracks", () => {
+describe("image tracks during playback", () => {
   it("walks boundaries in track order and resets after a backwards jump", () => {
     const top = entry(1, 2, 2, 0);
     const back = entry(2, 0, 3, 2);
     const middle = entry(3, 1, 2, 1);
     const last = entry(4, 9, 5, 0);
-    const at = planNativeStills([top, back, last, middle]);
+    const at = planPlaybackStills([top, back, last, middle]);
     expect(at(0)).toEqual({ visible: [back], next: [middle] });
     expect(at(0.75)).toBe(at(0));
     expect(at(2)).toEqual({ visible: [back, middle, top], next: [last] });
@@ -56,9 +56,9 @@ describe("native image tracks", () => {
 
   it("preserves same-track order and skips stills ending at the start position", () => {
     const entries = [entry(0, 1), entry(1, 1), entry(2, 0)];
-    const at = planNativeStills(entries);
+    const at = planPlaybackStills(entries);
     expect(at(0).next).toEqual(entries.slice(0, 2));
     expect(at(1).visible).toEqual(entries.slice(0, 2));
-    expect(planNativeStills([])(2)).toEqual({ visible: [], next: [] });
+    expect(planPlaybackStills([])(2)).toEqual({ visible: [], next: [] });
   });
 });
