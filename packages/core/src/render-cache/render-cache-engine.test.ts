@@ -429,6 +429,65 @@ describe("render status", () => {
     });
   const fps30 = { frameRate: 30, width: 1920, height: 1080 };
 
+  it("resolves transition endpoints once across a long timeline", () => {
+    // Count lookups instead of depending on a particular machine's speed.
+    let reads = 0;
+    const clips = Array.from({ length: 200 }, (_, i) => ({
+      ...clip(String(i), i, 1),
+      get id() { reads++; return String(i); },
+    }));
+    const p = project(clips, fps30);
+    const track = p.timeline.tracks[0];
+    for (let i = 1; i < clips.length; i += 5) {
+      track.transitions.push({
+        id: "t" + i, clipAId: String(i), clipBId: String(i + 1),
+        type: "crossfade", duration: 0.25, params: {},
+      });
+    }
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    const effects = segments.filter(segment => segment.level !== "none");
+    expect(effects).toHaveLength(40);
+    expect(effects[0]).toMatchObject({ start: 1.75, end: 2.25, reasons: ["transition"] });
+    expect(effects[39]).toMatchObject({ start: 196.75, end: 197.25, reasons: ["transition"] });
+    expect(reads).toBeLessThan(10 * clips.length);
+  });
+
+  it("keeps project order, even when a later clip enters over an earlier layer", () => {
+    const p = project([
+      clip("upper", 1, 1, { effects: [{ id: "a", type: "brightness", enabled: true, params: {} }] }),
+      clip("lower", 0, 3, { effects: [{ id: "b", type: "contrast", enabled: true, params: {} }] }),
+    ], fps30);
+    p.timeline.tracks[0].transitions.push({
+      id: "in", clipAId: "upper", type: "crossfade", edge: "in", duration: 0.25, params: {},
+    });
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    expect(segments.map(s => s.start)).toEqual([0, 0.75, 1, 1.25, 2]);
+    expect(segments[2].reasons).toEqual(["brightness", "contrast", "transition", "multi-layer composite"]);
+    expect(segments[4].reasons).toEqual(["contrast"]);
+  });
+
+  it("keeps audio boundaries for measured costs and splits runs of cached frames", () => {
+    const p = project([heavy("video", 0, 3), clip("audio", 1, 1, { mediaId: "m2" })], fps30);
+    p.mediaLibrary.items.push({ ...p.mediaLibrary.items[0], type: "audio", id: "m2" });
+    const calls: number[][] = [];
+    const segments = buildRenderStatusSegments(p, {
+      cachedRuns: [{ start: 75, end: 89 }, { start: 15, end: 44 }],
+      measuredMs: range => { calls.push([range.start, range.end]); return range.start === 1 ? 6 : 80; },
+    });
+    expect(calls).toEqual([[0, 1], [1, 2], [2, 3]]);
+    expect(segments.map(s => [s.start, s.end, s.level])).toEqual([
+      [0, 0.5, "heavy"], [0.5, 1.5, "cached"], [1.5, 2, "light"],
+      [2, 2.5, "heavy"], [2.5, 3, "cached"],
+    ]);
+    expect(segments.every(s => !s.reasons.includes("multi-layer composite"))).toBe(true);
+  });
+
+  it("applies both sides of tiny intervals even when there is no frame to draw", () => {
+    const p = project([clip("main", 0, 4), heavy("subframe", 1, 0.0000001)], fps30);
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    expect(segments).toEqual([{ start: 0, end: 4, level: "none", estimatedMs: 0, reasons: [] }]);
+  });
+
   it("plain media has no status", () => {
     const segments = buildRenderStatusSegments(project([clip("a", 0, 4)], fps30), { cachedRuns: [] });
     expect(segments.map((s) => s.level)).toEqual(["none"]);
