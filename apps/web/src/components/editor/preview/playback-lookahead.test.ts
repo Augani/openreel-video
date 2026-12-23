@@ -19,6 +19,18 @@ const transitions: LookaheadTransition[] = [
 ];
 
 describe("planLookahead", () => {
+  it("resolves only nearby media in a large sequence without transitions", () => {
+    const clips = Array.from({ length: 4000 }, (_, i) => clip(String(i), i, 1));
+    const checked: string[] = [];
+    const plan = planLookahead({
+      tracks: [{ clips }], transitionsByTrack: [[]], time: 3000,
+      horizonS: 2, transitionWindow: centred,
+      isDecodable: candidate => { checked.push(candidate.id); return true; },
+    });
+    expect(checked).toEqual(["3001", "3002"]);
+    expect(plan.clips.map(target => target.clipId)).toEqual(checked);
+  });
+
   it("opens the incoming clip when the transition into it is within the horizon, not when its own start is", () => {
     // 11.0: the transition (11.5) is 0.5 s away, the cut (12) is 1 s away: both inside 2 s, but the need point is 11.5.
     const plan = planLookahead({ tracks: [{ clips: v1 }], transitionsByTrack: [transitions], time: 11, transitionWindow: centred, isDecodable: decodable });

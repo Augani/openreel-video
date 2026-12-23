@@ -5102,9 +5102,9 @@ export const Preview: React.FC = () => {
         if (!track.hidden) {
           for (const clip of track.clips) {
             if (
-              mediaClipHasVisual(clip) &&
               time >= clip.startTime &&
-              time < clip.startTime + clip.duration
+              time < clip.startTime + clip.duration &&
+              mediaClipHasVisual(clip)
             ) {
               results.push({ clip, track, trackIndex: originalIndex });
             }
@@ -5112,7 +5112,7 @@ export const Preview: React.FC = () => {
         }
       });
 
-      return results.sort((a, b) => a.trackIndex - b.trackIndex);
+      return results;
     };
 
     const findClipAtTime = (time: number) => {
@@ -5704,7 +5704,6 @@ export const Preview: React.FC = () => {
       const governor = getMemoryGovernor();
       const tracks = timelineTracksRef.current;
       const transitionBridge = getTransitionBridge();
-      const clipById = new Map(tracks.flatMap((t) => t.clips).map((c) => [c.id, c] as const));
       // Most urgent first. A transition shows the incoming clip before its own start, so the need point is the
       // transition's first frame, not the cut: opening on the cut leaves the decoder no head start at all.
       const plan = planLookahead({
@@ -5735,7 +5734,7 @@ export const Preview: React.FC = () => {
       }
       for (const target of plan.clips) {
         if (lookahead.size >= PLAYBACK_DECODER_LOOKAHEAD_MAX) break;
-        const clip = tracks[target.trackIndex]?.clips.find((c) => c.id === target.clipId);
+        const clip = clipById.get(target.clipId);
         if (!clip || playbackResourcesRef.current.has(clip.id) || lookahead.has(clip.id)) continue;
         // Never provoke a refusal (its fallback side effects) for a clip that is not on screen yet.
         if (!precheckDecoder(decoderRefusalsRef.current, governor, clip.mediaId)) continue;
@@ -5824,9 +5823,9 @@ export const Preview: React.FC = () => {
       const hasActiveAudioClip = audioTracks.some((track) =>
         track.clips.some(
           (clip) =>
-            mediaClipHasAudio(clip) &&
             playbackStartPosition >= clip.startTime &&
-            playbackStartPosition < clip.startTime + clip.duration,
+            playbackStartPosition < clip.startTime + clip.duration &&
+            mediaClipHasAudio(clip),
         ),
       );
 
@@ -6041,25 +6040,18 @@ export const Preview: React.FC = () => {
             currentPlayhead,
           );
 
-          const audioTracksForFrame = timelineTracksRef.current.filter(
-            (track) => !track.hidden,
-          );
-          const hasCurrentAudioClip = audioTracksForFrame.some((track) =>
-            track.clips.some(
-              (clip) =>
-                mediaClipHasAudio(clip) &&
-                currentPlayhead >= clip.startTime &&
-                currentPlayhead < clip.startTime + clip.duration,
-            ),
-          );
-
           const hasVisualContent =
             activeClips.length > 0 ||
             currentTextClips.length > 0 ||
             currentShapeClips.length > 0 ||
             hasActiveMotionInstances(currentPlayhead);
-          const hasAnyContentAtPlayhead =
-            hasVisualContent || hasCurrentAudioClip;
+          const hasAnyContentAtPlayhead = hasVisualContent || timelineTracksRef.current.some(
+            track => !track.hidden && track.clips.some(clip =>
+              currentPlayhead >= clip.startTime &&
+              currentPlayhead < clip.startTime + clip.duration &&
+              mediaClipHasAudio(clip),
+            ),
+          );
 
           if (!hasAnyContentAtPlayhead) {
             if (resolvePlaybackLoop(useTimelineStore.getState(), actualEndTime)) {
@@ -6641,16 +6633,11 @@ export const Preview: React.FC = () => {
 
             const tracks = timelineTracksRef.current;
 
+            // Only the active visual clips can have supplied a decoded frame.
             const clipToTrackIndex = new Map<string, number>();
-            tracks.forEach((track, idx) => {
-              if (!track.hidden) {
-                for (const clip of track.clips) {
-                  if (mediaClipHasVisual(clip)) {
-                    clipToTrackIndex.set(clip.id, idx);
-                  }
-                }
-              }
-            });
+            for (const { clip, trackIndex } of activeClips) {
+              clipToTrackIndex.set(clip.id, trackIndex);
+            }
 
             const allRenderableTracks = getVisibleTrackRenderOrder(tracks);
 
@@ -6934,7 +6921,7 @@ export const Preview: React.FC = () => {
 
       for (const track of videoTracks) {
         for (const clip of track.clips) {
-          if (mediaClipHasVisual(clip) && clip.startTime > afterTime) {
+          if (clip.startTime > afterTime && mediaClipHasVisual(clip)) {
             if (nextStart === null || clip.startTime < nextStart) {
               nextStart = clip.startTime;
             }
@@ -6994,7 +6981,7 @@ export const Preview: React.FC = () => {
 
       for (const track of audioTracks) {
         for (const clip of track.clips) {
-          if (mediaClipHasAudio(clip) && clip.startTime > afterTime) {
+          if (clip.startTime > afterTime && mediaClipHasAudio(clip)) {
             if (nextStart === null || clip.startTime < nextStart) {
               nextStart = clip.startTime;
             }
@@ -7098,6 +7085,7 @@ export const Preview: React.FC = () => {
     project,
     mediaClipHasAudio,
     mediaClipHasVisual,
+    clipById,
     clipMasksById,
     drawClipFrame,
     fillPreviewBackground,

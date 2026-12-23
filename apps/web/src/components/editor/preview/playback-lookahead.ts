@@ -85,6 +85,9 @@ export function planLookahead(input: LookaheadPlanInput): LookaheadPlan {
   input.tracks.forEach((track, trackIndex) => {
     if (track.hidden) return;
     for (const clip of track.clips) {
+      // A later clip can still enter early through the transition pass below.
+      // Avoid resolving media and allocating targets for the rest of the edit.
+      if (clip.startTime <= time || clip.startTime - time > horizon) continue;
       if (!input.isDecodable(clip)) continue;
       note({ clipId: clip.id, trackIndex, needAt: clip.startTime, reason: "start" });
     }
