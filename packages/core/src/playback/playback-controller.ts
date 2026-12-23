@@ -40,6 +40,7 @@ export class PlaybackController {
   private audioEngine: AudioEngine | null = null;
   private project: Project | null = null;
   private config: PlaybackConfig;
+  private readonly frameRateOverride?: number;
 
   private masterClock: MasterTimelineClock;
   private clockUnsubscribe: (() => void) | null = null;
@@ -56,6 +57,7 @@ export class PlaybackController {
   private scrubDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private isScrubbing: boolean = false;
   private isRenderingFrame: boolean = false;
+  private scheduled: { frame: number; seek: number; loop: number } | null = null;
 
   private eventListeners: Map<string, Set<PlaybackEventListener>> = new Map();
 
@@ -66,6 +68,7 @@ export class PlaybackController {
     | null = null;
 
   constructor(config: Partial<PlaybackConfig> = {}) {
+    this.frameRateOverride = config.frameRate;
     this.config = { ...DEFAULT_PLAYBACK_CONFIG, ...config };
     this.masterClock = initializeMasterClock({
       frameRate: this.config.frameRate,
@@ -105,25 +108,25 @@ export class PlaybackController {
   }
 
   private handleClockTimeUpdate(time: number): void {
-    if (this.state !== "playing" || this.isRenderingFrame) {
-      return;
-    }
+    if (this.state !== "playing") return;
 
-    if (this.masterClock.shouldSkipFrame()) {
-      this.droppedFrameCounter.increment();
-      return;
+    if (!this.isRenderingFrame) {
+      // Drift is measured when a render finishes. Using that measurement
+      // to block the next render can leave it stale forever. Request the
+      // current movie frame once, even on a high refresh rate display.
+      const frame = this.masterClock.frameAt(time);
+      const seek = this.masterClock.seekRevision;
+      const loop = this.masterClock.loopIteration;
+      const last = this.scheduled;
+      const continuous = last && last.seek === seek && last.loop === loop;
+      if (!continuous || frame !== last.frame) {
+        if (continuous && frame > last.frame + 1) {
+          this.droppedFrameCounter.increment(frame - last.frame - 1);
+        }
+        this.scheduled = { frame, seek, loop };
+        void this.renderFrameAtTime(time);
+      }
     }
-
-    if (this.masterClock.shouldRepeatFrame()) {
-      this.emitEvent({
-        type: "timeupdate",
-        time,
-        state: this.state,
-      });
-      return;
-    }
-
-    this.renderFrameAtTime(time);
 
     this.emitEvent({
       type: "timeupdate",
@@ -175,6 +178,7 @@ export class PlaybackController {
   setProject(project: Project): void {
     this.project = project;
     this.state = "stopped";
+    this.masterClock.setFrameRate(this.frameRateOverride ?? project.settings?.frameRate);
     this.masterClock.setDuration(project.timeline.duration);
     this.pruneAudioBuffers(project);
   }
@@ -229,6 +233,7 @@ export class PlaybackController {
     }
 
     this.state = "playing";
+    this.scheduled = null;
     this.droppedFrameCounter.reset();
 
     // A decode that failed earlier (transient: memory pressure, a file still being written) is tried
@@ -323,7 +328,9 @@ export class PlaybackController {
     }
 
     if (this.shouldRenderStillFrames()) {
-      await this.renderFrameAtTime(clampedTime);
+      // A playing seek notifies the clock subscriber synchronously. If a
+      // decode was already running, the next display tick takes over.
+      if (!wasPlaying) await this.renderFrameAtTime(clampedTime);
     } else {
       this.masterClock.reportVideoTime(clampedTime);
     }
@@ -447,6 +454,12 @@ export class PlaybackController {
 
     this.isRenderingFrame = true;
     const startTime = performance.now();
+    const project = this.project;
+    const tick = this.state === "playing" ? this.scheduled : null;
+    const stale = () => this.project !== project || (tick !== null && (
+      this.state !== "playing" || tick !== this.scheduled ||
+      tick.seek !== this.masterClock.seekRevision || tick.loop !== this.masterClock.loopIteration
+    ));
 
     try {
       const frame = await this.videoEngine.renderFrame(
@@ -458,6 +471,10 @@ export class PlaybackController {
       );
 
       const renderTime = performance.now() - startTime;
+      if (stale()) {
+        if (frame !== this.currentFrame) frame.image.close();
+        return;
+      }
       this.trackFrameRenderTime(renderTime);
 
       this.masterClock.reportVideoTime(time);
@@ -476,6 +493,7 @@ export class PlaybackController {
         frame,
       });
     } catch (error) {
+      if (stale()) return;
       console.error("Frame render error:", error);
       this.droppedFrameCounter.increment();
     } finally {

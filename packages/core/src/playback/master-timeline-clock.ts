@@ -1,3 +1,5 @@
+import { DEFAULT_PLAYBACK_CONFIG } from "./types";
+
 export type ClockState = "stopped" | "playing" | "paused";
 
 export interface ClockSubscriber {
@@ -27,16 +29,15 @@ export class MasterTimelineClock {
   private subscribers: Set<ClockSubscriber> = new Set();
   private animationFrameId: number | null = null;
 
-  private frameRate: number;
-  private frameDuration: number;
+  private frameRate = DEFAULT_PLAYBACK_CONFIG.frameRate;
 
   private _lastVideoTime: number = 0;
   private driftMs: number = 0;
+  private seeks = 0;
 
   constructor(options: ClockOptions = {}) {
     this.audioContext = options.audioContext || new AudioContext();
-    this.frameRate = options.frameRate || 30;
-    this.frameDuration = 1000 / this.frameRate;
+    this.setFrameRate(options.frameRate);
   }
 
   get currentTime(): number {
@@ -92,12 +93,26 @@ export class MasterTimelineClock {
     return this._lastVideoTime;
   }
 
+  /** A jump, including one initiated outside the controller, starts a fresh frame interval. */
+  get seekRevision(): number {
+    return this.seeks;
+  }
+
   getAudioContext(): AudioContext {
     return this.audioContext;
   }
 
   setDuration(duration: number): void {
     this.duration = duration;
+  }
+
+  setFrameRate(rate = DEFAULT_PLAYBACK_CONFIG.frameRate): void {
+    this.frameRate = Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_PLAYBACK_CONFIG.frameRate;
+  }
+
+  frameAt(time: number): number {
+    // Allow for floating point rounding at exact fractional frame boundaries.
+    return Math.floor(time * this.frameRate + 1e-7);
   }
 
   setLoop(enabled: boolean, start: number = 0, end: number = 0): void {
@@ -151,6 +166,7 @@ export class MasterTimelineClock {
 
   seek(time: number): void {
     const clampedTime = Math.max(0, Math.min(time, this.duration || Infinity));
+    this.seeks++;
 
     if (this.state === "playing") {
       this.startTimelineTime = clampedTime;
@@ -180,11 +196,11 @@ export class MasterTimelineClock {
   }
 
   shouldSkipFrame(): boolean {
-    return this.driftMs > this.frameDuration;
+    return this.driftMs > 1000 / this.frameRate;
   }
 
   shouldRepeatFrame(): boolean {
-    return this.driftMs < -this.frameDuration;
+    return this.driftMs < -1000 / this.frameRate;
   }
 
   private startUpdateLoop(): void {

@@ -1,7 +1,6 @@
 /**
- * Dropped-frame counter behind Premiere's "Show Dropped Frame Indicator". The playback controller
- * increments it whenever the clock tells it to skip a frame or a frame render fails; the UI
- * subscribes. Kept separate from the controller so it is testable without an audio context.
+ * The active presenter reports dropped video frames and the indicator subscribes.
+ * Kept separate from the controller so tests can run without an audio context.
  */
 export type DroppedFrameListener = (count: number) => void;
 
@@ -55,9 +54,8 @@ export class DroppedFrameCounter {
 }
 
 /**
- * The count every presenter writes into. The PlaybackController (clock-driven skips, failed renders) and the
- * Program monitor's own present loop (frames that arrived late) share it, so the indicator reflects what the
- * viewer actually sees.
+ * Each playback path uses one source of counts. The controller measures missed timeline frames
+ * and render failures. The Program monitor uses native video quality or composite frame cadence.
  */
 export const sharedDroppedFrames = new DroppedFrameCounter();
 
