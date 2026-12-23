@@ -124,184 +124,198 @@ function gradingMs(clip: Clip): number {
   return ms;
 }
 
-function isVisualClip(clip: Clip, project: Project): boolean {
-  const media = project.mediaLibrary.items.find((item) => item.id === clip.mediaId);
-  return !(media?.type === "audio" && !clip.mediaId.startsWith("compound:"));
-}
-
-interface Interval {
-  readonly start: number;
-  readonly end: number;
-}
-
 interface IntervalCost {
-  readonly processing: boolean;
   readonly estimatedMs: number;
   readonly reasons: string[];
 }
 
-function mid(interval: Interval): number {
-  return (interval.start + interval.end) / 2;
+interface Work {
+  readonly costs: readonly number[];
+  readonly reasons: readonly string[];
+  readonly visualClip?: boolean;
 }
 
-function costAt(project: Project, t: number): IntervalCost {
-  const reasons: string[] = [];
-  let ms = 0;
-  let processing = false;
-  let layers = 0;
-  const pixelScale = Math.max(0.1, (project.settings.width * project.settings.height) / REFERENCE_PIXELS);
-  const masks = project.masks ?? [];
+const BASE_CLIP_MS = 2;
+const PLAIN_CLIP: Work = { costs: [BASE_CLIP_MS], reasons: [], visualClip: true };
 
+/** Keep individual terms so their addition order (including rounding) is unchanged. */
+function clipWork(clip: Clip, pixelScale: number, maskFeathers?: number[]): Work {
+  const costs = [BASE_CLIP_MS];
+  const reasons: string[] = [];
+  for (const effect of clip.effects) {
+    const cost = estimateEffectMs(effect);
+    if (cost <= 0) continue;
+    costs.push(cost * pixelScale);
+    reasons.push(effect.type);
+  }
+  const grade = gradingMs(clip);
+  if (grade > 0) {
+    costs.push(grade * pixelScale);
+    reasons.push(clip.colorGrading?.lut ? "LUT" : "color grade");
+  }
+  if (clip.chromaKey?.enabled) {
+    costs.push(4 * pixelScale);
+    reasons.push("chroma key");
+  }
+  if (clip.blendMode && clip.blendMode !== "normal") {
+    costs.push(1.5 * pixelScale);
+    reasons.push("blend mode");
+  }
+  if (clip.objectRemoval?.enabled) {
+    costs.push(3 * pixelScale);
+    reasons.push("remove object");
+  }
+  if (clip.stabilization?.enabled) {
+    costs.push(8 * pixelScale);
+    reasons.push("stabilization");
+  }
+  const interpolation = effectiveTimeInterpolation(clip);
+  if (interpolation === "opticalFlow") {
+    // Dense optical flow and warping dominate the frame cost until Render In to Out caches the segment.
+    costs.push((clip.interpolationQuality === "low" ? 45 : clip.interpolationQuality === "high" ? 140 : 80) * pixelScale);
+    reasons.push("optical flow");
+  } else if (interpolation === "frameBlending") {
+    costs.push(6 * pixelScale);
+    reasons.push("frame blending");
+  }
+  if ((clip.speed ?? 1) !== 1 || (clip.speedKeyframes?.length ?? 0) > 0) {
+    costs.push(1.5);
+    reasons.push("retime");
+  }
+  for (const feathering of maskFeathers ?? []) {
+    costs.push((4 + Math.min(100, feathering) * 0.2) * pixelScale);
+    reasons.push("mask");
+  }
+  if (clip.keyframes.length > 0 || clip.emphasisAnimation) {
+    costs.push(0.5);
+    reasons.push("animation");
+  }
+  return reasons.length ? { costs, reasons, visualClip: true } : PLAIN_CLIP;
+}
+
+interface ScheduledWork {
+  readonly order: number;
+  readonly end: number;
+  readonly work: Work;
+}
+
+/** Only index IDs in use. A new sequence can share a bin with thousands of unused sources. */
+function audioOnlyIds(project: Project): Set<string> {
+  const pending = new Set<string>();
   for (const track of project.timeline.tracks) {
     if (track.hidden) continue;
+    for (const clip of track.clips) pending.add(clip.mediaId);
+  }
+  const audio = new Set<string>();
+  for (const item of project.mediaLibrary.items) {
+    if (pending.size === 0) break;
+    // As with Array.find, only the first occurrence of each ID counts.
+    if (pending.delete(item.id) && item.type === "audio" && !item.id.startsWith("compound:")) {
+      audio.add(item.id);
+    }
+  }
+  return audio;
+}
+
+/**
+ * Resolve transition endpoints and price each effect once. Every cut has a
+ * bucket, including silent cuts, since measured costs are queried per interval.
+ */
+function scheduleWork(project: Project, duration: number, scale: number) {
+  const starts = new Map<number, ScheduledWork[]>([[0, []], [duration, []]]);
+  const bound = (time: number, fallback: number) => {
+    // Keep a missing in/out point from introducing a NaN cut in an imported timeline.
+    const clamped = Math.max(0, Math.min(duration, time));
+    return Number.isNaN(clamped) ? fallback : clamped;
+  };
+  let order = 0;
+  const add = (start: number, end: number, work?: Work) => {
+    const from = bound(start, 0);
+    const to = bound(end, duration);
+    if (!starts.has(to)) starts.set(to, []);
+    const group = starts.get(from);
+    if (work && from < to) {
+      const item = { work, order: order++, end: to };
+      // Most cuts start one item. Avoid reserving extra array capacity at every cut.
+      if (group?.length) group.push(item);
+      else starts.set(from, [item]);
+    } else if (!group) {
+      starts.set(from, []);
+    }
+  };
+
+  const audio = audioOnlyIds(project);
+  const transitionWork = { costs: [5 * scale], reasons: ["transition"] };
+  const maskFeathers = new Map<string, number[]>();
+  for (const mask of project.masks ?? []) {
+    const values = maskFeathers.get(mask.clipId);
+    if (values) values.push(mask.feathering);
+    else maskFeathers.set(mask.clipId, [mask.feathering]);
+  }
+  for (const track of project.timeline.tracks) {
+    if (track.hidden) continue;
+    const clips = new Map<string, Clip>();
     for (const clip of track.clips) {
-      if (t < clip.startTime || t >= clip.startTime + clip.duration) continue;
-      if (!isVisualClip(clip, project)) continue;
-      layers++;
-      ms += 2;
-      for (const effect of clip.effects) {
-        const cost = estimateEffectMs(effect);
-        if (cost <= 0) continue;
-        processing = true;
-        ms += cost * pixelScale;
-        reasons.push(effect.type);
-      }
-      const grade = gradingMs(clip);
-      if (grade > 0) {
-        processing = true;
-        ms += grade * pixelScale;
-        reasons.push(clip.colorGrading?.lut ? "LUT" : "color grade");
-      }
-      if (clip.chromaKey?.enabled) {
-        processing = true;
-        ms += 4 * pixelScale;
-        reasons.push("chroma key");
-      }
-      if (clip.blendMode && clip.blendMode !== "normal") {
-        processing = true;
-        ms += 1.5 * pixelScale;
-        reasons.push("blend mode");
-      }
-      if (clip.objectRemoval?.enabled) {
-        processing = true;
-        ms += 3 * pixelScale;
-        reasons.push("remove object");
-      }
-      if (clip.stabilization?.enabled) {
-        processing = true;
-        ms += 8 * pixelScale;
-        reasons.push("stabilization");
-      }
-      const interpolation = effectiveTimeInterpolation(clip);
-      if (interpolation === "opticalFlow") {
-        processing = true;
-        // Measured: dense optical flow plus warp is the heaviest per-frame cost in the editor; the render
-        // (Sequence > Render In to Out) caches it, after which the segment is green.
-        ms += (clip.interpolationQuality === "low" ? 45 : clip.interpolationQuality === "high" ? 140 : 80) * pixelScale;
-        reasons.push("optical flow");
-      } else if (interpolation === "frameBlending") {
-        processing = true;
-        ms += 6 * pixelScale;
-        reasons.push("frame blending");
-      }
-      if ((clip.speed ?? 1) !== 1 || (clip.speedKeyframes?.length ?? 0) > 0) {
-        processing = true;
-        ms += 1.5;
-        reasons.push("retime");
-      }
-      const clipMasks = masks.filter((mask) => mask.clipId === clip.id);
-      for (const mask of clipMasks) {
-        processing = true;
-        ms += (4 + Math.min(100, mask.feathering) * 0.2) * pixelScale;
-        reasons.push("mask");
-      }
-      if (clip.keyframes.length > 0 || clip.emphasisAnimation) {
-        processing = true;
-        ms += 0.5;
-        reasons.push("animation");
-      }
+      const { id, startTime } = clip;
+      if (track.transitions?.length && !clips.has(id)) clips.set(id, clip);
+      const end = startTime + clip.duration;
+      const silent = audio.has(clip.mediaId) || startTime >= duration || end <= 0 || end <= startTime;
+      add(startTime, end, silent ? undefined : clipWork(clip, scale, maskFeathers.get(id)));
     }
     for (const transition of track.transitions ?? []) {
-      const clipA = track.clips.find((c) => c.id === transition.clipAId);
-      const clipB = transition.clipBId ? track.clips.find((c) => c.id === transition.clipBId) : undefined;
-      if (!clipA) continue;
+      const a = clips.get(transition.clipAId);
+      if (!a) continue;
+      const b = transition.clipBId ? clips.get(transition.clipBId) : undefined;
       const d = Math.max(0, transition.duration);
-      const cut = clipB ? clipB.startTime : clipA.startTime + clipA.duration;
-      const windows: Interval[] =
-        transition.edge === "in"
-          ? [{ start: clipA.startTime - d, end: clipA.startTime + d }]
-          : [{ start: cut - d, end: cut + d }];
-      if (windows.some((w) => t >= w.start && t < w.end)) {
-        processing = true;
-        ms += 5 * pixelScale;
-        reasons.push("transition");
-      }
+      const cut = transition.edge === "in"
+        ? a.startTime
+        : b ? b.startTime : a.startTime + a.duration;
+      const start = cut - d;
+      const end = cut + d;
+      if (start <= end) add(start, end, transitionWork);
     }
   }
-
   for (const layer of project.adjustmentLayers ?? []) {
-    if (!layer.enabled || t < layer.startTime || t >= layer.startTime + layer.duration) continue;
-    processing = true;
-    ms += 2;
-    for (const effect of layer.effects) {
-      ms += estimateEffectMs(effect) * pixelScale;
-      reasons.push(`adjustment ${effect.type}`);
-    }
+    const work = layer.enabled ? {
+      costs: [2, ...layer.effects.map((effect) => estimateEffectMs(effect) * scale)],
+      reasons: layer.effects.map((effect) => `adjustment ${effect.type}`),
+    } : undefined;
+    add(layer.startTime, layer.startTime + layer.duration, work);
   }
+  const addOverlay = (start: number, length: number, work?: Work) => {
+    const end = start + length;
+    add(start, end, start < end ? work : undefined);
+  };
   for (const instance of project.motionInstances ?? []) {
-    if (t >= instance.startTime && t < instance.startTime + instance.duration) {
-      processing = true;
-      ms += 8 * pixelScale;
-      reasons.push("motion graphics");
-    }
+    addOverlay(instance.startTime, instance.duration, { costs: [8 * scale], reasons: ["motion graphics"] });
   }
   for (const particle of project.particleEffects ?? []) {
-    if (particle.enabled && t >= particle.startTime && t < particle.startTime + particle.duration) {
-      processing = true;
-      ms += 6;
-      reasons.push("particles");
-    }
+    const work = particle.enabled ? { costs: [6], reasons: ["particles"] } : undefined;
+    addOverlay(particle.startTime, particle.duration, work);
   }
   for (const nested of project.nestedInstances ?? []) {
-    if (t >= nested.startTime && t < nested.startTime + nested.duration) {
-      processing = true;
-      ms += 6 * pixelScale;
-      reasons.push("nested sequence");
-    }
+    addOverlay(nested.startTime, nested.duration, { costs: [6 * scale], reasons: ["nested sequence"] });
   }
-  if (layers >= 2) {
-    processing = true;
-    ms += (layers - 1) * 1.5 * pixelScale;
-    reasons.push("multi-layer composite");
-  }
-  return { processing, estimatedMs: ms, reasons: Array.from(new Set(reasons)) };
+  return starts;
 }
 
-function intervalBoundaries(project: Project, end: number): number[] {
-  const points = new Set<number>([0, end]);
-  const add = (a: number, b: number) => {
-    if (Number.isFinite(a)) points.add(Math.max(0, Math.min(end, a)));
-    if (Number.isFinite(b)) points.add(Math.max(0, Math.min(end, b)));
-  };
-  for (const track of project.timeline.tracks) {
-    if (track.hidden) continue;
-    for (const clip of track.clips) add(clip.startTime, clip.startTime + clip.duration);
-    for (const transition of track.transitions ?? []) {
-      const a = track.clips.find((c) => c.id === transition.clipAId);
-      const b = transition.clipBId ? track.clips.find((c) => c.id === transition.clipBId) : undefined;
-      const d = Math.max(0, transition.duration);
-      if (a) {
-        const cut = b ? b.startTime : a.startTime + a.duration;
-        if (transition.edge === "in") add(a.startTime - d, a.startTime + d);
-        else add(cut - d, cut + d);
-      }
-    }
+function intervalCost(active: readonly ScheduledWork[], scale: number): IntervalCost | undefined {
+  // Gaps and a single unprocessed picture need no render. Two pictures always composite.
+  const first = active[0]?.work;
+  if (!first || (active.length === 1 && first.visualClip && !first.reasons.length)) return;
+  let estimatedMs = 0;
+  let layers = 0;
+  const reasons = new Set<string>();
+  for (const { work } of active) {
+    if (work.visualClip) layers++;
+    for (const cost of work.costs) estimatedMs += cost;
+    for (const reason of work.reasons) reasons.add(reason);
   }
-  for (const layer of project.adjustmentLayers ?? []) add(layer.startTime, layer.startTime + layer.duration);
-  for (const inst of project.motionInstances ?? []) add(inst.startTime, inst.startTime + inst.duration);
-  for (const inst of project.nestedInstances ?? []) add(inst.startTime, inst.startTime + inst.duration);
-  for (const fx of project.particleEffects ?? []) add(fx.startTime, fx.startTime + fx.duration);
-  return Array.from(points).sort((a, b) => a - b);
+  if (layers >= 2) {
+    estimatedMs += (layers - 1) * 1.5 * scale;
+    reasons.add("multi-layer composite");
+  }
+  return { estimatedMs, reasons: [...reasons] };
 }
 
 export interface RenderStatusOptions {
@@ -335,46 +349,53 @@ export function buildRenderStatusSegments(
   const fps = project.settings.frameRate;
   const duration = Math.max(project.timeline.duration, 0);
   if (!(duration > 0) || !(fps > 0)) return [];
-  const bounds = intervalBoundaries(project, duration);
+  const scale = Math.max(0.1, (project.settings.width * project.settings.height) / REFERENCE_PIXELS);
+  const starts = scheduleWork(project, duration, scale);
+  const bounds = [...starts.keys()].sort((a, b) => a - b);
   const cachedTimeRanges = normalizeRanges(
     options.cachedRuns.map((run) => ({ start: run.start / fps, end: (run.end + 1) / fps })),
   );
   const out: RenderStatusSegment[] = [];
 
+  let firstRun = 0;
+  let active: ScheduledWork[] = [];
   for (let i = 0; i + 1 < bounds.length; i++) {
-    const interval: Interval = { start: bounds[i], end: bounds[i + 1] };
+    const interval = { start: bounds[i], end: bounds[i + 1] };
+    // Advance even at sub-frame cuts. Preserve project order for reasons and floating-point sums.
+    const entering = starts.get(interval.start)!;
+    active = active.filter((item) => item.end > interval.start);
+    if (!active.length) active = entering;
+    else if (entering.length) active = active.concat(entering).sort((a, b) => a.order - b.order);
     if (interval.end - interval.start < 1e-6) continue;
-    const cost = costAt(project, mid(interval));
-    if (!cost.processing) {
+    const cost = intervalCost(active, scale);
+    if (!cost) {
       out.push({ ...interval, level: "none", estimatedMs: 0, reasons: [] });
       continue;
     }
+    const { estimatedMs, reasons } = cost;
     const measured = options.measuredMs?.(interval);
-    const level = classifyCost(cost.estimatedMs, measured, fps, options.heavyFraction);
-    const span = framesInRange(interval, fps);
-    const frameCount = span ? span.end - span.start + 1 : 0;
-    // A segment is green only over frames that are actually cached.
-    const cachedHere: TimeRange[] = [];
-    for (const run of cachedTimeRanges) {
-      const start = Math.max(run.start, interval.start);
-      const end = Math.min(run.end, interval.end);
-      if (end > start) cachedHere.push({ start, end });
-    }
-    if (frameCount === 0 || cachedHere.length === 0) {
-      out.push({ ...interval, level, estimatedMs: cost.estimatedMs, reasons: cost.reasons });
+    const level = classifyCost(estimatedMs, measured, fps, options.heavyFraction);
+    // Runs are sorted and disjoint. Past runs can never intersect a later interval.
+    while (firstRun < cachedTimeRanges.length && cachedTimeRanges[firstRun].end <= interval.start) firstRun++;
+    const next = cachedTimeRanges[firstRun];
+    if (!next || next.start >= interval.end || !framesInRange(interval, fps)) {
+      out.push({ ...interval, level, estimatedMs, reasons });
       continue;
     }
     let cursor = interval.start;
-    for (const piece of cachedHere) {
-      const start = Math.max(piece.start, interval.start);
+    for (let j = firstRun; j < cachedTimeRanges.length; j++) {
+      const run = cachedTimeRanges[j];
+      if (run.start >= interval.end) break;
+      const start = Math.max(run.start, interval.start);
+      const end = Math.min(run.end, interval.end);
       if (start - cursor > 1e-6) {
-        out.push({ start: cursor, end: start, level, estimatedMs: cost.estimatedMs, reasons: cost.reasons });
+        out.push({ start: cursor, end: start, level, estimatedMs, reasons });
       }
-      out.push({ start, end: piece.end, level: "cached", estimatedMs: 0, reasons: cost.reasons });
-      cursor = piece.end;
+      out.push({ start, end, level: "cached", estimatedMs: 0, reasons });
+      cursor = end;
     }
     if (interval.end - cursor > 1e-6) {
-      out.push({ start: cursor, end: interval.end, level, estimatedMs: cost.estimatedMs, reasons: cost.reasons });
+      out.push({ start: cursor, end: interval.end, level, estimatedMs, reasons });
     }
   }
   return mergeAdjacent(out);
@@ -393,7 +414,7 @@ function mergeAdjacent(segments: RenderStatusSegment[]): RenderStatusSegment[] {
       out[out.length - 1] = {
         ...last,
         end: segment.end,
-        reasons: Array.from(new Set([...last.reasons, ...segment.reasons])),
+        reasons: segment.reasons.length ? [...new Set([...last.reasons, ...segment.reasons])] : last.reasons,
       };
     } else {
       out.push(segment);

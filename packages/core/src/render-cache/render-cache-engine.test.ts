@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import type { Project } from "../types/project";
 import type { Clip } from "../types/timeline";
+import { DEFAULT_PARTICLE_CONFIG } from "../effects/particle-types";
 import { IndexedDbChunkStore, MemoryChunkStore } from "./chunk-store";
 import type { FrameCodec } from "./frame-codec";
 import { FrameIndex } from "./frame-index";
@@ -428,6 +429,145 @@ describe("render status", () => {
       colorGrading: { lut: { data: [0], size: 1, intensity: 1 }, temperature: 5 },
     });
   const fps30 = { frameRate: 30, width: 1920, height: 1080 };
+
+  it("resolves transition endpoints once across a long timeline", () => {
+    // A deterministic guard against resolving every transition again at every cut.
+    let reads = 0;
+    const clips = Array.from({ length: 200 }, (_, i) => ({
+      ...clip(String(i), i, 1),
+      get id() { reads++; return String(i); },
+    }));
+    const p = project(clips, fps30);
+    const track = p.timeline.tracks[0];
+    for (let i = 1; i < clips.length; i += 5) {
+      track.transitions.push({
+        id: "t" + i, clipAId: String(i), clipBId: String(i + 1),
+        type: "crossfade", duration: 0.25, params: {},
+      });
+    }
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    const effects = segments.filter((segment) => segment.level !== "none");
+    expect(effects).toHaveLength(40);
+    expect(effects[0]).toMatchObject({ start: 1.75, end: 2.25, reasons: ["transition"] });
+    expect(effects[39]).toMatchObject({ start: 196.75, end: 197.25, reasons: ["transition"] });
+    expect(reads).toBeLessThan(10 * clips.length);
+  });
+
+  it("keeps project order, even when a later clip enters over an earlier layer", () => {
+    const p = project([
+      clip("upper", 1, 1, { effects: [{ id: "a", type: "brightness", enabled: true, params: {} }] }),
+      clip("lower", 0, 3, { effects: [{ id: "b", type: "contrast", enabled: true, params: {} }] }),
+    ], fps30);
+    p.timeline.tracks[0].transitions.push({
+      id: "in", clipAId: "upper", type: "crossfade", edge: "in", duration: 0.25, params: {},
+    });
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    expect(segments.map((s) => s.start)).toEqual([0, 0.75, 1, 1.25, 2]);
+    expect(segments[2].reasons).toEqual(["brightness", "contrast", "transition", "multi-layer composite"]);
+    expect(segments[4].reasons).toEqual(["contrast"]);
+  });
+
+  it("keeps audio boundaries for measured costs and splits runs of cached frames", () => {
+    const p = project([heavy("video", 0, 3), clip("audio", 1, 1, { mediaId: "m2" })], fps30);
+    p.mediaLibrary.items.push({ ...p.mediaLibrary.items[0], type: "audio", id: "m2" });
+    const calls: number[][] = [];
+    const segments = buildRenderStatusSegments(p, {
+      cachedRuns: [{ start: 75, end: 89 }, { start: 15, end: 44 }],
+      measuredMs: (range) => {
+        calls.push([range.start, range.end]);
+        return range.start === 1 ? 6 : 80;
+      },
+    });
+    expect(calls).toEqual([[0, 1], [1, 2], [2, 3]]);
+    expect(segments.map((s) => [s.start, s.end, s.level])).toEqual([
+      [0, 0.5, "heavy"], [0.5, 1.5, "cached"], [1.5, 2, "light"],
+      [2, 2.5, "heavy"], [2.5, 3, "cached"],
+    ]);
+    expect(segments.every((s) => !s.reasons.includes("multi-layer composite"))).toBe(true);
+  });
+
+  it("uses the first matching clip on the same track and falls back to its end for a missing B side", () => {
+    const p = project([clip("a", 0, 1), clip("a", 1, 2)], fps30);
+    const track = p.timeline.tracks[0];
+    track.transitions.push(
+      { id: "one", clipAId: "a", clipBId: "lost", type: "crossfade", duration: 0.25, params: {} },
+      { id: "two", clipAId: "lost", clipBId: "a", type: "crossfade", duration: 1, params: {} },
+    );
+    p.timeline.tracks.push({ ...track, id: "hidden", hidden: true, clips: [heavy("lost", 0, 3)] });
+    expect(buildRenderStatusSegments(p, { cachedRuns: [] })).toEqual([
+      { start: 0, end: 0.75, level: "none", estimatedMs: 0, reasons: [] },
+      { start: 0.75, end: 1.25, level: "light", estimatedMs: 7, reasons: ["transition"] },
+      { start: 1.25, end: 3, level: "none", estimatedMs: 0, reasons: [] },
+    ]);
+  });
+
+  it("stops reading the bin after resolving the visible media and treats compound clips as visual", () => {
+    const p = project([clip("a", 0, 1), clip("b", 0, 1, { mediaId: "compound:n" })], fps30);
+    const video = p.mediaLibrary.items[0];
+    let unusedReads = 0;
+    p.mediaLibrary.items.push(
+      { ...video, type: "audio" }, // Duplicate ID. The original video wins.
+      { ...video, id: "compound:n", type: "audio" },
+      { ...video, get id() { unusedReads++; return "unused"; } },
+    );
+    expect(buildRenderStatusSegments(p, { cachedRuns: [] })).toEqual([
+      { start: 0, end: 1, level: "light", estimatedMs: 5.5, reasons: ["multi-layer composite"] },
+    ]);
+    expect(unusedReads).toBe(0);
+  });
+
+  it("keeps mask costs and switches overlays at a shared boundary without carrying stale work", () => {
+    const p: Project = {
+      ...project([clip("a", 0, 3)], fps30),
+      masks: [0, 5].map((feathering) => ({
+        id: String(feathering), clipId: "a", type: "drawn", path: { points: [], closed: true },
+        feathering, inverted: false, expansion: 0, opacity: 1, keyframes: [],
+      })),
+      motionInstances: [
+        { id: "m", compositionId: "c", startTime: 0, duration: 1, transform, opacity: 1 },
+      ],
+      particleEffects: [
+        { id: "p", clipId: "a", type: "dust", config: DEFAULT_PARTICLE_CONFIG, startTime: 1, duration: 1, enabled: true },
+      ],
+      nestedInstances: [{
+        id: "n", compoundClipId: "s", trackId: "v1", startTime: 2, duration: 1, inPoint: 0,
+        outPoint: 1, transform, volume: 1,
+      }],
+    };
+    expect(buildRenderStatusSegments(p, { cachedRuns: [] })).toEqual([
+      { start: 0, end: 1, level: "light", estimatedMs: 19, reasons: ["mask", "motion graphics"] },
+      { start: 1, end: 3, level: "light", estimatedMs: 17, reasons: ["mask", "particles", "nested sequence"] },
+    ]);
+  });
+
+  it("applies both sides of tiny intervals even when there is no frame to draw", () => {
+    const p = project([clip("main", 0, 4), heavy("subframe", 1, 0.0000001)], fps30);
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [] });
+    expect(segments).toEqual([{ start: 0, end: 4, level: "none", estimatedMs: 0, reasons: [] }]);
+  });
+
+  it("does not mark an effect between frame samples as cached from a neighboring frame", () => {
+    const p = project([heavy("short", 0.005, 0.01)], fps30);
+    const segments = buildRenderStatusSegments(p, { cachedRuns: [{ start: 0, end: 1 }] });
+    expect(segments.map((s) => s.level)).toEqual(["none", "heavy"]);
+  });
+
+  it("preserves a disabled adjustment layer boundary for measurements without adding its cost", () => {
+    const p: Project = {
+      ...project([clip("a", 0, 3)], fps30),
+      adjustmentLayers: [true, false].map((enabled, i) => ({
+        id: String(i), trackId: "v1", name: "grade", startTime: i, duration: 3 - 2 * i,
+        effects: [], opacity: 1, blendMode: "normal", enabled, affectedTracks: "all", transform,
+      })),
+    };
+    const segments = buildRenderStatusSegments(p, {
+      cachedRuns: [],
+      measuredMs: ({ start }) => start === 1 ? 45 : 10,
+    });
+    expect(segments.map((s) => [s.start, s.end, s.level, s.estimatedMs])).toEqual([
+      [0, 1, "light", 4], [1, 2, "heavy", 4], [2, 3, "light", 4],
+    ]);
+  });
 
   it("plain media has no status", () => {
     const segments = buildRenderStatusSegments(project([clip("a", 0, 4)], fps30), { cachedRuns: [] });
