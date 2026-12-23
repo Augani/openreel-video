@@ -1,3 +1,5 @@
+import { filterAvcFilmstrip } from "./avc-seek";
+
 /**
  * Seek anchors: a sparse, low-resolution frame index of a video, sampled in one
  * forward decode pass. Seeking a long-GOP clip (GOP 250, B-frames) costs ~100 ms
@@ -60,8 +62,8 @@ export interface SampleSeekAnchorsResult {
 }
 
 /**
- * Decodes one low-res frame per planned timestamp with a single mediabunny
- * CanvasSink pass. Resolves `completed: false` when aborted or unsupported.
+ * Streams low-res frames in a forward pass. If a selective AVC read fails,
+ * only the undelivered suffix is retried with every packet.
  */
 export async function sampleSeekAnchors(
   blob: Blob,
@@ -80,49 +82,99 @@ export async function sampleSeekAnchors(
   // that while the editor is busy: the sampler's decoder used to open on top of playback's.
   await options.waitUntilIdle?.();
   if (signal?.aborted) return empty;
-  const { Input, ALL_FORMATS, BlobSource, CanvasSink } = await import("mediabunny");
+  const { Input, ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink } = await import("mediabunny");
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || signal?.aborted || !(await track.canDecode())) return empty;
     const duration = await input.computeDuration();
     const times = planAnchorTimes(duration, options);
-    if (times.length === 0) return empty;
+    if (times.length === 0 || signal?.aborted) return empty;
 
     const maxWidth = options.maxWidth ?? 256;
     const srcW = track.displayWidth;
     const srcH = track.displayHeight;
     const width = Math.max(2, Math.min(maxWidth, srcW));
     const height = Math.max(2, Math.round((width * srcH) / srcW));
-    const sink = new CanvasSink(track, { width, height, fit: "contain", poolSize: 2 });
+    const filter = await filterAvcFilmstrip(track);
+    let anchors = 0;
+    let index = 0;
+    let idleFailed = false;
 
-    async function* gated(): AsyncGenerator<number> {
-      for (const t of times) {
+    async function* gated(start: number): AsyncGenerator<number> {
+      for (let i = start; i < times.length; i++) {
         if (signal?.aborted) return;
-        await options.waitUntilIdle?.();
+        try {
+          await options.waitUntilIdle?.();
+        } catch (error) {
+          // An idle request can fail inside the decoder's timestamp loop.
+          idleFailed = true;
+          throw error;
+        }
         if (signal?.aborted) return;
-        yield t;
+        yield times[i];
       }
     }
 
-    let anchors = 0;
-    const iterator = sink.canvasesAtTimestamps(gated());
-    try {
-      let index = 0;
-      for await (const wrapped of iterator) {
-        if (signal?.aborted) break;
-        const time = times[index++];
-        if (!wrapped || time === undefined) continue;
-        const bitmap = await createImageBitmap(wrapped.canvas);
-        if (signal?.aborted) {
-          bitmap.close();
-          break;
+    const readRemaining = async (selection?: typeof filter): Promise<boolean> => {
+      if (signal?.aborted) return true;
+      const sink = new CanvasSink(track, { width, height, fit: "contain", poolSize: 2 });
+      const packets = selection && new EncodedPacketSink(track);
+      const requests = gated(index);
+      const iterator = sink.canvasesAtTimestamps(requests);
+      let previous = -Infinity;
+      try {
+        while (index < times.length && !signal?.aborted) {
+          const time = times[index];
+          let frame;
+          try {
+            const step = await iterator.next();
+            if (step.done) return !selection?.skipped;
+            frame = step.value;
+            if (packets && selection?.skipped && !signal?.aborted) {
+              // Verify the exact picture before transferring ownership. The
+              // requested time can lie beyond the last frame or in a gap.
+              // Consult the packet index without fetching another payload.
+              const target = await packets.getPacket(time, { metadataOnly: true });
+              if (!frame || !target) return false;
+              // WebCodecs timestamps have microsecond precision.
+              const matches = Math.abs(target.timestamp - frame.timestamp) <= 1e-6;
+              if (!matches || frame.timestamp < previous) return false;
+            }
+          } catch (error) {
+            if (!selection?.skipped || idleFailed) throw error;
+            return false;
+          }
+          if (signal?.aborted) break;
+          index++;
+          if (!frame) continue;
+          previous = frame.timestamp;
+          const bitmap = await createImageBitmap(frame.canvas);
+          if (signal?.aborted) {
+            bitmap.close();
+            break;
+          }
+          options.onAnchor({ time, bitmap });
+          anchors++;
         }
-        options.onAnchor({ time, bitmap });
-        anchors += 1;
+        return true;
+      } finally {
+        await iterator.return(undefined);
+        // The sink can request the next group ahead of its last output.
+        // Finish that idle request before opening a second decoder.
+        await requests.return(undefined);
       }
+    };
+
+    let complete: boolean;
+    try {
+      complete = await readRemaining(filter);
     } finally {
-      await iterator.return?.(undefined);
+      filter?.dispose();
+    }
+    if (!complete && !signal?.aborted) {
+      await options.waitUntilIdle?.();
+      await readRemaining();
     }
     return {
       completed: !signal?.aborted && anchors > 0,
