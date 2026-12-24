@@ -1,8 +1,40 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d9c1df1f9 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..c647bd9e497daf33496da71f33a163f5f850f386 100644
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
-@@ -15299,6 +15299,7 @@ var Mediabunny = (() => {
+@@ -12533,7 +12533,8 @@ var Mediabunny = (() => {
+       })();
+     }
+     async advanceReader() {
+-      if (this.lastLoadedPos === 0) {
++      const first = this.lastLoadedPos === 0;
++      if (first) {
+         while (true) {
+           let slice2 = this.reader.requestSlice(this.lastLoadedPos, ID3_V2_HEADER_SIZE);
+           if (slice2 instanceof Promise) slice2 = await slice2;
+@@ -12548,13 +12549,19 @@ var Mediabunny = (() => {
+           this.lastLoadedPos = slice2.filePos + id3V2Header.size;
+         }
+       }
+-      const result = await readNextFrameHeader(this.reader, this.lastLoadedPos, this.reader.fileSize);
++      // A trailing ff before an MPEG-2.5 sync can look like a Layer I header.
++      // Try the exact boundary before recovering a frame one byte short.
++      const start = this.lastLoadedPos;
++      const result = first
++        ? await readNextFrameHeader(this.reader, start, this.reader.fileSize)
++        : await readNextFrameHeader(this.reader, start, start + 1)
++          ?? await readNextFrameHeader(this.reader, start - 1, this.reader.fileSize);
+       if (!result) {
+         this.lastSampleLoaded = true;
+         return;
+       }
+       const header = result.header;
+-      this.lastLoadedPos = result.startPos + header.totalSize - 1;
++      this.lastLoadedPos = result.startPos + header.totalSize;
+       const xingOffset = getXingOffset(header.mpegVersionId, header.channel);
+       let slice = this.reader.requestSlice(result.startPos + xingOffset, 4);
+       if (slice instanceof Promise) slice = await slice;
+@@ -15299,6 +15306,7 @@ var Mediabunny = (() => {
          maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
          maxWorkerCount: 4,
          runWorker: this._runWorker.bind(this),
@@ -10,7 +42,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
          prefetchProfile: PREFETCH_PROFILES.fileSystem
        });
      }
-@@ -15327,13 +15328,13 @@ var Mediabunny = (() => {
+@@ -15327,13 +15335,13 @@ var Mediabunny = (() => {
        while (worker.currentPos < worker.targetPos && !worker.aborted) {
          if (reader) {
            const { done, value } = await reader.read();
@@ -27,7 +59,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            this.onread?.(worker.currentPos, worker.currentPos + value.length);
            this._orchestrator.supplyWorkerData(worker, value);
          } else {
-@@ -15346,6 +15347,26 @@ var Mediabunny = (() => {
+@@ -15346,6 +15354,26 @@ var Mediabunny = (() => {
          }
        }
        worker.running = false;
@@ -54,7 +86,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      /** @internal */
      _dispose() {
-@@ -16093,6 +16114,7 @@ var Mediabunny = (() => {
+@@ -16093,6 +16121,7 @@ var Mediabunny = (() => {
          }
          oldestWorker.aborted = true;
          this.workers.splice(oldestIndex, 1);
@@ -62,7 +94,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        }
        return worker;
      }
-@@ -16164,6 +16186,7 @@ var Mediabunny = (() => {
+@@ -16164,6 +16193,7 @@ var Mediabunny = (() => {
            // These should typically be equal when the worker's idle
          )) {
            this.workers.splice(i, 1);
@@ -70,7 +102,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            i--;
          }
        }
-@@ -16172,6 +16195,7 @@ var Mediabunny = (() => {
+@@ -16172,6 +16202,7 @@ var Mediabunny = (() => {
        const index = this.workers.indexOf(worker);
        assert(index !== -1);
        this.workers.splice(index, 1);
@@ -78,7 +110,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      insertIntoCache(entry) {
        if (this.options.maxCacheSize === 0) {
-@@ -16242,6 +16266,7 @@ var Mediabunny = (() => {
+@@ -16242,6 +16273,7 @@ var Mediabunny = (() => {
      dispose() {
        for (const worker of this.workers) {
          worker.aborted = true;
@@ -87,10 +119,42 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        this.workers.length = 0;
        this.cache.length = 0;
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522e765dcfa 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..1e5cde9495da53bda09fa22a2d2bd165518ae491 100644
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
-@@ -15183,6 +15183,7 @@ var BlobSource = class extends Source {
+@@ -12417,7 +12417,8 @@ var Mp3Demuxer = class extends Demuxer {
+     })();
+   }
+   async advanceReader() {
+-    if (this.lastLoadedPos === 0) {
++    const first = this.lastLoadedPos === 0;
++    if (first) {
+       while (true) {
+         let slice2 = this.reader.requestSlice(this.lastLoadedPos, ID3_V2_HEADER_SIZE);
+         if (slice2 instanceof Promise) slice2 = await slice2;
+@@ -12432,13 +12433,19 @@ var Mp3Demuxer = class extends Demuxer {
+         this.lastLoadedPos = slice2.filePos + id3V2Header.size;
+       }
+     }
+-    const result = await readNextFrameHeader(this.reader, this.lastLoadedPos, this.reader.fileSize);
++    // A trailing ff before an MPEG-2.5 sync can look like a Layer I header.
++    // Try the exact boundary before recovering a frame one byte short.
++    const start = this.lastLoadedPos;
++    const result = first
++      ? await readNextFrameHeader(this.reader, start, this.reader.fileSize)
++      : await readNextFrameHeader(this.reader, start, start + 1)
++        ?? await readNextFrameHeader(this.reader, start - 1, this.reader.fileSize);
+     if (!result) {
+       this.lastSampleLoaded = true;
+       return;
+     }
+     const header = result.header;
+-    this.lastLoadedPos = result.startPos + header.totalSize - 1;
++    this.lastLoadedPos = result.startPos + header.totalSize;
+     const xingOffset = getXingOffset(header.mpegVersionId, header.channel);
+     let slice = this.reader.requestSlice(result.startPos + xingOffset, 4);
+     if (slice instanceof Promise) slice = await slice;
+@@ -15183,6 +15190,7 @@ var BlobSource = class extends Source {
        maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
        maxWorkerCount: 4,
        runWorker: this._runWorker.bind(this),
@@ -98,7 +162,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
        prefetchProfile: PREFETCH_PROFILES.fileSystem
      });
    }
-@@ -15211,13 +15212,13 @@ var BlobSource = class extends Source {
+@@ -15211,13 +15219,13 @@ var BlobSource = class extends Source {
      while (worker.currentPos < worker.targetPos && !worker.aborted) {
        if (reader) {
          const { done, value } = await reader.read();
@@ -115,7 +179,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          this.onread?.(worker.currentPos, worker.currentPos + value.length);
          this._orchestrator.supplyWorkerData(worker, value);
        } else {
-@@ -15230,6 +15231,26 @@ var BlobSource = class extends Source {
+@@ -15230,6 +15238,26 @@ var BlobSource = class extends Source {
        }
      }
      worker.running = false;
@@ -142,7 +206,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    /** @internal */
    _dispose() {
-@@ -15977,6 +15998,7 @@ var ReadOrchestrator = class {
+@@ -15977,6 +16005,7 @@ var ReadOrchestrator = class {
        }
        oldestWorker.aborted = true;
        this.workers.splice(oldestIndex, 1);
@@ -150,7 +214,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      return worker;
    }
-@@ -16048,6 +16070,7 @@ var ReadOrchestrator = class {
+@@ -16048,6 +16077,7 @@ var ReadOrchestrator = class {
          // These should typically be equal when the worker's idle
        )) {
          this.workers.splice(i, 1);
@@ -158,7 +222,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          i--;
        }
      }
-@@ -16056,6 +16079,7 @@ var ReadOrchestrator = class {
+@@ -16056,6 +16086,7 @@ var ReadOrchestrator = class {
      const index = this.workers.indexOf(worker);
      assert(index !== -1);
      this.workers.splice(index, 1);
@@ -166,7 +230,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    insertIntoCache(entry) {
      if (this.options.maxCacheSize === 0) {
-@@ -16126,6 +16150,7 @@ var ReadOrchestrator = class {
+@@ -16126,6 +16157,7 @@ var ReadOrchestrator = class {
    dispose() {
      for (const worker of this.workers) {
        worker.aborted = true;
@@ -174,8 +238,44 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      this.workers.length = 0;
      this.cache.length = 0;
+diff --git a/dist/modules/src/mp3/mp3-demuxer.js b/dist/modules/src/mp3/mp3-demuxer.js
+index 6f00fb07449b2662795c5d32823f6785ceafab8d..c08219ef35e68849ea1d94dcfbd4f89a3a4dd2bf 100644
+--- a/dist/modules/src/mp3/mp3-demuxer.js
++++ b/dist/modules/src/mp3/mp3-demuxer.js
+@@ -41,7 +41,8 @@ export class Mp3Demuxer extends Demuxer {
+         })();
+     }
+     async advanceReader() {
+-        if (this.lastLoadedPos === 0) {
++        const first = this.lastLoadedPos === 0;
++        if (first) {
+             // Let's skip all ID3v2 tags at the start of the file
+             while (true) {
+                 let slice = this.reader.requestSlice(this.lastLoadedPos, ID3_V2_HEADER_SIZE);
+@@ -58,13 +59,19 @@ export class Mp3Demuxer extends Demuxer {
+                 this.lastLoadedPos = slice.filePos + id3V2Header.size;
+             }
+         }
+-        const result = await readNextFrameHeader(this.reader, this.lastLoadedPos, this.reader.fileSize);
++        // A trailing ff before an MPEG-2.5 sync can look like a Layer I header.
++        // Try the exact boundary before recovering a frame one byte short.
++        const start = this.lastLoadedPos;
++        const result = first
++            ? await readNextFrameHeader(this.reader, start, this.reader.fileSize)
++            : await readNextFrameHeader(this.reader, start, start + 1)
++                ?? await readNextFrameHeader(this.reader, start - 1, this.reader.fileSize);
+         if (!result) {
+             this.lastSampleLoaded = true;
+             return;
+         }
+         const header = result.header;
+-        this.lastLoadedPos = result.startPos + header.totalSize - 1; // -1 in case the frame is 1 byte too short
++        this.lastLoadedPos = result.startPos + header.totalSize;
+         const xingOffset = getXingOffset(header.mpegVersionId, header.channel);
+         let slice = this.reader.requestSlice(result.startPos + xingOffset, 4);
+         if (slice instanceof Promise)
 diff --git a/dist/modules/src/source.js b/dist/modules/src/source.js
-index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100755
+index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100644
 --- a/dist/modules/src/source.js
 +++ b/dist/modules/src/source.js
 @@ -127,6 +127,7 @@ export class BlobSource extends Source {
