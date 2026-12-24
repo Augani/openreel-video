@@ -94,15 +94,22 @@ export async function openColorGrading(page: Page, clipId: string): Promise<void
   const basic = page.getByRole("slider", { name: "Shadows", exact: true });
   if (!(await basic.isVisible().catch(() => false))) {
     await page.getByRole("button", { name: "Expand Color Grading section" }).first().click();
-    await settle(page, 300);
   }
   await basic.waitFor({ timeout: 10_000 });
+  // The lazy Looks panel expands above Shadows. Scrolling a still-animating
+  // section can move the button between pointerdown and pointerup.
+  await expect(page.getByRole("status", { name: "Loading looks and LUTs" })).toBeHidden();
+  await expect.poll(() => basic.evaluate((slider) => {
+    const body = slider.closest<HTMLElement>('[data-slot="inspector-section-body"]');
+    return !!body && (body.style.height === "auto" || body.style.height === "");
+  }), { message: "Color Grading has finished expanding" }).toBe(true);
 }
 
 /** Types a value into a PropertySlider the way a user does: click the value, type, Enter. */
 export async function setSliderValue(page: Page, label: string, value: number): Promise<void> {
   await page.getByRole("button", { name: `Edit ${label} value`, exact: true }).click();
   const input = page.getByRole("textbox", { name: `${label} value`, exact: true });
+  await expect(input).toBeEditable();
   await input.fill(String(value));
   await input.press("Enter");
   await settle(page, 700);
