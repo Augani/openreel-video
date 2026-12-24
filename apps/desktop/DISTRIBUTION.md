@@ -84,6 +84,8 @@ Then `pnpm dist` signs with the Developer ID, staples the notarization ticket, a
 
 The Windows installer uses the NSIS wizard. On a fresh install, choose a destination folder before installing. To smoke-test a release, install to a non-default folder on a second drive, launch OpenReel from the shortcut, then update and confirm the shortcut still points to that folder. The destination applies to app files. Projects, user settings and caches keep their existing locations.
 
+The pinned Windows installer template includes [electron-builder’s per-user folder fix](https://github.com/electron-userland/electron-builder/pull/9769). The unpatched template can crash in `System.dll` before the folder picker opens. When updating the build tools, check that the new version includes the fix before dropping `patches/app-builder-lib@24.13.3.patch`. Test a fresh user profile as well as an upgrade. An existing install can skip the affected lookup.
+
 Provide an OV/EV Authenticode certificate via env (used by electron-builder for the NSIS installer):
 
 ```bash
