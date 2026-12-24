@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerServiceWorker } from "./service-worker";
+
+function resource(path: string, startTime = 5, workerStart = 0) {
+  return {
+    name: new URL(path, location.origin).href,
+    startTime, workerStart, entryType: "resource", initiatorType: "other",
+  } as PerformanceResourceTiming;
+}
+
+function setup(controlled = false) {
+  vi.stubEnv("VITE_ENABLE_SW", "1");
+  const worker = Object.assign(new EventTarget(), {
+    controller: controlled ? {} : null,
+    register: vi.fn().mockResolvedValue(new EventTarget()),
+  });
+  vi.stubGlobal("navigator", { serviceWorker: worker });
+  const cancel = vi.fn();
+  const fetchAsset = vi.fn().mockResolvedValue({ body: { cancel } });
+  vi.stubGlobal("fetch", fetchAsset);
+  const initial: PerformanceResourceTiming[] = [];
+  vi.stubGlobal("performance", { now: () => 50, getEntriesByType: () => initial });
+  const disconnect = vi.fn();
+  let notify: (entries: PerformanceResourceTiming[]) => void;
+  vi.stubGlobal("PerformanceObserver", class {
+    constructor(fn: (list: Pick<PerformanceObserverEntryList, "getEntries">) => void) {
+      notify = (entries) => fn({ getEntries: () => entries });
+    }
+    observe = vi.fn();
+    disconnect = disconnect;
+  });
+  function claim() {
+    worker.controller = {};
+    worker.dispatchEvent(new Event("controllerchange"));
+  }
+  return { worker, initial, fetchAsset, cancel, claim, disconnect,
+    finish: (...entries: PerformanceResourceTiming[]) => notify(entries) };
+}
+
+describe("caching the first visit", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  afterEach(() => {
+    document.head.querySelectorAll('link[rel="prefetch"]').forEach((link) => link.remove());
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("matches the original module and font request modes without running the scripts", async () => {
+    const { initial, fetchAsset, claim } = setup();
+    vi.spyOn(DOMTokenList.prototype, "supports").mockImplementation((rel) => rel === "prefetch");
+    const files = ["/assets/main.js", "/fonts/fonts.css", "/assets/ui.css", "/fonts/text.woff2"];
+    initial.push(...files.map((file) => resource(file)));
+    await registerServiceWorker();
+    claim();
+    const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"]'));
+    expect(links.map((link) => link.href)).toEqual(files.map((file) => location.origin + file));
+    expect(links.map((link) => link.crossOrigin)).toEqual(["anonymous", null, "anonymous", "anonymous"]);
+    links.forEach((link) => link.dispatchEvent(new Event("load")));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fetchAsset).not.toHaveBeenCalled();
+    expect(document.head.querySelector('link[rel="prefetch"]')).toBeNull();
+  });
+
+  it("falls back to fetch for rejected or ignored hints without delaying each remaining batch", async () => {
+    const { initial, fetchAsset, claim } = setup();
+    vi.spyOn(DOMTokenList.prototype, "supports").mockReturnValue(true);
+    for (let i = 0; i < 10; i++) initial.push(resource("/assets/" + i + ".js"));
+    await registerServiceWorker();
+    claim();
+    const links = document.head.querySelectorAll('link[rel="prefetch"]');
+    expect(links).toHaveLength(4);
+    links[0].dispatchEvent(new Event("error"));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchAsset).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(fetchAsset).toHaveBeenCalledTimes(10);
+    expect(new Set(fetchAsset.mock.calls.map(([url]) => url))).toHaveLength(10);
+    expect(document.head.querySelector('link[rel="prefetch"]')).toBeNull();
+  });
+
+  it("replays each early module, preload, stylesheet and font once after control", async () => {
+    const { initial, fetchAsset, cancel, claim } = setup();
+    const assets = ["/assets/main-Yz3.js", "/assets/react-2.js", "/assets/ui.css",
+      "/fonts/google-fonts.css", "/fonts/Inter.woff2"];
+    initial.push(...assets.map((path) => resource(path)), resource(assets[0]));
+    await registerServiceWorker();
+    expect(fetchAsset).not.toHaveBeenCalled();
+    claim();
+    claim();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchAsset.mock.calls).toEqual(assets.map((path) => [
+      location.origin + path, { cache: "force-cache", mode: "same-origin", priority: "low" },
+    ]));
+    expect(cancel).toHaveBeenCalledTimes(assets.length);
+  });
+
+  it("only backfills public static files that missed the worker", async () => {
+    const { initial, fetchAsset, claim } = setup();
+    initial.push(
+      resource("https://example.invalid/assets/main.js"), resource("/api/private.js"),
+      resource("/assets/clip.mp4"), resource("/assets/main.js?token=example"),
+      resource("/assets/files/project.js"), resource("/assets/controlled.js", 11, 12),
+      resource("/assets/future.js", 65), resource("/fonts/demo.wav"),
+    );
+    await registerServiceWorker();
+    claim();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
+  it("catches a module that was in flight as the worker took control", async () => {
+    const { finish, fetchAsset, claim, disconnect } = setup();
+    await registerServiceWorker();
+    claim();
+    const delayed = resource("/assets/late.js", 45);
+    finish(delayed, resource("/assets/after.js", 55));
+    finish(delayed);
+    expect(fetchAsset).toHaveBeenCalledTimes(1);
+    expect(fetchAsset.mock.calls[0][0]).toBe(delayed.name);
+    vi.advanceTimersByTime(15_000);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("does no extra work on repeat visits or worker updates", async () => {
+    const { initial, fetchAsset, claim } = setup(true);
+    initial.push(resource("/assets/main.js"));
+    await registerServiceWorker();
+    claim();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
+  it("bounds requests across batches and keeps draining after a failed request", async () => {
+    const { initial, fetchAsset, claim, finish } = setup();
+    let active = 0;
+    let peak = 0;
+    fetchAsset.mockImplementation(async (url: string) => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      if (url.endsWith("1.js")) throw new TypeError("offline");
+      return new Response(null);
+    });
+    for (let i = 0; i < 16; i++) initial.push(resource("/assets/" + i + ".js"));
+    await registerServiceWorker();
+    claim();
+    finish(resource("/assets/late.js"));
+    expect(fetchAsset).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(30);
+    expect(peak).toBe(4);
+    expect(fetchAsset).toHaveBeenCalledTimes(17);
+    expect(active).toBe(0);
+  });
+
+  it("leaves a failed registration usable and removes the pending listener", async () => {
+    const { initial, fetchAsset, claim, worker } = setup();
+    initial.push(resource("/assets/main.js"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    worker.register.mockRejectedValueOnce(new Error("storage disabled"));
+    expect(await registerServiceWorker()).toBeNull();
+    claim();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
+  it("handles connection loss or a missing resource observer without blocking", async () => {
+    const { initial, fetchAsset, claim } = setup();
+    vi.stubGlobal("PerformanceObserver", undefined);
+    initial.push(resource("/assets/main.js"));
+    fetchAsset.mockRejectedValueOnce(new TypeError("offline"));
+    await registerServiceWorker();
+    claim();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchAsset).toHaveBeenCalledOnce();
+  });
+});

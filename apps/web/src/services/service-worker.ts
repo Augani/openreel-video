@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import { cacheInitialAssets } from "./cache-initial-assets";
+
 interface ServiceWorkerStatus {
   supported: boolean;
   registered: boolean;
@@ -61,6 +63,11 @@ class ServiceWorkerManager {
     }
 
     try {
+      if (!navigator.serviceWorker.controller) {
+        navigator.serviceWorker.addEventListener("controllerchange", cacheInitialAssets, {
+          once: true,
+        });
+      }
       const registration = await navigator.serviceWorker.register("/sw.js", {
         scope: "/",
       });
@@ -85,6 +92,7 @@ class ServiceWorkerManager {
 
       return registration;
     } catch (error) {
+      navigator.serviceWorker.removeEventListener("controllerchange", cacheInitialAssets);
       console.error("[SW Manager] Registration failed:", error);
       this.emit("error", { error });
       return null;
