@@ -1,8 +1,96 @@
 diff --git a/dist/bundles/mediabunny.cjs b/dist/bundles/mediabunny.cjs
-index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d9c1df1f9 100755
+index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..46f5e44561f9f2b036ed454bff14e60114a0bdec 100644
 --- a/dist/bundles/mediabunny.cjs
 +++ b/dist/bundles/mediabunny.cjs
-@@ -15299,6 +15299,7 @@ var Mediabunny = (() => {
+@@ -4932,6 +4932,10 @@ var Mediabunny = (() => {
+     }
+   };
+   var BaseMediaSampleSink = class {
++    /** @internal */
++    async _getDecodeStart(packetSink, startTimestamp) {
++      return startTimestamp;
++    }
+     /** @internal */
+     mediaSamplesInRange(startTimestamp = 0, endTimestamp = Infinity) {
+       validateTimestamp(startTimestamp);
+@@ -4981,7 +4985,7 @@ var Mediabunny = (() => {
+           }
+         });
+         const packetSink = this._createPacketSink();
+-        const keyPacket = await packetSink.getKeyPacket(startTimestamp, { verifyKeyPackets: true }) ?? await packetSink.getFirstPacket();
++        const keyPacket = await packetSink.getKeyPacket(await this._getDecodeStart(packetSink, startTimestamp), { verifyKeyPackets: true }) ?? await packetSink.getFirstPacket();
+         if (!keyPacket) {
+           return;
+         }
+@@ -6148,6 +6152,25 @@ var Mediabunny = (() => {
+     _createPacketSink() {
+       return new EncodedPacketSink(this._track);
+     }
++    /** @internal */
++    async _getDecodeStart(packetSink, startTimestamp) {
++      if (this._track.codec !== "mp3") {
++        return startTimestamp;
++      }
++      // The bit reservoir reaches back a fixed number of bytes, so it spans the most frames when a (VBR) stream
++      // drops to the lowest bitrate. We go with that worst case, plus one frame of overlap on top.
++      const { sampleRate, numberOfChannels } = this._track;
++      const isMpeg1 = sampleRate >= 32000;
++      const frameSamples = isMpeg1 ? 1152 : 576;
++      const minBitrate = isMpeg1 ? 32000 : 8000;
++      const maxMainDataBegin = isMpeg1 ? 511 : 255;
++      const sideInfoSize = isMpeg1 ? numberOfChannels === 1 ? 17 : 32 : numberOfChannels === 1 ? 9 : 17;
++      const minFrameSize = Math.floor(frameSamples / 8 * minBitrate / sampleRate);
++      const minMainDataSize = minFrameSize - 4 - sideInfoSize;
++      const frameCount = 1 + Math.ceil(maxMainDataBegin / minMainDataSize);
++      const startPacket = await packetSink.getPacket(startTimestamp);
++      return (startPacket?.timestamp ?? startTimestamp) - frameCount * frameSamples / sampleRate;
++    }
+     /**
+      * Retrieves the audio sample corresponding to the given timestamp, in seconds. More specifically, returns
+      * the last audio sample (in presentation order) with a start timestamp less than or equal to the given timestamp.
+@@ -12519,6 +12542,7 @@ var Mediabunny = (() => {
+       this.lastSampleLoaded = false;
+       this.lastLoadedPos = 0;
+       this.nextTimestampInSamples = 0;
++      this.xingRead = false;
+       this.reader = input._reader;
+     }
+     async readMetadata() {
+@@ -12562,6 +12586,24 @@ var Mediabunny = (() => {
+         const word = readU32Be(slice);
+         const isXing = word === XING || word === INFO;
+         if (isXing) {
++          if (!this.firstFrameHeader && !this.xingRead) {
++            this.xingRead = true;
++            const flagsSlice = await this.reader.requestSlice(result.startPos + xingOffset + 4, 4);
++            const flags = flagsSlice ? readU32Be(flagsSlice) : 0;
++            // Frame count, file size, table of contents and quality come before the LAME tag
++            const lameOffset = result.startPos + xingOffset + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
++            if (lameOffset + 24 <= result.startPos + header.totalSize) {
++              const lameSlice = await this.reader.requestSlice(lameOffset, 24);
++              if (lameSlice) {
++                const lame = readBytes(lameSlice, 24);
++                const encoder = String.fromCharCode(...lame.subarray(0, 4));
++                if (encoder === "LAME" || encoder === "Lavf" || encoder === "Lavc") {
++                  // The decoder's own delay of 529 samples isn't part of the tag
++                  this.nextTimestampInSamples = -((lame[21] << 4 | lame[22] >> 4) + 529);
++                }
++              }
++            }
++          }
+           return;
+         }
+       }
+@@ -12645,7 +12687,7 @@ var Mediabunny = (() => {
+       return 1;
+     }
+     async getFirstTimestamp() {
+-      return 0;
++      return this.demuxer.loadedSamples[0]?.timestamp ?? 0;
+     }
+     getTimeResolution() {
+       assert(this.demuxer.firstFrameHeader);
+@@ -15299,6 +15341,7 @@ var Mediabunny = (() => {
          maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
          maxWorkerCount: 4,
          runWorker: this._runWorker.bind(this),
@@ -10,7 +98,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
          prefetchProfile: PREFETCH_PROFILES.fileSystem
        });
      }
-@@ -15327,13 +15328,13 @@ var Mediabunny = (() => {
+@@ -15327,13 +15370,13 @@ var Mediabunny = (() => {
        while (worker.currentPos < worker.targetPos && !worker.aborted) {
          if (reader) {
            const { done, value } = await reader.read();
@@ -27,7 +115,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            this.onread?.(worker.currentPos, worker.currentPos + value.length);
            this._orchestrator.supplyWorkerData(worker, value);
          } else {
-@@ -15346,6 +15347,26 @@ var Mediabunny = (() => {
+@@ -15346,6 +15389,26 @@ var Mediabunny = (() => {
          }
        }
        worker.running = false;
@@ -54,7 +142,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      /** @internal */
      _dispose() {
-@@ -16093,6 +16114,7 @@ var Mediabunny = (() => {
+@@ -16093,6 +16156,7 @@ var Mediabunny = (() => {
          }
          oldestWorker.aborted = true;
          this.workers.splice(oldestIndex, 1);
@@ -62,7 +150,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        }
        return worker;
      }
-@@ -16164,6 +16186,7 @@ var Mediabunny = (() => {
+@@ -16164,6 +16228,7 @@ var Mediabunny = (() => {
            // These should typically be equal when the worker's idle
          )) {
            this.workers.splice(i, 1);
@@ -70,7 +158,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
            i--;
          }
        }
-@@ -16172,6 +16195,7 @@ var Mediabunny = (() => {
+@@ -16172,6 +16237,7 @@ var Mediabunny = (() => {
        const index = this.workers.indexOf(worker);
        assert(index !== -1);
        this.workers.splice(index, 1);
@@ -78,7 +166,7 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
      }
      insertIntoCache(entry) {
        if (this.options.maxCacheSize === 0) {
-@@ -16242,6 +16266,7 @@ var Mediabunny = (() => {
+@@ -16242,6 +16308,7 @@ var Mediabunny = (() => {
      dispose() {
        for (const worker of this.workers) {
          worker.aborted = true;
@@ -87,10 +175,98 @@ index e4f41c593e1f8bb4706e11050f3d4bb65b8b2714..28237ec1447e61c261fc1b67059ac00d
        this.workers.length = 0;
        this.cache.length = 0;
 diff --git a/dist/bundles/mediabunny.mjs b/dist/bundles/mediabunny.mjs
-index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522e765dcfa 100755
+index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6ada8855a60d6789c07a77d32db4358d1c3af055 100644
 --- a/dist/bundles/mediabunny.mjs
 +++ b/dist/bundles/mediabunny.mjs
-@@ -15183,6 +15183,7 @@ var BlobSource = class extends Source {
+@@ -4816,6 +4816,10 @@ var DecoderWrapper = class {
+   }
+ };
+ var BaseMediaSampleSink = class {
++  /** @internal */
++  async _getDecodeStart(packetSink, startTimestamp) {
++    return startTimestamp;
++  }
+   /** @internal */
+   mediaSamplesInRange(startTimestamp = 0, endTimestamp = Infinity) {
+     validateTimestamp(startTimestamp);
+@@ -4865,7 +4869,7 @@ var BaseMediaSampleSink = class {
+         }
+       });
+       const packetSink = this._createPacketSink();
+-      const keyPacket = await packetSink.getKeyPacket(startTimestamp, { verifyKeyPackets: true }) ?? await packetSink.getFirstPacket();
++      const keyPacket = await packetSink.getKeyPacket(await this._getDecodeStart(packetSink, startTimestamp), { verifyKeyPackets: true }) ?? await packetSink.getFirstPacket();
+       if (!keyPacket) {
+         return;
+       }
+@@ -6032,6 +6036,25 @@ var AudioSampleSink = class extends BaseMediaSampleSink {
+   _createPacketSink() {
+     return new EncodedPacketSink(this._track);
+   }
++  /** @internal */
++  async _getDecodeStart(packetSink, startTimestamp) {
++    if (this._track.codec !== "mp3") {
++      return startTimestamp;
++    }
++    // The bit reservoir reaches back a fixed number of bytes, so it spans the most frames when a (VBR) stream
++    // drops to the lowest bitrate. We go with that worst case, plus one frame of overlap on top.
++    const { sampleRate, numberOfChannels } = this._track;
++    const isMpeg1 = sampleRate >= 32000;
++    const frameSamples = isMpeg1 ? 1152 : 576;
++    const minBitrate = isMpeg1 ? 32000 : 8000;
++    const maxMainDataBegin = isMpeg1 ? 511 : 255;
++    const sideInfoSize = isMpeg1 ? numberOfChannels === 1 ? 17 : 32 : numberOfChannels === 1 ? 9 : 17;
++    const minFrameSize = Math.floor(frameSamples / 8 * minBitrate / sampleRate);
++    const minMainDataSize = minFrameSize - 4 - sideInfoSize;
++    const frameCount = 1 + Math.ceil(maxMainDataBegin / minMainDataSize);
++    const startPacket = await packetSink.getPacket(startTimestamp);
++    return (startPacket?.timestamp ?? startTimestamp) - frameCount * frameSamples / sampleRate;
++  }
+   /**
+    * Retrieves the audio sample corresponding to the given timestamp, in seconds. More specifically, returns
+    * the last audio sample (in presentation order) with a start timestamp less than or equal to the given timestamp.
+@@ -12403,6 +12426,7 @@ var Mp3Demuxer = class extends Demuxer {
+     this.lastSampleLoaded = false;
+     this.lastLoadedPos = 0;
+     this.nextTimestampInSamples = 0;
++    this.xingRead = false;
+     this.reader = input._reader;
+   }
+   async readMetadata() {
+@@ -12446,6 +12470,24 @@ var Mp3Demuxer = class extends Demuxer {
+       const word = readU32Be(slice);
+       const isXing = word === XING || word === INFO;
+       if (isXing) {
++        if (!this.firstFrameHeader && !this.xingRead) {
++          this.xingRead = true;
++          const flagsSlice = await this.reader.requestSlice(result.startPos + xingOffset + 4, 4);
++          const flags = flagsSlice ? readU32Be(flagsSlice) : 0;
++          // Frame count, file size, table of contents and quality come before the LAME tag
++          const lameOffset = result.startPos + xingOffset + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
++          if (lameOffset + 24 <= result.startPos + header.totalSize) {
++            const lameSlice = await this.reader.requestSlice(lameOffset, 24);
++            if (lameSlice) {
++              const lame = readBytes(lameSlice, 24);
++              const encoder = String.fromCharCode(...lame.subarray(0, 4));
++              if (encoder === "LAME" || encoder === "Lavf" || encoder === "Lavc") {
++                // The decoder's own delay of 529 samples isn't part of the tag
++                this.nextTimestampInSamples = -((lame[21] << 4 | lame[22] >> 4) + 529);
++              }
++            }
++          }
++        }
+         return;
+       }
+     }
+@@ -12529,7 +12571,7 @@ var Mp3AudioTrackBacking = class {
+     return 1;
+   }
+   async getFirstTimestamp() {
+-    return 0;
++    return this.demuxer.loadedSamples[0]?.timestamp ?? 0;
+   }
+   getTimeResolution() {
+     assert(this.demuxer.firstFrameHeader);
+@@ -15183,6 +15225,7 @@ var BlobSource = class extends Source {
        maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
        maxWorkerCount: 4,
        runWorker: this._runWorker.bind(this),
@@ -98,7 +274,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
        prefetchProfile: PREFETCH_PROFILES.fileSystem
      });
    }
-@@ -15211,13 +15212,13 @@ var BlobSource = class extends Source {
+@@ -15211,13 +15254,13 @@ var BlobSource = class extends Source {
      while (worker.currentPos < worker.targetPos && !worker.aborted) {
        if (reader) {
          const { done, value } = await reader.read();
@@ -115,7 +291,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          this.onread?.(worker.currentPos, worker.currentPos + value.length);
          this._orchestrator.supplyWorkerData(worker, value);
        } else {
-@@ -15230,6 +15231,26 @@ var BlobSource = class extends Source {
+@@ -15230,6 +15273,26 @@ var BlobSource = class extends Source {
        }
      }
      worker.running = false;
@@ -142,7 +318,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    /** @internal */
    _dispose() {
-@@ -15977,6 +15998,7 @@ var ReadOrchestrator = class {
+@@ -15977,6 +16040,7 @@ var ReadOrchestrator = class {
        }
        oldestWorker.aborted = true;
        this.workers.splice(oldestIndex, 1);
@@ -150,7 +326,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      return worker;
    }
-@@ -16048,6 +16070,7 @@ var ReadOrchestrator = class {
+@@ -16048,6 +16112,7 @@ var ReadOrchestrator = class {
          // These should typically be equal when the worker's idle
        )) {
          this.workers.splice(i, 1);
@@ -158,7 +334,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
          i--;
        }
      }
-@@ -16056,6 +16079,7 @@ var ReadOrchestrator = class {
+@@ -16056,6 +16121,7 @@ var ReadOrchestrator = class {
      const index = this.workers.indexOf(worker);
      assert(index !== -1);
      this.workers.splice(index, 1);
@@ -166,7 +342,7 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
    }
    insertIntoCache(entry) {
      if (this.options.maxCacheSize === 0) {
-@@ -16126,6 +16150,7 @@ var ReadOrchestrator = class {
+@@ -16126,6 +16192,7 @@ var ReadOrchestrator = class {
    dispose() {
      for (const worker of this.workers) {
        worker.aborted = true;
@@ -174,8 +350,104 @@ index 2137a641e8161788e1ba0e9fa2973caca8ddb05f..6c2ff889d5d1f485dc231f99250f1522
      }
      this.workers.length = 0;
      this.cache.length = 0;
+diff --git a/dist/modules/src/media-sink.js b/dist/modules/src/media-sink.js
+index 91c128ca71a1419a786cc830d1e591562b4d5861..08aa3c68f10e8108985534a5dbd0d091e90a7981 100644
+--- a/dist/modules/src/media-sink.js
++++ b/dist/modules/src/media-sink.js
+@@ -280,6 +280,10 @@ class DecoderWrapper {
+  * @public
+  */
+ export class BaseMediaSampleSink {
++    /** @internal */
++    async _getDecodeStart(packetSink, startTimestamp) {
++        return startTimestamp;
++    }
+     /** @internal */
+     mediaSamplesInRange(startTimestamp = 0, endTimestamp = Infinity) {
+         validateTimestamp(startTimestamp);
+@@ -338,7 +342,7 @@ export class BaseMediaSampleSink {
+                 }
+             });
+             const packetSink = this._createPacketSink();
+-            const keyPacket = await packetSink.getKeyPacket(startTimestamp, { verifyKeyPackets: true })
++            const keyPacket = await packetSink.getKeyPacket(await this._getDecodeStart(packetSink, startTimestamp), { verifyKeyPackets: true })
+                 ?? await packetSink.getFirstPacket();
+             if (!keyPacket) {
+                 return;
+@@ -1641,6 +1645,25 @@ export class AudioSampleSink extends BaseMediaSampleSink {
+     _createPacketSink() {
+         return new EncodedPacketSink(this._track);
+     }
++    /** @internal */
++    async _getDecodeStart(packetSink, startTimestamp) {
++        if (this._track.codec !== "mp3") {
++            return startTimestamp;
++        }
++        // The bit reservoir reaches back a fixed number of bytes, so it spans the most frames when a (VBR) stream
++        // drops to the lowest bitrate. We go with that worst case, plus one frame of overlap on top.
++        const { sampleRate, numberOfChannels } = this._track;
++        const isMpeg1 = sampleRate >= 32000;
++        const frameSamples = isMpeg1 ? 1152 : 576;
++        const minBitrate = isMpeg1 ? 32000 : 8000;
++        const maxMainDataBegin = isMpeg1 ? 511 : 255;
++        const sideInfoSize = isMpeg1 ? numberOfChannels === 1 ? 17 : 32 : numberOfChannels === 1 ? 9 : 17;
++        const minFrameSize = Math.floor(frameSamples / 8 * minBitrate / sampleRate);
++        const minMainDataSize = minFrameSize - 4 - sideInfoSize;
++        const frameCount = 1 + Math.ceil(maxMainDataBegin / minMainDataSize);
++        const startPacket = await packetSink.getPacket(startTimestamp);
++        return (startPacket?.timestamp ?? startTimestamp) - frameCount * frameSamples / sampleRate;
++    }
+     /**
+      * Retrieves the audio sample corresponding to the given timestamp, in seconds. More specifically, returns
+      * the last audio sample (in presentation order) with a start timestamp less than or equal to the given timestamp.
+diff --git a/dist/modules/src/mp3/mp3-demuxer.js b/dist/modules/src/mp3/mp3-demuxer.js
+index 6f00fb07449b2662795c5d32823f6785ceafab8d..d1b68c65c111e400261cf200c60f6707cf5413cb 100644
+--- a/dist/modules/src/mp3/mp3-demuxer.js
++++ b/dist/modules/src/mp3/mp3-demuxer.js
+@@ -26,6 +26,7 @@ export class Mp3Demuxer extends Demuxer {
+         this.lastSampleLoaded = false;
+         this.lastLoadedPos = 0;
+         this.nextTimestampInSamples = 0;
++        this.xingRead = false;
+         this.reader = input._reader;
+     }
+     async readMetadata() {
+@@ -74,6 +75,24 @@ export class Mp3Demuxer extends Demuxer {
+             const isXing = word === XING || word === INFO;
+             if (isXing) {
+                 // There's no actual audio data in this frame, so let's skip it
++                if (!this.firstFrameHeader && !this.xingRead) {
++                    this.xingRead = true;
++                    const flagsSlice = await this.reader.requestSlice(result.startPos + xingOffset + 4, 4);
++                    const flags = flagsSlice ? readU32Be(flagsSlice) : 0;
++                    // Frame count, file size, table of contents and quality come before the LAME tag
++                    const lameOffset = result.startPos + xingOffset + 8 + (flags & 1 ? 4 : 0) + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
++                    if (lameOffset + 24 <= result.startPos + header.totalSize) {
++                        const lameSlice = await this.reader.requestSlice(lameOffset, 24);
++                        if (lameSlice) {
++                            const lame = readBytes(lameSlice, 24);
++                            const encoder = String.fromCharCode(...lame.subarray(0, 4));
++                            if (encoder === "LAME" || encoder === "Lavf" || encoder === "Lavc") {
++                                // The decoder's own delay of 529 samples isn't part of the tag
++                                this.nextTimestampInSamples = -((lame[21] << 4 | lame[22] >> 4) + 529);
++                            }
++                        }
++                    }
++                }
+                 return;
+             }
+         }
+@@ -163,7 +182,7 @@ class Mp3AudioTrackBacking {
+         return 1;
+     }
+     async getFirstTimestamp() {
+-        return 0;
++        return this.demuxer.loadedSamples[0]?.timestamp ?? 0;
+     }
+     getTimeResolution() {
+         assert(this.demuxer.firstFrameHeader);
 diff --git a/dist/modules/src/source.js b/dist/modules/src/source.js
-index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100755
+index d69e769ba8c9572f816bd7d5b91beea2c4f005fb..1b5a71b4e47a8602d68d4c0909a59935cf9842de 100644
 --- a/dist/modules/src/source.js
 +++ b/dist/modules/src/source.js
 @@ -127,6 +127,7 @@ export class BlobSource extends Source {
