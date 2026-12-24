@@ -167,6 +167,5 @@ export class NativeExportFrameDecoder {
 
 export interface ExportFrameDecoderLike {
   getFrame(timestamp: number): Promise<OffscreenCanvas | null>;
-  closeIfIdle?(): void;
   dispose(): void;
 }

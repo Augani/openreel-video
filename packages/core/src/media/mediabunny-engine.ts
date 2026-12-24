@@ -135,6 +135,7 @@ export class ExportFrameDecoder {
   private decodeTail: Promise<void> = Promise.resolve();
   private tick = 0;
   private idleFrames = 0;
+  private pendingReads = 0;
 
   constructor(mediabunny: typeof import("mediabunny"), file: File | Blob, width?: number) {
     this.mediabunny = mediabunny;
@@ -184,11 +185,10 @@ export class ExportFrameDecoder {
 
   async getFrame(timestamp: number): Promise<OffscreenCanvas | null> {
     this.idleFrames = 0;
+    this.pendingReads++;
     const framePromise = this.decodeTail.then(() => this.getSequentialFrame(timestamp));
-    this.decodeTail = framePromise.then(
-      () => undefined,
-      () => undefined,
-    );
+    const settled = () => { this.pendingReads--; };
+    this.decodeTail = framePromise.then(settled, settled);
     return framePromise;
   }
 
@@ -287,14 +287,20 @@ export class ExportFrameDecoder {
     cursor.currentFrame = first.value;
   }
 
-  closeIfIdle(): void {
-    this.idleFrames++;
-    if (this.idleFrames > ExportFrameDecoder.MAX_IDLE_FRAMES) this.closeCursors();
+  /** A closed source can leave the active set until the renderer requests it again. */
+  closeIfIdle(): boolean {
+    if (this.pendingReads || ++this.idleFrames <= ExportFrameDecoder.MAX_IDLE_FRAMES) return false;
+    this.closeCursors();
+    return true;
   }
 
   private closeCursors(): void {
     for (const c of this.cursors) void c.iterator?.return?.();
-    this.cursors = [];
+    this.cursors.length = 0;
+    // Drop both references to the full-size drawing surface. A caller may still
+    // be using the last returned frame, so leave its pixels intact.
+    this.reusableCanvas = null;
+    this.reusableCtx = null;
   }
 
   dispose(): void {
@@ -305,8 +311,6 @@ export class ExportFrameDecoder {
     }
     this.videoTrack = null;
     this.decodeTail = Promise.resolve();
-    this.reusableCanvas = null;
-    this.reusableCtx = null;
     this.initialized = false;
   }
 }
@@ -317,6 +321,7 @@ export class MediaBunnyEngine {
   private frameCache: Map<string, FrameCacheEntry> = new Map();
   private readonly MAX_CACHE_SIZE = 5;
   private exportDecoders: Map<string, ExportFrameDecoderLike> = new Map();
+  private readonly activeExportDecoders = new Set<ExportFrameDecoder>();
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
@@ -379,23 +384,31 @@ export class MediaBunnyEngine {
   }
 
   getExportDecoder(mediaId: string): ExportFrameDecoderLike | null {
-    return this.exportDecoders.get(mediaId) || null;
+    const decoder = this.exportDecoders.get(mediaId);
+    // Rendering looks up each sample here. Tracking and scene detection hold
+    // their own handles from createExportDecoder and have no export frame clock.
+    if (decoder instanceof ExportFrameDecoder) this.activeExportDecoders.add(decoder);
+    return decoder ?? null;
   }
 
   disposeExportDecoder(mediaId: string): void {
     const decoder = this.exportDecoders.get(mediaId);
     if (decoder) {
+      if (decoder instanceof ExportFrameDecoder) this.activeExportDecoders.delete(decoder);
       decoder.dispose();
       this.exportDecoders.delete(mediaId);
     }
   }
 
-  /** Call once per rendered frame: a source off screen gives its decoders back and reopens if it returns. */
+  /** Check only recently sampled browser decoders, once per rendered frame. */
   closeIdleExportDecoders(): void {
-    for (const decoder of this.exportDecoders.values()) decoder.closeIfIdle?.();
+    for (const decoder of this.activeExportDecoders) {
+      if (decoder.closeIfIdle()) this.activeExportDecoders.delete(decoder);
+    }
   }
 
   disposeAllExportDecoders(): void {
+    this.activeExportDecoders.clear();
     for (const decoder of this.exportDecoders.values()) {
       decoder.dispose();
     }

@@ -227,13 +227,27 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
   it("closes its cursors once it goes unused for a while, and still answers later", async () => {
     const { decoder, closed } = setup();
     await decoder.initialize();
-    await decoder.getFrame(10);
+    const previous = await decoder.getFrame(10);
 
     for (let frame = 0; frame <= ExportFrameDecoder.MAX_IDLE_FRAMES; frame++) decoder.closeIfIdle();
 
     expect(decoder.cursorCount).toBe(0);
     await vi.waitFor(() => expect(closed()).toBe(1));
-    await expect(decoder.getFrame(11)).resolves.not.toBeNull();
+    const resumed = await decoder.getFrame(11);
+    expect(resumed).not.toBeNull();
+    expect(resumed).not.toBe(previous);
+    decoder.dispose();
+  });
+
+  it("does not evict a cursor while another read is queued", async () => {
+    const { decoder, starts } = setup();
+    await decoder.initialize();
+    await decoder.getFrame(10);
+    const pending = decoder.getFrame(11);
+    for (let i = 0; i <= ExportFrameDecoder.MAX_IDLE_FRAMES; i++) decoder.closeIfIdle();
+    await expect(pending).resolves.not.toBeNull();
+    expect(starts).toEqual([10]);
+    decoder.dispose();
   });
 
   it("stays open while frames keep being asked of it, even with gaps", async () => {
