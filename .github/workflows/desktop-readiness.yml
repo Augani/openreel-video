@@ -32,6 +32,14 @@ on:
         description: Only verify the Windows installer and installed app
         type: boolean
         default: false
+      installer_asset_id:
+        description: Test this repository's existing Windows release asset instead of rebuilding
+        type: string
+        default: ''
+      installer_sha256:
+        description: Expected SHA-256 from the release candidate, required for existing assets
+        type: string
+        default: ''
   schedule:
     # Weekly, on macos-15 and macos-latest: catches runner image / ffmpeg / Electron drift without a code change.
     - cron: '41 4 * * 2'
@@ -177,9 +185,100 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  staged-windows:
+    name: Test Windows download (${{ matrix.scenario }})
+    if: github.event_name == 'workflow_dispatch' && inputs.installer_asset_id != ''
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [custom, default, upgrade]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and authenticate installer bytes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ inputs.installer_asset_id }}
+          SHA256: ${{ inputs.installer_sha256 }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          fetch_installer() {
+            [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[a-fA-F0-9]{64}$ ]] || exit 2
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$1" -H 'Accept: application/octet-stream' > "$3"
+            printf '%s  %s\n' "$2" "$3" | sha256sum -c -
+            sha256sum "$3"
+          }
+          fetch_installer "$ASSET" "$SHA256" candidate.exe
+          if [[ "$SCENARIO" == upgrade ]]; then
+            fetch_installer 922511069 9e571561f8014e66193e1107c7efd8242a0a35f13b822b2c1c85641aa9c8340e OpenReel-2.0.3-x64.exe
+          fi
+      - name: Install and check version and packaged resources
+        shell: pwsh
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $destination = Join-Path $env:RUNNER_TEMP 'Custom folder\OpenReel'
+          $arguments = '/S /currentuser "/D={0}"' -f $destination
+          if ($env:SCENARIO -eq 'default') { $arguments = '/S /currentuser' }
+          function Install-OpenReel([string]$expected) {
+            $setup = Get-Item -LiteralPath (Join-Path $env:RUNNER_TEMP "OpenReel-$expected-x64.exe")
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup.FullName
+            Write-Host "$($setup.Name) bytes=$($setup.Length) signature=$($signature.Status) options=$arguments"
+            $start = Get-Date
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -PassThru -Wait
+            Write-Host "Exit code $($process.ExitCode)"
+            if ($process.ExitCode -ne 0) {
+              Start-Sleep -Seconds 4
+              Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000;StartTime=$start} -ErrorAction SilentlyContinue |
+                Where-Object { $_.Properties[0].Value -like 'OpenReel*' } | ForEach-Object {
+                  Write-Host "Faulted $($_.Properties[0].Value) module=$($_.Properties[3].Value) code=$($_.Properties[6].Value)"
+                }
+              throw "Installer failed ($($process.ExitCode))"
+            }
+            $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object DisplayName -Like 'OpenReel*')
+            $entries | Select-Object DisplayName, DisplayVersion, InstallLocation | Out-Host
+            if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $expected) { throw "Wrong registered version" }
+            $root = if ($env:SCENARIO -eq 'default') { $entries[0].InstallLocation } else { $destination }
+            foreach ($relative in @('OpenReel.exe', 'resources/app.asar', 'resources/renderer/index.html')) {
+              if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Missing $relative" }
+            }
+            if (Test-Path (Join-Path $root 'resources/renderer/demos')) { throw "Web demos in desktop app" }
+            $exe = Get-Item -LiteralPath (Join-Path $root 'OpenReel.exe')
+            Write-Host "Installed $($exe.FullName) version=$($exe.VersionInfo.ProductVersion)"
+            if ($exe.VersionInfo.ProductVersion -ne $expected) { throw "Wrong application version" }
+            "OPENREEL_SMOKE_EXECUTABLE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+          Rename-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate.exe') -NewName "OpenReel-$version-x64.exe"
+          if ($env:SCENARIO -eq 'upgrade') { Install-OpenReel '2.0.3' }
+          Install-OpenReel $version
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Import a clip and open the Inspector and AI assistant
+        run: node apps/desktop/scripts/smoke-editor.mjs
+      - name: Check installed startup and gray window recovery with the GPU disabled
+        run: node apps/desktop/scripts/smoke-recovery.mjs
+      - name: Verify early MCP catalog and tool calls
+        run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
+        env:
+          OPENREEL_ELECTRON_TEST: '1'
+
   windows-release-check:
     name: Verify Windows editor and build installer
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.installer_asset_id == ''
     runs-on: windows-latest
     timeout-minutes: 35
     permissions:

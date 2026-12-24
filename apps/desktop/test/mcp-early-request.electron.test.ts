@@ -52,8 +52,16 @@ async function rpc(endpoint: { url: string; token: string }, body: unknown): Pro
 
 describe.skipIf(!enabled)("MCP early request through the main-process bridge (real Electron)", () => {
   it("answers listTools and callTool sent within ~500 ms of window creation", async () => {
-    expect(fs.existsSync(builtMain), `build the desktop app first (${builtMain})`).toBe(true);
-    expect(fs.existsSync(builtRenderer), `build the renderer first (${builtRenderer})`).toBe(true);
+    const installed = process.env.OPENREEL_SMOKE_EXECUTABLE;
+    if (installed) {
+      const resources = path.join(path.dirname(installed), "resources");
+      expect(fs.existsSync(installed)).toBe(true);
+      expect(fs.existsSync(path.join(resources, "app.asar"))).toBe(true);
+      expect(fs.existsSync(path.join(resources, "renderer", "index.html"))).toBe(true);
+    } else {
+      expect(fs.existsSync(builtMain), `build the desktop app first (${builtMain})`).toBe(true);
+      expect(fs.existsSync(builtRenderer), `build the renderer first (${builtRenderer})`).toBe(true);
+    }
 
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "openreel-mcp-early-"));
     const endpointFile = path.join(work, "mcp-endpoint.json");
