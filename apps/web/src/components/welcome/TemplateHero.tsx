@@ -16,7 +16,7 @@ const prefersReducedMotion = (): boolean => {
 /**
  * The template modal's hero: the template's still render at rest and, while the pointer is over it or it has
  * keyboard focus, the template's own animation (the real title / graphics engines drawing its layers from intro to
- * outro over the sample scene, rendered lazily the first time and kept for the session). Reduced motion keeps the
+ * outro over the sample scene, rendered lazily for this interaction). Reduced motion keeps the
  * still. The loop is drawn on a canvas laid over the still, so leaving the hero returns to it at once.
  */
 export const TemplateHero: React.FC<{ template: ScriptableTemplate }> = ({ template }) => {
@@ -31,11 +31,13 @@ export const TemplateHero: React.FC<{ template: ScriptableTemplate }> = ({ templ
     const abort = new AbortController();
     const frames: OffscreenCanvas[] = [];
     let raf = 0;
-    const started = performance.now();
+    let started: number | undefined;
     let shown = -1;
     const tick = (now: number) => {
       if (abort.signal.aborted) return;
       if (frames.length > 0) {
+        // Start on the intro even if loading the preview took several frames.
+        started ??= now;
         const index = Math.floor(((now - started) / 1000) * FRAME_RATE) % frames.length;
         const frame = frames[index];
         if (index !== shown && frame) {
@@ -45,18 +47,20 @@ export const TemplateHero: React.FC<{ template: ScriptableTemplate }> = ({ templ
           }
           target.getContext("2d")?.drawImage(frame, 0, 0);
           target.dataset.heroFrame = String(index);
+          if (shown < 0) setPlaying(true);
           shown = index;
-          setPlaying(true);
         }
       }
       raf = requestAnimationFrame(tick);
     };
     void import("./template-thumbnail")
       .then((module) =>
-        module.renderTemplateMotionFrames(template, (frame) => frames.push(frame), abort.signal),
+        module.renderTemplateMotionFrames(template, (frame) => {
+          if (abort.signal.aborted) return;
+          if (frames.push(frame) === 1) raf = requestAnimationFrame(tick);
+        }, abort.signal),
       )
       .catch((error: unknown) => console.warn("[template-hero] animation unavailable:", error));
-    raf = requestAnimationFrame(tick);
     return () => {
       abort.abort();
       cancelAnimationFrame(raf);
