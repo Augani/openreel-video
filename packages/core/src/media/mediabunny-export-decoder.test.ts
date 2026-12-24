@@ -160,14 +160,19 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     const frames = Array.from({ length: 100 }, (_, i) => ({ canvas: new MockOffscreenCanvas(320, 180), timestamp: i, duration: 1 }));
     const starts: number[] = [];
     let decoded = 0;
+    let closed = 0;
     class MockCanvasSink {
       canvases(startTimestamp: number) {
         starts.push(startTimestamp);
         const startIndex = Math.max(0, Math.floor(startTimestamp));
         return (async function* () {
-          for (const frame of frames.slice(startIndex)) {
-            decoded++;
-            yield frame;
+          try {
+            for (const frame of frames.slice(startIndex)) {
+              decoded++;
+              yield frame;
+            }
+          } finally {
+            closed++;
           }
         })();
       }
@@ -181,7 +186,7 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
       { Input: MockInput, ALL_FORMATS: [], BlobSource: class {}, CanvasSink: MockCanvasSink } as unknown as typeof import("mediabunny"),
       new Blob(["video"]),
     );
-    return { decoder, starts, decoded: () => decoded };
+    return { decoder, starts, decoded: () => decoded, closed: () => closed };
   }
 
   it("keeps one forward cursor per playhead instead of restarting at a keyframe every frame", async () => {
@@ -217,5 +222,29 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     expect(decoder.cursorCount).toBe(2);
     decoder.dispose();
     expect(decoder.cursorCount).toBe(0);
+  });
+
+  it("closes its cursors once it goes unused for a while, and still answers later", async () => {
+    const { decoder, closed } = setup();
+    await decoder.initialize();
+    await decoder.getFrame(10);
+
+    for (let frame = 0; frame <= ExportFrameDecoder.MAX_IDLE_FRAMES; frame++) decoder.closeIfIdle();
+
+    expect(decoder.cursorCount).toBe(0);
+    await vi.waitFor(() => expect(closed()).toBe(1));
+    await expect(decoder.getFrame(11)).resolves.not.toBeNull();
+  });
+
+  it("stays open while frames keep being asked of it, even with gaps", async () => {
+    const { decoder, starts } = setup();
+    await decoder.initialize();
+
+    for (let step = 0; step < 4; step++) {
+      await decoder.getFrame(10 + step * 0.1);
+      for (let frame = 0; frame < ExportFrameDecoder.MAX_IDLE_FRAMES; frame++) decoder.closeIfIdle();
+    }
+
+    expect(starts).toHaveLength(1);
   });
 });

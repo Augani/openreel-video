@@ -44,6 +44,7 @@ const {
     getExportDecoder: vi.fn().mockReturnValue(null),
     createExportDecoder: vi.fn().mockResolvedValue(null),
     disposeAllExportDecoders: vi.fn(),
+    closeIdleExportDecoders: vi.fn(),
     clearFrameCache: vi.fn(),
   };
 

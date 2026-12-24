@@ -119,6 +119,8 @@ export class ExportFrameDecoder {
   static readonly MAX_CURSORS = 4;
   /** Decoding forward this far is cheaper than a keyframe seek elsewhere (seconds of source). */
   static readonly FORWARD_WINDOW_S = 4;
+  /** Rendered frames a source may go unused before its decoders close; retimed clips skip a few on their own. */
+  static readonly MAX_IDLE_FRAMES = 30;
 
   private input: MediaBunnyInput | null = null;
   private videoTrack: unknown = null;
@@ -132,6 +134,7 @@ export class ExportFrameDecoder {
   private reusableCtx: OffscreenCanvasRenderingContext2D | null = null;
   private decodeTail: Promise<void> = Promise.resolve();
   private tick = 0;
+  private idleFrames = 0;
 
   constructor(mediabunny: typeof import("mediabunny"), file: File | Blob, width?: number) {
     this.mediabunny = mediabunny;
@@ -180,6 +183,7 @@ export class ExportFrameDecoder {
   }
 
   async getFrame(timestamp: number): Promise<OffscreenCanvas | null> {
+    this.idleFrames = 0;
     const framePromise = this.decodeTail.then(() => this.getSequentialFrame(timestamp));
     this.decodeTail = framePromise.then(
       () => undefined,
@@ -283,9 +287,18 @@ export class ExportFrameDecoder {
     cursor.currentFrame = first.value;
   }
 
-  dispose(): void {
+  closeIfIdle(): void {
+    this.idleFrames++;
+    if (this.idleFrames > ExportFrameDecoder.MAX_IDLE_FRAMES) this.closeCursors();
+  }
+
+  private closeCursors(): void {
     for (const c of this.cursors) void c.iterator?.return?.();
     this.cursors = [];
+  }
+
+  dispose(): void {
+    this.closeCursors();
     if (this.input) {
       this.input[Symbol.dispose]?.();
       this.input = null;
@@ -375,6 +388,11 @@ export class MediaBunnyEngine {
       decoder.dispose();
       this.exportDecoders.delete(mediaId);
     }
+  }
+
+  /** Call once per rendered frame: a source off screen gives its decoders back and reopens if it returns. */
+  closeIdleExportDecoders(): void {
+    for (const decoder of this.exportDecoders.values()) decoder.closeIfIdle?.();
   }
 
   disposeAllExportDecoders(): void {

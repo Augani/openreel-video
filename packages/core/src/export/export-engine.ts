@@ -535,6 +535,7 @@ export class ExportEngine {
               fullSettings.height,
               ...(fullSettings.burnInTimecode?.enabled ? [{ timecodeBurnIn: fullSettings.burnInTimecode }] : []),
             ), abortController.signal, "rendering", (lateFrame) => lateFrame.image.close(), RENDER_FRAME_WATCHDOG_MS);
+        mediaEngine.closeIdleExportDecoders();
         renderMsTotal += performance.now() - renderStart;
         if (frame === segment.startFrame && segment.startFrame === 0) phase("first-frame-rendered");
         const shouldUpscale = this.shouldApplyUpscaling(project, fullSettings);
