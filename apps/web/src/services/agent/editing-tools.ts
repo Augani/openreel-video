@@ -6,6 +6,7 @@ import { withProEffectDefaults } from "@openreel/core/video/pro-effects";
 import type { Effect } from "@openreel/core/types/timeline";
 import { TRANSITION_TYPES, AUDIO_EFFECT_TYPES } from "@openreel/core/types/effects";
 import { visualSchemas } from "@openreel/agent/visual-tools";
+import { pageRenderStatus, parseRenderStatusPage, renderStatusPageSchema } from "@openreel/agent/render-status-page";
 import { EditingSession } from "./editing-session";
 import { addEditingTransition, getTransitionOptions } from "./transition-tools";
 
@@ -22,6 +23,7 @@ const videoEffectGuide = Object.entries(VIDEO_EDIT_PARAM_SCHEMAS).map(([type, sc
 ).join("; ");
 const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   get_editor_state: obj({}), list_media: obj({}), list_tracks: obj({}), get_capabilities: obj({}),
+  get_render_status: renderStatusPageSchema,
   list_clips: obj({ trackIndex: num(0, 99), fromSec: time, toSec: time, offset: num(0, 2000), limit: num(1, 100) }),
   get_clip: obj(clipId, ["clipId"]),
   get_transition_options: obj({ clipId: id, offset: num(0, 2000), limit: num(1, 100) }),
@@ -80,6 +82,7 @@ const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   inspect_preview: visualSchemas.inspect_frames, open_export: obj({}),
 };
 const SPECIAL_DESCRIPTIONS: Record<string, string> = {
+  get_render_status: "Read cached, light and heavy ranges anywhere on the timeline. Optional fromSec (inclusive) and toSec (exclusive) select overlapping segments. Plain media is omitted. Follow nextOffset for more results (default 50, maximum 100). Pending edits use draft estimates without live cache data.",
   get_transition_options: "List adjacent clip pairs on unlocked tracks, in chronological order, with cutTime and maxDuration. Optional clipId restricts pairs to that clip. Use these stable clipAId/clipBId values for add_transition; the list reflects all pending draft edits. Supports offset/limit paging.",
   add_transition: "Add a rendered transition to two adjacent timeline clips on the same unlocked track. Inspect get_transition_options first. Clip IDs are sorted into timeline order; duration is shortened to fit the shorter clip, with the actual duration returned. Gaps, overlaps and cross-track pairs are rejected without moving or trimming clips. If a rejected preflight returns error.retryOf, correct the arguments and include that retryOf value so the pending request can be resolved before commit.",
   list_media: "List imported source assets with mediaId (the id field), type and duration. Library assets are not timeline clips. Use add_clip to place an asset on the timeline before trimming, splitting or applying effects.",
@@ -143,6 +146,13 @@ export async function executeEditingTool(name: string, args: Record<string, unkn
     if (!schema) throw new Error(`Unsupported workspace tool: ${name}`);
     args = normalizeVideoEffectArgs(name, args, host);
     if (name === "apply_edit_preset") args = { ...args, preset: normalizeEditPreset(args.preset) };
+    if (name === "get_render_status") {
+      if (!(host instanceof EditingSession)) throw new Error("Render status requires a local editing session");
+      const query = parseRenderStatusPage(args);
+      const { source, segments } = host.getRenderStatus();
+      const page = pageRenderStatus(segments, query);
+      return { ok: true, summary: `${page.total} matching ${source} render ranges`, data: { source, ...page } };
+    }
     validateEditJSON(args, schema);
     if (name === "get_transition_options") {
       const pairs = getTransitionOptions(host.getProject(), args.clipId as string | undefined);

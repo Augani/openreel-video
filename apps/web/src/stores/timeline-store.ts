@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PlaybackLoopRange } from "../utils/playback-loop";
 import {
   createJSONStorage,
   persist,
@@ -67,6 +68,8 @@ interface TimelineState {
   loopEnabled: boolean;
   loopStart: number;
   loopEnd: number;
+  /** Temporary Play Around Edit range, independent of the user's marked range. */
+  trimPlaybackRange: PlaybackLoopRange | null;
   isScrubbing: boolean;
   scrubPosition: number | null;
   expandedTracks: Set<string>;
@@ -142,6 +145,7 @@ export const useTimelineStore = create<TimelineState>()(
     loopEnabled: false,
     loopStart: 0,
     loopEnd: 0,
+    trimPlaybackRange: null,
 
     isScrubbing: false,
     scrubPosition: null,

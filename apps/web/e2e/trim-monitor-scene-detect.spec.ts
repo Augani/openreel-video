@@ -123,20 +123,24 @@ test.describe("Premiere-parity: Trim Monitor and Scene Edit Detection", () => {
 
     // Play Around Edit loops around the cut: the playhead stays within pre-roll / post-roll and wraps.
     const cut = clipsOf(jkl, "Main")[0].start + clipsOf(jkl, "Main")[0].duration;
-    await page.getByTestId("trim-monitor-play-around").click();
+    const playAround = page.getByTestId("trim-monitor-play-around");
+    await playAround.click();
     const seen: number[] = [];
-    const deadline = Date.now() + 9000;
-    while (Date.now() < deadline) {
+    let wraps = 0;
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && wraps < 2) {
       seen.push((await readState(page)).playhead);
+      const i = seen.length - 1;
+      if (i > 0 && seen[i] < seen[i - 1] - 1) wraps++;
       await page.waitForTimeout(120);
-      if (seen.length > 10 && seen.some((v, i) => i > 0 && v < seen[i - 1] - 1)) break;
     }
-    expect(seen.some((v, i) => i > 0 && v < seen[i - 1] - 1), "the playhead wrapped back to the pre-roll").toBe(true);
+    expect(wraps, "Play Around Edit continues after the first wrap").toBe(2);
+    await expect(playAround).toHaveAttribute("aria-pressed", "true");
     expect(Math.min(...seen)).toBeGreaterThanOrEqual(cut - 2.1);
     expect(Math.max(...seen)).toBeLessThanOrEqual(cut + 2.1);
     await press(page, "Space");
     await expect.poll(async () => (await readState(page)).playhead).toBeCloseTo(cut, 2);
-    await expect(page.getByTestId("trim-monitor-play-around")).toHaveAttribute("aria-pressed", "false");
+    await expect(playAround).toHaveAttribute("aria-pressed", "false");
 
     // Down arrow moves to the next edit point and shows it.
     const readout = await page.getByTestId("trim-monitor-readout").innerText();

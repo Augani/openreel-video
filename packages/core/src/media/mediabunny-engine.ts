@@ -617,6 +617,7 @@ export class MediaBunnyEngine {
       let sampleRate = 0;
       let channels = 0;
       let audioCodec = "";
+      let mp3PrerollSeconds = 0;
       let canDecodeAudio = false;
       let audioTrackCount = 0;
       let audioStreamChannels: number[] | undefined;
@@ -626,6 +627,10 @@ export class MediaBunnyEngine {
         channels = audioTrack.numberOfChannels;
         audioCodec = audioTrack.codec || "";
         canDecodeAudio = await audioTrack.canDecode();
+        if (!videoTrack && audioCodec === "mp3" && mimeType === "audio/mpeg") {
+          const first = await audioTrack.getFirstTimestamp();
+          if (Number.isFinite(first) && first < 0) mp3PrerollSeconds = -first;
+        }
       }
 
       try {
@@ -642,6 +647,7 @@ export class MediaBunnyEngine {
         height,
         frameRate,
         codec: videoCodec || audioCodec,
+        ...(mp3PrerollSeconds > 0 ? { mp3PrerollSeconds } : {}),
         sampleRate,
         channels,
         fileSize: file.size,

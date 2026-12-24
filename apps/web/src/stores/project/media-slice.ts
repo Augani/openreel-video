@@ -1,4 +1,5 @@
 import { findMediaItem } from "../../services/media-lookup";
+import { relinkedSourceDuration } from "../../services/relinked-source-duration";
 import { v4 as uuidv4 } from "uuid";
 import { backgroundTasks } from "@openreel/core/tasks/task-registry";
 import type { StoreApi } from "zustand";
@@ -501,7 +502,7 @@ export function createMediaSlice(set: Set, get: Get): MediaSlice {
           fileHandle: null,
           blob: file,
           metadata: {
-            duration: processedMedia.metadata.duration || 0,
+            duration: relinkedSourceDuration(originalItem, processedMedia.metadata),
             width: processedMedia.metadata.width || 0,
             height: processedMedia.metadata.height || 0,
             frameRate: processedMedia.metadata.frameRate || 0,
