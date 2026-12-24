@@ -327,13 +327,27 @@ jobs:
           $exe = Join-Path $destination 'OpenReel.exe'
           if (-not (Test-Path -LiteralPath $exe)) {
             Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-              Where-Object DisplayName -Like 'OpenReel*' | Select-Object DisplayName, InstallLocation | Out-Host
+              Where-Object DisplayName -Like 'OpenReel*' | Select-Object DisplayName, DisplayVersion, DisplayIcon | Out-Host
             Get-ChildItem "$env:RUNNER_TEMP\Custom*", "$env:LOCALAPPDATA\Programs\OpenReel*" -Filter OpenReel.exe -Recurse -ErrorAction SilentlyContinue |
               Select-Object FullName | Out-Host
             throw "Installer did not create $exe"
           }
           if (Test-Path (Join-Path $destination 'resources/renderer/demos')) { throw "Web demos found in desktop app" }
           "OPENREEL_SMOKE_EXECUTABLE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the next install reuses the chosen folder without a directory switch
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/release/OpenReel-*-x64.exe
+          $initial = Get-FileHash -LiteralPath $env:OPENREEL_SMOKE_EXECUTABLE
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S /currentuser' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Reinstall failed ($($process.ExitCode))" }
+          $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object DisplayName -Like 'OpenReel*')
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $version) { throw "Wrong version registered" }
+          $registered = ($entries[0].DisplayIcon -replace ',0$', '').Trim('"')
+          if ($registered -ne $env:OPENREEL_SMOKE_EXECUTABLE) { throw "Install path changed to $registered" }
+          if ((Get-FileHash -LiteralPath $registered).Hash -ne $initial.Hash) { throw "Executable changed on reinstall" }
       - name: Import a clip and open the Inspector and AI assistant
         run: node apps/desktop/scripts/smoke-editor.mjs
       - name: Check installed startup and gray window recovery with the GPU disabled
