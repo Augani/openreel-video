@@ -246,9 +246,11 @@ jobs:
             }
             $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
               Where-Object DisplayName -Like 'OpenReel*')
-            $entries | Select-Object DisplayName, DisplayVersion, InstallLocation | Out-Host
+            $entries | Select-Object DisplayName, DisplayVersion, DisplayIcon | Out-Host
             if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $expected) { throw "Wrong registered version" }
-            $root = if ($env:SCENARIO -eq 'default') { $entries[0].InstallLocation } else { $destination }
+            # NSIS stores DisplayIcon, not InstallLocation, in the uninstall entry.
+            $root = Split-Path -Parent (($entries[0].DisplayIcon -replace ',0$', '').Trim('"'))
+            if ($env:SCENARIO -ne 'default' -and $root -ne $destination) { throw "Wrong custom directory $root" }
             foreach ($relative in @('OpenReel.exe', 'resources/app.asar', 'resources/renderer/index.html')) {
               if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Missing $relative" }
             }
