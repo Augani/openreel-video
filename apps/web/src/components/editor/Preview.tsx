@@ -5181,10 +5181,11 @@ export const Preview: React.FC = () => {
       recordPlaybackEvent(`effect-start changed=${changed.join(",") || "none"}`, startPositionRef.current);
     }
 
+    const playback = useTimelineStore.getState();
     const startPosition = resolvePlaybackStart(
-      startPositionRef.current,
+      playback.trimPlaybackRange ? playback.playheadPosition : startPositionRef.current,
       actualEndTime,
-      resolvePlaybackLoop(useTimelineStore.getState(), actualEndTime),
+      resolvePlaybackLoop(playback, actualEndTime),
     );
     if (startPosition !== startPositionRef.current) {
       startPositionRef.current = startPosition;

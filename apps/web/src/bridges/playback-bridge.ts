@@ -89,7 +89,7 @@ export class PlaybackBridge {
     if (!this.playbackController) return;
     this.syncLoop();
     this.unsubscribeLoopState = useTimelineStore.subscribe(
-      (state) => [state.loopEnabled, state.loopStart, state.loopEnd] as const,
+      (state) => [state.loopEnabled, state.loopStart, state.loopEnd, state.trimPlaybackRange] as const,
       () => this.syncLoop(),
       { equalityFn: (left, right) => left.every((value, index) => value === right[index]) },
     );

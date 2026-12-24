@@ -4,10 +4,16 @@ export interface PlaybackLoopRange {
 }
 
 export function resolvePlaybackLoop(
-  settings: { loopEnabled: boolean; loopStart: number; loopEnd: number },
+  settings: { loopEnabled: boolean; loopStart: number; loopEnd: number; trimPlaybackRange?: PlaybackLoopRange | null },
   duration: number,
 ): PlaybackLoopRange | null {
-  if (!settings.loopEnabled || !Number.isFinite(duration) || duration <= 0) return null;
+  if (!Number.isFinite(duration) || duration <= 0) return null;
+  if (settings.trimPlaybackRange) {
+    const { start, end } = settings.trimPlaybackRange;
+    const clampedEnd = Math.min(end, duration);
+    if (start < clampedEnd) return { start, end: clampedEnd };
+  }
+  if (!settings.loopEnabled) return null;
   const start = Number.isFinite(settings.loopStart) ? Math.max(0, Math.min(duration, settings.loopStart)) : 0;
   const end = Number.isFinite(settings.loopEnd) ? Math.max(0, Math.min(duration, settings.loopEnd)) : duration;
   // An unset range or a range invalidated by trimming means the full project.
