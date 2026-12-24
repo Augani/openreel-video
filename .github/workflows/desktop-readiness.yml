@@ -196,8 +196,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'Augani/openreel-video' &&
       github.ref == 'refs/heads/codex/check-staged-windows-204' &&
-      inputs.installer_asset_id == '936452592' &&
-      inputs.installer_sha256 == 'f8951c364eb60d17dea3d5fa18e16f39dc23a5fe62e12abe7b2d095b3617b579'
+      inputs.installer_asset_id == '937018216' &&
+      inputs.installer_sha256 == 'e381128e2cd2288c50ef39765eed46bc8a9a9b07aaf40d31a6c8406d5b25f1ce'
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -324,16 +324,16 @@ jobs:
         include:
           - package: Debian
             runner: ubuntu-24.04
-            asset: '936446753'
-            digest: 'cd6dbe71f3341e9a0f8eab80d02eded03a7da17f35d2424eb2edc9df5f4cf43b'
+            asset: '937022490'
+            digest: 'b7e851ecd65f8123a49060e9bae5366cf2e6ff45cfe0d6a32e0a5818b7e16884'
           - package: AppImage
             runner: ubuntu-22.04
-            asset: '936446750'
-            digest: 'e6612e7beb2f15766ed4698182d941fba74db52feec374be519e0b4d9fd7797c'
+            asset: '937022493'
+            digest: 'a47544fbddfa61aacb1a0a361925dae67a924f00f842be756e297f0b81fcb757'
           - package: Mac
             runner: macos-15-intel
-            asset: '936368070'
-            digest: '43dc8467db0de788cedd5209a2f132a63d0685b49c74e4b4e1be19daa9d3fe8d'
+            asset: '936788512'
+            digest: 'cbf14ff51bec81b7a0763c44caa134cff5300d59cf46675107b6e0e0fffb7da8'
     permissions:
       contents: write
     steps:
