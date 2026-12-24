@@ -95,7 +95,6 @@ const signatureDiff = (a: number[], b: number[]): number => {
  */
 async function waitForPoster(page: Page, ariaLabel: string, atTime?: number, defEndsWith?: string): Promise<CardRead> {
   const canvas = page.locator(cardSelector(ariaLabel)).first();
-  await canvas.scrollIntoViewIfNeeded();
   // A card under the pointer loops its footage window on hover: a read taken then is some frame of the loop, not the
   // poster at the playhead the monitor shows. A card slides under the pointer whenever the list re-lays out (an
   // imported LUT, a click that leaves the pointer on a card), which is common on a slow runner where playback
@@ -104,6 +103,9 @@ async function waitForPoster(page: Page, ariaLabel: string, atTime?: number, def
   await expect
     .poll(
       async () => {
+        // Expanding the inspector can shift the card out of view after the initial scroll.
+        // Keep it visible while polling so the lazy poster renderer can finish.
+        await canvas.scrollIntoViewIfNeeded({ timeout: 5_000 });
         const read = await readCard(page, ariaLabel);
         if (read.state !== "poster") return false;
         if (defEndsWith !== undefined && !read.def?.endsWith(defEndsWith)) return false;

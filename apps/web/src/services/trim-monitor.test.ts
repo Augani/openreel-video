@@ -391,25 +391,26 @@ describe("edit point navigation", () => {
 });
 
 describe("play around edit", () => {
-  it("plays from pre-roll to post-roll, loops back at the end and stops on the edit", () => {
+  it("sets a temporary playback range and stops on the edit without changing the marked range", () => {
     setup();
     selectEditPoint("b", "left");
     openTrimMonitor();
     useTrimMonitorStore.getState().setRolls(1, 1);
+    useTimelineStore.getState().setLoopRange(10, 12);
+    useTimelineStore.getState().setLoopEnabled(true);
     expect(playAroundEdit().success).toBe(true);
     const timeline = useTimelineStore.getState();
     expect(timeline.playbackState).toBe("playing");
     expect(timeline.playheadPosition).toBeCloseTo(3, 4);
     expect(useTrimMonitorStore.getState().playingAround).toBe(true);
-    useTimelineStore.setState({ playheadPosition: 4.5 });
-    expect(useTimelineStore.getState().playheadPosition).toBeCloseTo(4.5, 4);
-    useTimelineStore.setState({ playheadPosition: 5.01 });
-    expect(useTimelineStore.getState().playheadPosition).toBeCloseTo(3, 4);
-    expect(useTimelineStore.getState().playbackState).toBe("playing");
+    expect(timeline.trimPlaybackRange).toEqual({ start: 3, end: 5 });
     stopPlayAround();
     expect(useTimelineStore.getState().playbackState).toBe("paused");
     expect(useTimelineStore.getState().playheadPosition).toBeCloseTo(4, 4);
     expect(useTrimMonitorStore.getState().playingAround).toBe(false);
+    expect(useTimelineStore.getState()).toMatchObject({
+      trimPlaybackRange: null, loopEnabled: true, loopStart: 10, loopEnd: 12,
+    });
   });
 
   it("ends when something else pauses playback, and does not change the project", () => {
@@ -420,6 +421,7 @@ describe("play around edit", () => {
     playAroundEdit();
     useTimelineStore.getState().pause();
     expect(useTrimMonitorStore.getState().playingAround).toBe(false);
+    expect(useTimelineStore.getState().trimPlaybackRange).toBeNull();
     expect(layout()).toEqual(before);
     expect(ORIGINAL()).toEqual(before);
   });

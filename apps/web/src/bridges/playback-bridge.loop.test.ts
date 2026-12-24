@@ -70,6 +70,21 @@ describe("PlaybackBridge preview loops", () => {
     expect(clock.isPlaying).toBe(true);
   });
 
+  it("wraps Trim Monitor playback across delayed frames and preserves the marked loop", async () => {
+    useTimelineStore.getState().setLoopRange(6, 8);
+    useTimelineStore.getState().setLoopEnabled(true);
+    useTimelineStore.setState({ trimPlaybackRange: { start: 1, end: 3 } });
+    await bridge.play();
+    expect(clock.currentTime).toBe(1);
+    audioContext.currentTime = 9.2;
+    vi.advanceTimersByTime(20);
+    expect(clock.currentTime).toBeCloseTo(2.2, 10);
+    expect(clock.isPlaying).toBe(true);
+    expect(audio.seekTo).toHaveBeenCalledWith(expect.closeTo(2.2, 10));
+    useTimelineStore.setState({ trimPlaybackRange: null });
+    expect(clock.currentTime).toBe(6);
+  });
+
   it.each([2.1, 6.1])("reschedules audio after a delayed tick skips %s seconds of looping", async (elapsed) => {
     useTimelineStore.getState().setLoopRange(2, 4);
     useTimelineStore.getState().setLoopEnabled(true);

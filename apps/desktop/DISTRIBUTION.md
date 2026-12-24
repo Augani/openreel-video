@@ -84,6 +84,8 @@ Then `pnpm dist` signs with the Developer ID, staples the notarization ticket, a
 
 The Windows installer uses the NSIS wizard. On a fresh install, choose a destination folder before installing. To smoke-test a release, install to a non-default folder on a second drive, launch OpenReel from the shortcut, then update and confirm the shortcut still points to that folder. The destination applies to app files. Projects, user settings and caches keep their existing locations.
 
+The pinned Windows installer template includes [electron-builder’s per-user folder fix](https://github.com/electron-userland/electron-builder/pull/9769). The unpatched template can crash in `System.dll` before the folder picker opens. When updating the build tools, check that the new version includes the fix before dropping `patches/app-builder-lib@24.13.3.patch`. Test a fresh user profile as well as an upgrade. An existing install can skip the affected lookup.
+
 Provide an OV/EV Authenticode certificate via env (used by electron-builder for the NSIS installer):
 
 ```bash
@@ -103,7 +105,11 @@ Desktop 1.2.2 and later use the generic electron-updater feed at `https://github
 
 ## 6. Publishing a release
 
-1. Bump the version in `apps/desktop/package.json`, commit it, and push the matching `vX.Y.Z` tag to the public repository.
+To prepare installers for review before tagging, update the version in the root, web and desktop package manifests. Push the candidate branch, then create a GitHub release draft for `vX.Y.Z` with `--draft --target <full-commit-sha>`. Run **Release Desktop** on that branch with `stage_draft` enabled and `publish` disabled. The workflow checks the draft and commit before uploading. It leaves the public update feed alone and refuses to replace existing draft assets. Complete the Mac signing and installer checks below before publication. With both options off, a manual branch run only checks and builds the installers.
+
+For a tag-driven release instead, follow these steps.
+
+1. Bump the version in the root, web and desktop package manifests, commit it, and push the matching `vX.Y.Z` tag to the public repository.
 2. The [release workflow](../../.github/workflows/release.yml) builds the platform installers and stages the available assets in a draft GitHub release. With R2 credentials configured, it also maintains the optional mirror.
 3. When macOS signing credentials are held locally, build and notarize both Mac architectures, then add their DMGs, update ZIPs, blockmaps and combined `latest-mac.yml` to the draft. Check Gatekeeper acceptance and verify each update manifest against the files in the draft.
 4. Publish the completed release as the latest desktop release. The [website download endpoint](https://open-reel.niiyeboah1996.workers.dev/api/downloads) reads the public release and supplies the download buttons. Keep standalone Android and dependency releases outside the latest desktop feed.

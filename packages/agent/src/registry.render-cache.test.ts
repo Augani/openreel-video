@@ -77,6 +77,50 @@ describe("render cache tools", () => {
     expect(((await executeTool("get_render_status", {}, host)).data as { frameCount: number }).frameCount).toBe(0);
   });
 
+  it("keeps the complete legacy result and bounds explicit pages including cached segments", async () => {
+    const { host } = hostWithCache();
+    const segments = Array.from({ length: 6000 }, (_, i) => ({
+      start: i, end: i + 1, level: i % 2 ? "cached" as const : "heavy" as const, reasons: ["glow"],
+    }));
+    const status = {
+      rendering: true, frameCount: 90000, bytes: 900, budgetBytes: 1000, segments,
+      cachedRanges: segments.filter((s) => s.level === "cached").map(({ start, end }) => ({ start, end })),
+    };
+    host.renderCache = { ...host.renderCache!, getStatus: () => status };
+    const read = async (args: Record<string, number>) => {
+      const result = await executeTool("get_render_status", args, host);
+      expect(result.ok, result.error?.message).toBe(true);
+      return result.data;
+    };
+    expect(await read({})).toEqual(status);
+    const page = await read({ fromSec: 5900.25 });
+    expect(page).toMatchObject({
+      rendering: true, frameCount: 90000, bytes: 900, budgetBytes: 1000,
+      total: 100, offset: 0, limit: 50, nextOffset: 50, segments: segments.slice(5900, 5950),
+    });
+    expect(page).not.toHaveProperty("cachedRanges");
+    expect(await read({ fromSec: 5900.25, offset: 50 })).toMatchObject({
+      total: 100, nextOffset: null, segments: segments.slice(5950),
+    });
+    expect(await read({ fromSec: 2999, toSec: 3000 })).toMatchObject({ total: 1, segments: [segments[2999]] });
+    expect(await read({ offset: 6000, limit: 1 })).toMatchObject({ total: 6000, nextOffset: null, segments: [] });
+  });
+
+  it("rejects invalid status queries before scanning a project", async () => {
+    const { host } = hostWithCache();
+    let reads = 0;
+    const original = host.renderCache!;
+    host.renderCache = { ...original, getStatus: () => { reads++; return original.getStatus(); } };
+    for (const args of [
+      { fromSec: -1 }, { toSec: Infinity }, { fromSec: 2, toSec: 2 }, { fromSec: 3, toSec: 1 },
+      { offset: -1 }, { offset: 0.1 }, { limit: 0 }, { limit: 1.5 }, { limit: 101 }, { limit: "5" },
+    ]) {
+      const result = await executeTool("get_render_status", args, host);
+      expect(result.error?.code).toBe("INVALID_PARAMS");
+    }
+    expect(reads).toBe(0);
+  });
+
   it("validates the range", async () => {
     const { host, calls } = hostWithCache();
     for (const args of [{ rangeStart: 2 }, { rangeStart: 3, rangeEnd: 1 }, { rangeStart: -1, rangeEnd: 1 }]) {

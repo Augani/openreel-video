@@ -181,22 +181,23 @@ export function trimMonitorNavigate(direction: 1 | -1): CommandOutcome {
 // ---- Play Around Edit: loop playback from pre-roll to post-roll around the edit ----
 
 let unsubscribe: (() => void) | null = null;
-let loopStart = 0;
-let loopEnd = 0;
 
 function endLoopSubscription(): void {
   unsubscribe?.();
   unsubscribe = null;
+  if (useTimelineStore.getState().trimPlaybackRange) {
+    useTimelineStore.setState({ trimPlaybackRange: null });
+  }
 }
 
 /** Stops the loop and leaves the playhead on the edit. */
 export function stopPlayAround(): void {
   const wasPlaying = useTrimMonitorStore.getState().playingAround;
+  const timeline = useTimelineStore.getState();
+  if (wasPlaying) timeline.pause();
   endLoopSubscription();
   if (!wasPlaying) return;
   useTrimMonitorStore.getState().setPlayingAround(false);
-  const timeline = useTimelineStore.getState();
-  timeline.pause();
   const edit = currentTrimEdit();
   if (edit) timeline.seekTo(edit.time);
 }
@@ -205,33 +206,28 @@ export function stopPlayAround(): void {
 export function playAroundEdit(): CommandOutcome {
   const edit = currentTrimEdit();
   if (!edit) return fail("Select an edit point first.");
+  if (useTimelineStore.getState().playbackLockedReason) return fail("Wait for playback processing to finish.");
   cancelDynamicTrim();
   const monitor = useTrimMonitorStore.getState();
-  const duration = useProjectStore.getState().project.timeline.duration;
-  loopStart = Math.max(0, edit.time - monitor.preroll);
-  loopEnd = Math.min(duration > 0 ? duration : edit.time + monitor.postroll, edit.time + monitor.postroll);
-  if (loopEnd - loopStart < 0.1) return fail("There is nothing to play around this edit.");
-  endLoopSubscription();
+  const duration = useProjectStore.getState().getTimelineDuration();
+  const start = Math.max(0, edit.time - monitor.preroll);
+  const end = Math.min(duration, edit.time + monitor.postroll);
+  if (end - start < 0.1) return fail("There is nothing to play around this edit.");
+  stopPlayAround();
   const timeline = useTimelineStore.getState();
+  timeline.pause();
   timeline.setPlaybackRate(1);
-  timeline.seekTo(loopStart);
+  timeline.seekTo(start);
+  // The shared audio/video clock must wrap, even when a render tick is late.
+  useTimelineStore.setState({ trimPlaybackRange: { start, end } });
   monitor.setPlayingAround(true);
-  timeline.play();
   unsubscribe = useTimelineStore.subscribe((state, previous) => {
     if (state.playbackState !== "playing" && previous.playbackState === "playing") {
-      if (state.playheadPosition >= loopEnd - 1e-3) {
-        // The transport stopped at the end of the timeline, which is the end of the loop: go round again.
-        state.seekTo(loopStart);
-        state.play();
-        return;
-      }
-      // Paused by something else (K, a click, the transport): the loop is over.
       endLoopSubscription();
       useTrimMonitorStore.getState().setPlayingAround(false);
-      return;
     }
-    if (state.playbackState === "playing" && state.playheadPosition >= loopEnd) state.seekTo(loopStart);
   });
+  timeline.play();
   return { success: true };
 }
 

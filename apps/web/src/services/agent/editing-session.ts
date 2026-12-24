@@ -1,15 +1,17 @@
 import type { ActionExecutorLike } from "../lazy-action-executor";
-import { ActionExecutor } from "@openreel/core";
+import { ActionExecutor, buildRenderStatusSegments } from "@openreel/core";
 import { CAPABILITY_MANIFEST } from "@openreel/core/capabilities/manifest";
 import { editSnapshot, type EditSnapshot } from "@openreel/core/actions/handlers/edit-snapshot";
 import { createPortableEdit } from "@openreel/core/editing/portable-project";
 import { TitleEngine } from "@openreel/core/text/title-engine";
 import type { Project, Action } from "@openreel/core";
 import type { EditingHost, TxnHandle, TextOverlayOptions, UpdateTextOverlayOptions } from "@openreel/agent";
+import { relinkedSourceDuration } from "../relinked-source-duration";
 import { useProjectStore } from "../../stores/project-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
 import { getMediaBridge, initializeMediaBridge } from "../../bridges/media-bridge";
+import { renderCacheService } from "../render-cache-service";
 
 function cloneEditSnapshot(snapshot: EditSnapshot): EditSnapshot {
   return { ...JSON.parse(JSON.stringify({ ...snapshot, mediaLibrary: undefined })), mediaLibrary: { items: snapshot.mediaLibrary.items.map((m) => ({ ...m })) } } as EditSnapshot;
@@ -60,10 +62,22 @@ export class EditingSession implements EditingHost {
     }
     return result;
   }
-  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
-    if (this.signal?.aborted) throw new Error("Edit cancelled");
+  private assertCurrentProject(): void {
     const current = useProjectStore.getState();
     if (!current.hasOpenProject || current.actionExecutor !== this.owner || projectRevision(current.getFullProject()) !== this.revision) throw new Error("The project changed while the edit was being prepared. No changes were applied; try again.");
+  }
+  getRenderStatus() {
+    // A pending edit can invalidate even a fully cached range. Keep its
+    // estimate independent of the live cache and playback measurements.
+    if (this.hasChanges) {
+      return { source: "draft" as const, segments: buildRenderStatusSegments(this.getProject(), { cachedRuns: [] }) };
+    }
+    this.assertCurrentProject();
+    return { source: "live" as const, segments: renderCacheService.getStatus().segments };
+  }
+  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
+    if (this.signal?.aborted) throw new Error("Edit cancelled");
+    this.assertCurrentProject();
     if (this.hasChanges) {
       const store = useProjectStore.getState();
       store.beginHistoryGroup(label);
@@ -88,7 +102,17 @@ export class EditingSession implements EditingHost {
     const decoded = result.media;
     const type = decoded.metadata.hasVideo ? "video" : decoded.metadata.hasAudio ? "audio" : "image";
     if (type !== old.type) throw new Error("Choose the same decoded media type");
-    const asset = { ...old, name: file.name, blob: file, fileHandle: null, isPlaceholder: false, sourceFile: { name: file.name, size: file.size, lastModified: file.lastModified }, metadata: { duration: decoded.metadata.duration ?? 0, width: decoded.metadata.width ?? 0, height: decoded.metadata.height ?? 0, frameRate: decoded.metadata.frameRate ?? 0, codec: decoded.metadata.codec ?? "", sampleRate: decoded.metadata.sampleRate ?? 0, channels: decoded.metadata.channels ?? 0, fileSize: file.size }, thumbnailUrl: decoded.thumbnails?.[0]?.dataUrl ?? null, waveformData: decoded.waveformData?.peaks ?? null };
+    const asset = {
+      ...old, name: file.name, blob: file, fileHandle: null, isPlaceholder: false,
+      sourceFile: { name: file.name, size: file.size, lastModified: file.lastModified },
+      metadata: {
+        duration: relinkedSourceDuration(old, decoded.metadata),
+        width: decoded.metadata.width ?? 0, height: decoded.metadata.height ?? 0,
+        frameRate: decoded.metadata.frameRate ?? 0, codec: decoded.metadata.codec ?? "",
+        sampleRate: decoded.metadata.sampleRate ?? 0, channels: decoded.metadata.channels ?? 0, fileSize: file.size,
+      },
+      thumbnailUrl: decoded.thumbnails?.[0]?.dataUrl ?? null, waveformData: decoded.waveformData?.peaks ?? null,
+    };
     const project = { ...this.draft, mediaLibrary: { items: this.draft.mediaLibrary.items.map((m) => m.id === mediaId ? asset : m) } };
     createPortableEdit(project); // Check actual decoded source ranges before publishing.
     this.replaceDraft(project);

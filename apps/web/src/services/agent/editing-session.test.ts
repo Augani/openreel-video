@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getMediaBridge } from "../../bridges/media-bridge";
 import { runTurn, type LLMClient } from "@openreel/agent";
 import { useProjectStore } from "../../stores/project-store";
 import { EditingSession } from "./editing-session";
@@ -19,6 +20,45 @@ describe("atomic editing sessions on the real engine", () => {
     expect(committed).not.toBe(before);
     await useProjectStore.getState().undo(); expect(JSON.stringify(useProjectStore.getState().project.timeline)).toBe(before);
     await useProjectStore.getState().redo(); expect(JSON.stringify(useProjectStore.getState().project.timeline)).toBe(committed);
+  });
+  it("relinks an older MP3 in a shared edit without changing its source length", async () => {
+    const file = new File(["abc"], "take.mp3", { type: "audio/mpeg" });
+    const sampleRate = 24000;
+    const mp3PrerollSeconds = 1105 / sampleRate;
+    const duration = 12 + mp3PrerollSeconds;
+    const metadata = { duration, codec: "mp3", sampleRate, fileSize: file.size, channels: 2, width: 0, height: 0, frameRate: 0 };
+    const placeholder = {
+      id: "take", name: file.name, type: "audio" as const, blob: null, fileHandle: null,
+      isPlaceholder: true, thumbnailUrl: null, waveformData: null, metadata,
+    };
+    const { project } = useProjectStore.getState();
+    useProjectStore.setState({ project: { ...project, mediaLibrary: { items: [placeholder] } } });
+    const bridge = getMediaBridge();
+    const ready = vi.spyOn(bridge, "isInitialized").mockReturnValue(true);
+    const load = vi.spyOn(bridge, "importFile").mockResolvedValue({
+      success: true, hasWaveform: false,
+      media: {
+        id: "new-take", name: file.name, type: "audio", blob: file, thumbnails: [], waveformData: null,
+        metadata: {
+          ...metadata, duration: 12, mp3PrerollSeconds, hasAudio: true, hasVideo: false,
+          mimeType: file.type, rotation: 0, canDecode: true,
+        },
+      },
+    });
+    try {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      await session.relinkMedia("take", file);
+      expect(session.getProject().mediaLibrary.items[0].metadata.duration).toBe(duration);
+      expect(useProjectStore.getState().project.mediaLibrary.items[0].isPlaceholder).toBe(true);
+      await session.commitTransaction(txn, "Relink");
+      expect(useProjectStore.getState().project.mediaLibrary.items[0].isPlaceholder).toBe(false);
+      await useProjectStore.getState().undo();
+      expect(useProjectStore.getState().project.mediaLibrary.items[0].isPlaceholder).toBe(true);
+    } finally {
+      ready.mockRestore();
+      load.mockRestore();
+    }
   });
   it("rejects stale project state and preserves the user's intervening edit", async () => {
     const before = JSON.stringify(useProjectStore.getState().project.timeline.tracks);

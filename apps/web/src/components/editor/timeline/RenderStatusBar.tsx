@@ -55,15 +55,39 @@ export function useRenderStatusSegments(): RenderStatusSegment[] {
 export const RenderStatusBar = React.memo(function RenderStatusBar({
   pixelsPerSecond,
   width,
+  scrollX = 0,
+  viewportWidth = 0,
 }: {
   pixelsPerSecond: number;
   width: number;
+  scrollX?: number;
+  viewportWidth?: number;
 }) {
   const t = useT();
   const segments = useRenderStatusSegments();
   const snapshot = useRenderCacheSnapshot();
   const idle = useIdleRenderState();
-  const visible = useMemo(() => segments.filter((segment) => segment.level !== "none"), [segments]);
+  const visible = useMemo(() => {
+    if (!(viewportWidth > 0 && pixelsPerSecond > 0)) {
+      return segments.filter((segment) => segment.level !== "none");
+    }
+    // Ranges are ordered and disjoint. Find the first intersecting end,
+    // keeping half a viewport on each side for scrolling.
+    const from = (scrollX - viewportWidth / 2) / pixelsPerSecond;
+    const to = (scrollX + viewportWidth * 1.5) / pixelsPerSecond;
+    let low = 0;
+    let high = segments.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (segments[mid].end < from) low = mid + 1;
+      else high = mid;
+    }
+    const nearby: RenderStatusSegment[] = [];
+    for (let i = low; i < segments.length && segments[i].start <= to; i++) {
+      if (segments[i].level !== "none") nearby.push(segments[i]);
+    }
+    return nearby;
+  }, [segments, scrollX, viewportWidth, pixelsPerSecond]);
   return (
     <div
       data-testid="render-status-bar"

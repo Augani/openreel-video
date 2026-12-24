@@ -15,6 +15,30 @@ Commands (Sequence menu, shortcuts, agent tools): **Render In to Out** (Enter; I
 **Delete render files**. Progress and Cancel show in the timeline toolbar and as a "Render previews" row in the
 background-task panel. Agent tools: `render_in_to_out` (with `effectsOnly`), `delete_render_files`, `get_render_status`.
 
+With **Render in background when idle** enabled, scrolling or zooming the timeline
+interrupts automatic preview rendering. Once navigation stops, OpenReel waits
+three seconds before it can resume. Scrolling and zooming leave a manually
+canceled job paused. Explicit **Render In to Out** commands keep running.
+
+## Check a section with an agent
+
+Ask the in-app agent to check render status at a particular time, or call
+`get_render_status` through MCP. For example, `{"fromSec": 5950, "toSec": 6000}`
+finds ranges that overlap those 50 seconds. The editor returns each range's
+original start and end. A range ending at 5950 or starting at 6000 is excluded.
+
+Chat returns up to 50 ranges per page by default. Set `limit` between 1 and 100.
+To continue, use `nextOffset` as the next request's `offset` with the same time
+filter until `nextOffset` is null. The `total` counts all matching ranges.
+Pending chat edits use draft estimates because the live cache belongs to the
+committed sequence.
+
+MCP applies the same paging rules when you pass a time filter, offset or limit.
+Paged replies identify cached segments by `level` and omit the separate
+`cachedRanges` list. The cache size, frame count and rendering state still cover
+the whole project. Calling the MCP tool with `{}` returns the complete status,
+including all cached ranges.
+
 ## How it stays correct
 
 * `buildPixelModel` snapshots every pixel-affecting entity (clips with effects, keyframes, grades, masks; transitions;

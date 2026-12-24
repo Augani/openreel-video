@@ -1,5 +1,6 @@
 import type { RegisteredTool } from "./registry";
 import type { JSONSchema, ToolResult } from "./types";
+import { pageRenderStatus, parseRenderStatusPage, renderStatusPageSchema } from "./render-status-page";
 
 /**
  * Premiere-style preview render ("Render In to Out"). Rendered frames are
@@ -92,13 +93,24 @@ export const RENDER_CACHE_TOOLS: RegisteredTool[] = [
     domain: "export",
     title: "Get render status",
     description:
-      "Report the render-status bar: data.segments lists timeline stretches as cached (green: plays from the render cache), light (yellow: needs a render but likely plays in real time) or heavy (red: effects-heavy, unlikely to play in real time); plain media is omitted. Also data.cachedRanges (seconds), frameCount, bytes and whether a render is running. Read-only.",
-    inputSchema: obj({}),
+      "Read cached (green), light (yellow) or heavy (red) timeline segments. Plain media is omitted. No arguments returns all segments and cachedRanges. For long sequences, pass fromSec (inclusive), toSec (exclusive), offset or limit to page overlapping segments without the separate cachedRanges list. Follow nextOffset until null (default 50, maximum 100). Cache counts and rendering state cover the full project.",
+    inputSchema: { ...renderStatusPageSchema },
     readOnly: true,
     destructive: false,
     expensive: false,
-    handler: (_args, host) => {
+    handler: (args, host) => {
       if (typeof host.renderCache?.getStatus !== "function") return fail(UNSUPPORTED, "UNSUPPORTED");
+      if (Object.keys(args).length > 0) {
+        let query;
+        try {
+          query = parseRenderStatusPage(args);
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : "Invalid status query", "INVALID_PARAMS");
+        }
+        const { rendering, frameCount, bytes, budgetBytes, segments } = host.renderCache.getStatus();
+        const page = pageRenderStatus(segments, query);
+        return ok(`${page.total} matching render ranges`, { rendering, frameCount, bytes, budgetBytes, ...page });
+      }
       const status = host.renderCache.getStatus();
       return ok(
         `${status.frameCount} cached frame(s); ${status.segments.filter((s) => s.level === "heavy").length} heavy segment(s)`,

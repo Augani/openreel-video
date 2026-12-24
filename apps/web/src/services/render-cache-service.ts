@@ -204,6 +204,12 @@ class RenderCacheService {
           state.playheadPosition !== previous.playheadPosition
         ) {
           scheduler.notifyActivity();
+        } else if (
+          state.pixelsPerSecond !== previous.pixelsPerSecond ||
+          state.scrollX !== previous.scrollX ||
+          state.scrollY !== previous.scrollY
+        ) {
+          scheduler.notifyViewportChange();
         }
       }),
       getMemoryGovernor().subscribe(() => scheduler.notifyConditionsChanged()),

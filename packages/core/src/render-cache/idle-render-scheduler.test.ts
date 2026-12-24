@@ -111,6 +111,42 @@ describe("IdleRenderScheduler", () => {
     expect(h.rendered).toHaveLength(0);
   });
 
+  it("defers background work throughout navigation and resumes after the last viewport change", async () => {
+    const h = make();
+    h.scheduler.notifyActivity();
+    for (let i = 0; i < 5; i++) {
+      await advance(1000);
+      h.scheduler.notifyViewportChange();
+    }
+    await advance(2999);
+    expect(h.rendered).toHaveLength(0);
+    await advance(1);
+    expect(h.rendered.length).toBeGreaterThan(0);
+    expect(h.scheduler.state.kind).toBe("done");
+    h.scheduler.notifyViewportChange();
+    expect(h.scheduler.state.kind).toBe("done");
+  });
+
+  it("interrupts an idle chunk on navigation and respects a subsequent user cancellation", async () => {
+    const h = make();
+    h.gate.hold = true;
+    h.scheduler.notifyActivity();
+    await advance(3000);
+    expect(h.scheduler.state.kind).toBe("rendering");
+    h.scheduler.notifyViewportChange();
+    expect(h.scheduler.state.kind).toBe("waiting");
+    h.gate.hold = false;
+    await advance(2999);
+    expect(h.rendered).toHaveLength(0);
+    h.scheduler.suspendUntilActivity();
+    h.scheduler.notifyViewportChange();
+    await advance(4000);
+    expect(h.rendered).toHaveLength(0);
+    h.scheduler.notifyActivity();
+    await advance(3000);
+    expect(h.rendered.length).toBeGreaterThan(0);
+  });
+
   it("resumes after the next quiet period", async () => {
     const h = make();
     h.gate.hold = true;

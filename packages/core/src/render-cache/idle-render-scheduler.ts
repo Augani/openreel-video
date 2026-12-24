@@ -120,6 +120,12 @@ export class IdleRenderScheduler {
     this.arm();
   }
 
+  /** Zoom and scroll need the renderer, but cannot create new work or undo a user's cancellation. */
+  notifyViewportChange(): void {
+    if (this.suspended || (this.current.kind !== "waiting" && this.current.kind !== "rendering")) return;
+    this.notifyActivity();
+  }
+
   /** The setting, the memory level or the power state changed. */
   notifyConditionsChanged(): void {
     if (!this.deps.isEnabled() || this.pauseReason() !== null) this.abortRun();
