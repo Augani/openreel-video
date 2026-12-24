@@ -1,5 +1,5 @@
 import type { ActionExecutorLike } from "../lazy-action-executor";
-import { ActionExecutor } from "@openreel/core";
+import { ActionExecutor, buildRenderStatusSegments } from "@openreel/core";
 import { CAPABILITY_MANIFEST } from "@openreel/core/capabilities/manifest";
 import { editSnapshot, type EditSnapshot } from "@openreel/core/actions/handlers/edit-snapshot";
 import { createPortableEdit } from "@openreel/core/editing/portable-project";
@@ -10,6 +10,7 @@ import { useProjectStore } from "../../stores/project-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
 import { getMediaBridge, initializeMediaBridge } from "../../bridges/media-bridge";
+import { renderCacheService } from "../render-cache-service";
 
 function cloneEditSnapshot(snapshot: EditSnapshot): EditSnapshot {
   return { ...JSON.parse(JSON.stringify({ ...snapshot, mediaLibrary: undefined })), mediaLibrary: { items: snapshot.mediaLibrary.items.map((m) => ({ ...m })) } } as EditSnapshot;
@@ -60,10 +61,22 @@ export class EditingSession implements EditingHost {
     }
     return result;
   }
-  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
-    if (this.signal?.aborted) throw new Error("Edit cancelled");
+  private assertCurrentProject(): void {
     const current = useProjectStore.getState();
     if (!current.hasOpenProject || current.actionExecutor !== this.owner || projectRevision(current.getFullProject()) !== this.revision) throw new Error("The project changed while the edit was being prepared. No changes were applied; try again.");
+  }
+  getRenderStatus() {
+    // A pending edit can invalidate even a fully cached range. Keep its
+    // estimate independent of the live cache and playback measurements.
+    if (this.hasChanges) {
+      return { source: "draft" as const, segments: buildRenderStatusSegments(this.getProject(), { cachedRuns: [] }) };
+    }
+    this.assertCurrentProject();
+    return { source: "live" as const, segments: renderCacheService.getStatus().segments };
+  }
+  async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
+    if (this.signal?.aborted) throw new Error("Edit cancelled");
+    this.assertCurrentProject();
     if (this.hasChanges) {
       const store = useProjectStore.getState();
       store.beginHistoryGroup(label);

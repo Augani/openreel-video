@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runTurn, type AgentEvent, type LLMClient, type ToolResult } from "@openreel/agent";
 import { createPortableEdit, VIDEO_EDIT_PARAM_SCHEMAS } from "@openreel/core/editing/portable-project";
 import type { Project } from "@openreel/core";
 import type { EditSchema } from "@openreel/core/editing/safe-json";
 import { useProjectStore } from "../../stores/project-store";
 import { EditingSession } from "./editing-session";
-import { editingToolDefs, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";
+import { editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";
+import { renderCacheService } from "../render-cache-service";
 
 function data(result: ToolResult): Record<string, unknown> {
   expect(result.ok, result.error?.message).toBe(true);
@@ -31,6 +32,67 @@ describe("browser AI media and effect tools", () => {
       fileHandle: null, thumbnailUrl: null, waveformData: null,
       metadata: { duration: 10, width: 640, height: 360, frameRate: 24, codec: "avc", sampleRate: 48000, channels: 2, fileSize: 7 },
     }] } } });
+  });
+
+  it.each(["openai", "anthropic"] as const)("offers read-only render status to %s without exposing cache mutations", (provider) => {
+    type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
+    const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);
+    const status = tools.find((tool) => tool.name === "get_render_status")!;
+    expect(editingToolReadOnly(status.name)).toBe(true);
+    expect((status.parameters ?? status.input_schema)?.properties?.limit.maximum).toBe(100);
+    expect(tools.some((tool) => ["render_in_to_out", "delete_render_files"].includes(tool.name))).toBe(false);
+  });
+
+  it("pages live ranges, respects half-open time boundaries and leaves history untouched", async () => {
+    const session = new EditingSession();
+    const txn = session.beginTransaction();
+    const segments = Array.from({ length: 120 }, (_, i) => ({
+      start: i, end: i + 1, level: "cached" as const, reasons: [],
+    }));
+    const live = vi.spyOn(renderCacheService, "getStatus").mockReturnValue({
+      segments, rendering: false, frameCount: 1, bytes: 1, budgetBytes: 100, cachedRanges: [],
+    });
+    try {
+      const query = async (args: Record<string, number>) => data(await executeEditingTool("get_render_status", args, session));
+      const first = await query({});
+      expect(first).toMatchObject({ source: "live", total: 120, nextOffset: 50, segments: segments.slice(0, 50) });
+      expect(await query({ fromSec: 98, toSec: 100.5, offset: 1, limit: 2 })).toMatchObject({
+        total: 3, segments: segments.slice(99, 101), nextOffset: null,
+      });
+      expect(await query({ fromSec: 119, toSec: 120 })).toMatchObject({ total: 1, segments: segments.slice(-1) });
+      expect(await query({ fromSec: 120 })).toMatchObject({ total: 0, segments: [] });
+      await session.commitTransaction(txn, "Read render status");
+      expect(session.committed).toBe(false);
+    } finally {
+      live.mockRestore();
+    }
+  });
+
+  it("estimates pending effects without borrowing cached frames from the live project", async () => {
+    const session = new EditingSession();
+    session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const live = vi.spyOn(renderCacheService, "getStatus");
+    try {
+      expect(data(await executeEditingTool("get_render_status", {}, session))).toMatchObject({ source: "draft", segments: [] });
+      data(await executeEditingTool("add_video_effect", { clipId, effectType: "grain", params: { amount: 0.29, size: 1 } }, session));
+      const status = data(await executeEditingTool("get_render_status", {}, session));
+      expect(status).toMatchObject({ source: "draft", total: 1, segments: [{ start: 0, end: 10, level: "light" }] });
+      expect(live).not.toHaveBeenCalled();
+    } finally {
+      live.mockRestore();
+    }
+  });
+
+  it("rejects malformed requests and refuses to read a replacement project's cache", async () => {
+    const session = new EditingSession();
+    session.beginTransaction();
+    for (const args of [{ fromSec: 4, toSec: 4 }, { offset: 0.5 }, { limit: 101 }, { limit: 1.5 }, { offset: -1 }, { unknown: 1 }]) {
+      expect((await executeEditingTool("get_render_status", args, session)).ok).toBe(false);
+    }
+    useProjectStore.getState().createNewProject("Replacement");
+    const status = await executeEditingTool("get_render_status", {}, session);
+    expect(status.error?.message).toContain("project changed");
   });
 
   it.each(["openai", "anthropic"] as const)("advertises actual effect keys and ranges to %s", (provider) => {
