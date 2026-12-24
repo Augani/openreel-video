@@ -187,7 +187,11 @@ jobs:
 
   staged-windows:
     name: Test Windows download (${{ matrix.scenario }})
-    if: github.event_name == 'workflow_dispatch' && inputs.installer_asset_id != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'Augani/openreel-video' &&
+      github.ref == 'refs/heads/codex/check-staged-windows-204' &&
+      inputs.installer_asset_id == '936291841' &&
+      inputs.installer_sha256 == '86a7d2ea3ba07fff03171f13c13c8c0573b57be4a677652fd5771bdefd8f08e6'
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -195,7 +199,8 @@ jobs:
       matrix:
         scenario: [custom, default, upgrade]
     permissions:
-      contents: read
+      # Draft downloads require release access. Only the GET step receives GH_TOKEN.
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
