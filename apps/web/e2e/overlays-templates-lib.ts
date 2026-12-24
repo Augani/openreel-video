@@ -757,24 +757,18 @@ export function registerOverlayTemplateTests(): void {
       // The quote's fade is visible only on frame zero. Polling the page every
       // 120 ms can skip that 100 ms frame on every loop. Read at draw time.
       const motion = await hero.locator("canvas").evaluate(async (canvas: HTMLCanvasElement) => {
-        const probe = document.createElement("canvas");
-        probe.width = 64;
-        probe.height = 36;
-        const ctx = probe.getContext("2d", { willReadFrequently: true })!;
+        // Downsampling can change pixels when Chrome switches rendering paths,
+        // even for a frozen image. Compare two original frames in the page.
+        const ctx = canvas.getContext("2d")!;
         const seen = new Set<string>();
-        let first: Uint8ClampedArray | undefined;
-        let maxDiff = 0;
+        const pixels = new Map<string, Uint8ClampedArray>();
         await new Promise<void>((resolve) => {
           const sample = () => {
             const frame = canvas.dataset.heroFrame;
             if (!frame || seen.has(frame)) return;
             seen.add(frame);
-            ctx.drawImage(canvas, 0, 0, 64, 36);
-            const pixels = ctx.getImageData(0, 0, 64, 36).data;
-            first ??= pixels;
-            let diff = 0;
-            for (let i = 0; i < pixels.length; i++) diff += Math.abs(pixels[i] - first[i]);
-            maxDiff = Math.max(maxDiff, diff / pixels.length);
+            const phase = frame === "0" ? "intro" : "hold";
+            if (!pixels.has(phase)) pixels.set(phase, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
             if (seen.size >= 4 && seen.has("0")) finish();
           };
           const observer = new MutationObserver(sample);
@@ -787,11 +781,16 @@ export function registerOverlayTemplateTests(): void {
           observer.observe(canvas, { attributes: true, attributeFilter: ["data-hero-frame"] });
           sample();
         });
-        return { frames: [...seen], maxDiff };
+        const intro = pixels.get("intro");
+        const hold = pixels.get("hold");
+        if (!intro || !hold || intro.length !== hold.length) return { frames: [...seen], meanDiff: 0 };
+        let diff = 0;
+        for (let i = 0; i < intro.length; i++) diff += Math.abs(hold[i] - intro[i]);
+        return { frames: [...seen], meanDiff: diff / intro.length };
       });
       expect(motion.frames).toContain("0");
       expect(motion.frames.length, `distinct hero frames: ${motion.frames}`).toBeGreaterThanOrEqual(4);
-      expect(motion.maxDiff, "the template layers actually move between frames").toBeGreaterThan(0.05);
+      expect(motion.meanDiff, "the template layers actually move between frames").toBeGreaterThan(0.05);
       await page.screenshot({ path: `${SHOTS}/${testInfo.project.name}-template-hero-playing.png` });
       await page.mouse.move(5, 5);
       await expect(hero).toHaveAttribute("data-hero-state", "still", { timeout: 5_000 });
