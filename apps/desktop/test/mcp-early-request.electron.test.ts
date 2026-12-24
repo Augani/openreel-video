@@ -54,7 +54,7 @@ describe.skipIf(!enabled)("MCP early request through the main-process bridge (re
   it("answers listTools and callTool sent within ~500 ms of window creation", async () => {
     const installed = process.env.OPENREEL_SMOKE_EXECUTABLE;
     if (installed) {
-      const resources = path.join(path.dirname(installed), "resources");
+      const resources = path.join(path.dirname(installed), process.platform === "darwin" ? "../Resources" : "resources");
       expect(fs.existsSync(installed)).toBe(true);
       expect(fs.existsSync(path.join(resources, "app.asar"))).toBe(true);
       expect(fs.existsSync(path.join(resources, "renderer", "index.html"))).toBe(true);
