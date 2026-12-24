@@ -15,9 +15,41 @@ const app = await _electron.launch({
   executablePath: packaged || requireDesktop("electron"),
   cwd: desktop,
   args: [...(packaged ? [] : [desktop]), "--user-data-dir=" + profile],
-  env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1", OPENREEL_MCP_ENDPOINT_FILE: endpointFile },
+  env: { ...process.env, OPENREEL_SKIP_ONBOARDING: "1", OPENREEL_MCP_ENDPOINT_FILE: endpointFile, OPENREEL_CRASH_ENDPOINT: "http://127.0.0.1:1" },
   timeout: 90_000,
 });
+
+// Check actual rendered pixels, since an intact DOM alone cannot rule out a
+// gray window. Only the disposable app's WebContents is sampled. No screenshot
+// or project content is written to the runner log.
+async function verifyVisibleFrame(stage) {
+  const frame = await app.evaluate(async ({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/"));
+    if (!win || win.webContents.isCrashed()) throw new Error("Editor window is unavailable");
+    const image = await win.webContents.capturePage();
+    if (image.isEmpty()) throw new Error("Could not capture the editor surface");
+    const sample = image.resize({ width: 320, height: 192, quality: "good" });
+    const pixels = sample.toBitmap({ scaleFactor: 1 });
+    if (pixels.length !== 320 * 192 * 4) throw new Error("Unexpected bitmap layout");
+    const bins = new Uint32Array(32);
+    let total = 0;
+    // Exclude the title bar, borders and outermost window decorations.
+    for (let y = 24; y < 180; y++) {
+      for (let x = 16; x < 304; x++) {
+        const i = (y * 320 + x) * 4;
+        if (pixels[i + 3] < 200) continue;
+        const luma = (pixels[i] + 6 * pixels[i + 1] + 3 * pixels[i + 2]) / 10;
+        bins[Math.floor(luma / 8)]++;
+        total++;
+      }
+    }
+    return { opaque: total, shades: bins.filter(n => n >= 8).length, varied: total - Math.max(...bins) };
+  });
+  console.log("Verified visible editor surface", JSON.stringify({ stage, ...frame }));
+  expect(frame.opaque).toBeGreaterThan(40000);
+  expect(frame.shades).toBeGreaterThanOrEqual(5);
+  expect(frame.varied).toBeGreaterThan(350);
+}
 
 async function inEditor(expression) {
   return app.evaluate(({ BrowserWindow }, js) => {
@@ -114,6 +146,13 @@ try {
     // Hosted Windows runs can leave the desktop occluded even after focus.
     win.webContents.setBackgroundThrottling(false);
   });
+  const checkSurface = process.platform === "win32" && process.env.OPENREEL_VERIFY_EDIT === "1";
+  if (checkSurface) {
+    await expect.poll(() => inEditor(`!!document.querySelector('[data-testid="desktop-app"] button')`), { timeout: 45000 }).toBe(true);
+    // The reported failure happens several seconds after opening the editor.
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    await verifyVisibleFrame("startup-after-10s");
+  }
   await inEditor('localStorage.setItem("openreel-onboarding-complete","true");localStorage.setItem("openreel-mograph-tour-complete","true");localStorage.setItem("openreel.language","en");true');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith("app://openreel/")).webContents.reload());
   await clickControl("button","Create Horizontal project");
@@ -156,6 +195,7 @@ try {
   }
   console.log("All six desktop menu languages loaded.");
   if (process.env.OPENREEL_VERIFY_EDIT === "1") await verifyMcpEditing();
+  if (checkSurface) await verifyVisibleFrame("after-edit");
 } catch (error) {
   console.error("Recent renderer requests", await inEditor('performance.getEntriesByType("resource").slice(-14).map(r=>[r.name.split("/").pop(),Math.round(r.duration),r.responseStatus])').catch(String));
   console.error("Renderer", await inEditor("document.body.innerText.slice(0,3500)").catch(String));
