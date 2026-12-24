@@ -20,7 +20,11 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload the built artifacts to R2 (otherwise build-only)"
+        description: "Upload the built artifacts to R2"
+        type: boolean
+        default: false
+      stage_draft:
+        description: "Attach installers to an existing unpublished GitHub draft targeting this exact branch commit"
         type: boolean
         default: false
 
@@ -40,6 +44,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Keep draft staging separate from publication
+        if: inputs.stage_draft && (inputs.publish || github.ref_type != 'branch')
+        run: |
+          echo "::error::Select a branch and disable R2 publication to stage a draft."
+          exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -244,9 +253,11 @@ jobs:
             --include "*.blockmap"
 
       - name: Stage installers and updater metadata on GitHub
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.stage_draft
         working-directory: apps/desktop
         shell: bash
+        env:
+          STAGE_DRAFT: ${{ inputs.stage_draft }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -259,7 +270,20 @@ jobs:
             Windows) files=(release/OpenReel-*.exe release/latest.yml release/*.blockmap) ;;
             Linux) files=(release/OpenReel-*.AppImage release/OpenReel-*.deb release/latest-linux.yml release/*.blockmap) ;;
           esac
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          if [ "${STAGE_DRAFT:-false}" = "true" ]; then
+            # The draft must already exist. Never create a tag or replace a reviewed asset.
+            tag="v$(node -p 'require("./package.json").version')"
+            for file in "${files[@]}"; do test -s "$file"; done
+            draft=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,tagName \
+              --jq 'select(.isDraft) | [.tagName, .targetCommitish] | join(" ")')
+            if [ "$R2_UPLOAD" != "false" ] || [ "$draft" != "$tag $GITHUB_SHA" ]; then
+              echo "::error::Expected an unpublished $tag draft for $GITHUB_SHA with R2 disabled."
+              exit 1
+            fi
+            gh release upload "$tag" "${files[@]}" -R "$GITHUB_REPOSITORY"
+          else
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          fi
 
   manifest:
     name: Publish landing manifest.json
