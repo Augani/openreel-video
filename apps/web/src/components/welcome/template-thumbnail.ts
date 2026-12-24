@@ -130,23 +130,52 @@ export const TEMPLATE_MOTION_FRAMES = 14;
 /** Time-yield between frames so rendering the loop never holds the main thread for the whole sequence. */
 const yieldToBrowser = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
+// Only the static part of simple title fades is safe to share. Check each layer
+// at its own local time, just as renderTemplateThumbnail does.
+function isTitleHold(project: Project, progress: number): boolean {
+  if (project.shapeClips?.length || project.svgClips?.length) return false;
+  return (project.textClips ?? []).every((clip) => {
+    if (clip.scroll || clip.emphasisAnimation || clip.keyframes?.length || clip.effects?.length ||
+        clip.style.shader || clip.text3d || clip.runs?.length) return false;
+    // Only this face is explicitly loaded before drawing the thumbnail.
+    if (clip.style.fontFamily !== "Inter" || clip.style.fontWeight !== 600 || clip.style.fontStyle !== "normal") return false;
+    const motion = clip.animation;
+    if (!motion) return true;
+    if (motion.out || (motion.preset !== "fade" && motion.preset !== "none")) return false;
+    const time = clip.duration * progress;
+    return time >= motion.inDuration && time <= clip.duration - motion.outDuration;
+  });
+}
+
 /**
  * The template's own animation: the same thumbnail render (real TemplateEngine defaults, real title / graphics
  * engines over the sample scene) at `TEMPLATE_MOTION_FRAMES` moments of its layers' spans, from the intro to the
- * outro. Frames arrive progressively through `onFrame`; `signal` stops the work. Each canvas belongs to the caller.
+ * outro. Frames arrive progressively through `onFrame` and `signal` stops the work. Treat canvases as read-only.
+ * Identical holds share one canvas within this call only.
  */
 export async function renderTemplateMotionFrames(
   template: Template | ScriptableTemplate,
   onFrame: (frame: OffscreenCanvas, index: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  if (signal?.aborted) return;
   const backdrop = await loadSample();
+  if (signal?.aborted) return;
   const project = applyDefaults(template);
   if (!project) return;
+  let hold: OffscreenCanvas | undefined;
   for (let index = 0; index < TEMPLATE_MOTION_FRAMES; index++) {
     if (signal?.aborted) return;
     const progress = 0.04 + (index / (TEMPLATE_MOTION_FRAMES - 1)) * 0.92;
-    onFrame(await renderTemplateThumbnail(template, backdrop, { progress, project }), index);
+    const still = isTitleHold(project, progress);
+    if (still && hold) {
+      onFrame(hold, index);
+      continue;
+    }
+    const frame = await renderTemplateThumbnail(template, backdrop, { progress, project });
+    if (signal?.aborted) return;
+    if (still) hold = frame;
+    onFrame(frame, index);
     await yieldToBrowser();
   }
 }
