@@ -273,7 +273,22 @@ jobs:
             "OPENREEL_SMOKE_EXECUTABLE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           }
           Rename-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate.exe') -NewName "OpenReel-$version-x64.exe"
-          if ($env:SCENARIO -eq 'upgrade') { Install-OpenReel '2.0.3' }
+          if ($env:SCENARIO -eq 'upgrade') {
+            # Simulate a user with a remembered default path. The public 2.0.3
+            # installer can crash on its own first lookup of UserProgramFiles.
+            # This key bypasses that lookup for 2.0.3 only. The actual installer
+            # must create both the old app and its uninstaller.
+            $remembered = Join-Path $env:LOCALAPPDATA 'Programs\OpenReel'
+            $key = 'HKCU:\Software\f2f8bb76-eb1d-54aa-940b-edbd7d4d5eb0'
+            if ((Test-Path $key) -or (Test-Path $remembered)) { throw "Expected a clean runner" }
+            New-Item -Path $key | Out-Null
+            New-ItemProperty -Path $key -Name InstallLocation -Value $remembered -PropertyType String | Out-Null
+            Write-Host "Preparing previous version with a remembered per-user path"
+            Install-OpenReel '2.0.3'
+            if (!(Test-Path -LiteralPath (Join-Path $remembered 'Uninstall OpenReel.exe') -PathType Leaf)) {
+              throw "Previous installation has no uninstaller"
+            }
+          }
           Install-OpenReel $version
           if ($env:SCENARIO -eq 'custom') {
             $arguments = '/S /currentuser'
@@ -369,8 +384,13 @@ jobs:
             AppImage)
               chmod +x candidate
               ./candidate --appimage-extract > "$RUNNER_TEMP/app-files.log"
-              exe="$PWD/squashfs-root/AppRun"
+              test -x "$PWD/squashfs-root/AppRun"
+              # Invoke the downloaded runtime so it sets APPDIR and APPIMAGE.
+              # Bare AppRun treats the first Electron argument as a path.
+              exe="$PWD/candidate"
+              echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
               resources="$PWD/squashfs-root/resources"
+              echo "OPENREEL_APPIMAGE_RESOURCES=$resources" >> "$GITHUB_ENV"
               ;;
             *) exit 2 ;;
           esac
