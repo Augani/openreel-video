@@ -156,6 +156,45 @@ describe("Media slice asynchronous imports", () => {
     expect(saveMediaBlob).not.toHaveBeenCalled();
   });
 
+  it("uses the corrected MP3 duration for new imports", async () => {
+    const metadata = { ...originalMedia().metadata, codec: "mp3", mp3PrerollSeconds: 1105 / 48000 };
+    bridge.importFile.mockResolvedValue({ success: true, media: { metadata } });
+    const store = createMediaStore();
+    const result = await store.getState().importMedia(new File(["abc"], "new.mp3", { type: "audio/mpeg" }));
+    expect(result.success).toBe(true);
+    const imported = store.getState().project.mediaLibrary.items[0].metadata;
+    expect(imported.duration).toBe(metadata.duration);
+    expect(imported).not.toHaveProperty("mp3PrerollSeconds");
+  });
+
+  it.each([
+    ["matching MP3", {}, true],
+    ["untagged file", { mp3PrerollSeconds: undefined }, false],
+    ["new file size", { fileSize: 4 }, false],
+    ["different channel count", { channels: 1 }, false],
+    ["different sample rate", { sampleRate: 44100 }, false],
+    ["one sample shorter", { duration: 12 - 1 / 48000 }, false],
+    ["different codec", { codec: "aac" }, false],
+  ] as const)("uses the old MP3 length only for a matching delay (%s)", async (_, changes, match) => {
+    const initial = createEmptyProject("Relink");
+    const old = originalMedia();
+    const mp3PrerollSeconds = 1105 / 48000;
+    const duration = 12 + mp3PrerollSeconds;
+    initial.mediaLibrary.items.push({
+      ...old, name: "offline.mp3", metadata: { ...old.metadata, codec: "mp3", duration },
+    });
+    const store = createMediaStore(initial);
+    const decoded = { ...old.metadata, codec: "mp3", mp3PrerollSeconds, ...changes };
+    bridge.importFile.mockResolvedValue({ success: true, media: { metadata: decoded } });
+    const file = new File([new Uint8Array(decoded.fileSize)], "moved.mp3", { type: "audio/mpeg" });
+    const result = await store.getState().replaceMediaAsset(old.id, file, undefined, { restorePlaceholder: true });
+    expect(result.success).toBe(true);
+    const metadata = store.getState().project.mediaLibrary.items[0].metadata;
+    expect(metadata.duration).toBe(match ? duration : decoded.duration);
+    expect(metadata).not.toHaveProperty("mp3PrerollSeconds");
+    expect(saveMediaBlob).toHaveBeenCalledWith(initial.id, old.id, file, metadata);
+  });
+
   it("persists replacement media and retains edits made while relinking", async () => {
     const decoding = deferred<ReturnType<typeof decodedAudio>>();
     bridge.importFile.mockReturnValueOnce(decoding.promise);

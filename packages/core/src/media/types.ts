@@ -12,6 +12,8 @@ export interface ProcessedMedia {
 
 export interface MediaTrackInfo {
   duration: number;
+  /** Seconds before sample zero in a tagged MP3. Used only to recognize older source bounds on relink. */
+  mp3PrerollSeconds?: number;
   width: number;
   height: number;
   frameRate: number;

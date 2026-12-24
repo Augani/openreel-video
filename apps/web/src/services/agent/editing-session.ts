@@ -6,6 +6,7 @@ import { createPortableEdit } from "@openreel/core/editing/portable-project";
 import { TitleEngine } from "@openreel/core/text/title-engine";
 import type { Project, Action } from "@openreel/core";
 import type { EditingHost, TxnHandle, TextOverlayOptions, UpdateTextOverlayOptions } from "@openreel/agent";
+import { relinkedSourceDuration } from "../relinked-source-duration";
 import { useProjectStore } from "../../stores/project-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
@@ -88,7 +89,17 @@ export class EditingSession implements EditingHost {
     const decoded = result.media;
     const type = decoded.metadata.hasVideo ? "video" : decoded.metadata.hasAudio ? "audio" : "image";
     if (type !== old.type) throw new Error("Choose the same decoded media type");
-    const asset = { ...old, name: file.name, blob: file, fileHandle: null, isPlaceholder: false, sourceFile: { name: file.name, size: file.size, lastModified: file.lastModified }, metadata: { duration: decoded.metadata.duration ?? 0, width: decoded.metadata.width ?? 0, height: decoded.metadata.height ?? 0, frameRate: decoded.metadata.frameRate ?? 0, codec: decoded.metadata.codec ?? "", sampleRate: decoded.metadata.sampleRate ?? 0, channels: decoded.metadata.channels ?? 0, fileSize: file.size }, thumbnailUrl: decoded.thumbnails?.[0]?.dataUrl ?? null, waveformData: decoded.waveformData?.peaks ?? null };
+    const asset = {
+      ...old, name: file.name, blob: file, fileHandle: null, isPlaceholder: false,
+      sourceFile: { name: file.name, size: file.size, lastModified: file.lastModified },
+      metadata: {
+        duration: relinkedSourceDuration(old, decoded.metadata),
+        width: decoded.metadata.width ?? 0, height: decoded.metadata.height ?? 0,
+        frameRate: decoded.metadata.frameRate ?? 0, codec: decoded.metadata.codec ?? "",
+        sampleRate: decoded.metadata.sampleRate ?? 0, channels: decoded.metadata.channels ?? 0, fileSize: file.size,
+      },
+      thumbnailUrl: decoded.thumbnails?.[0]?.dataUrl ?? null, waveformData: decoded.waveformData?.peaks ?? null,
+    };
     const project = { ...this.draft, mediaLibrary: { items: this.draft.mediaLibrary.items.map((m) => m.id === mediaId ? asset : m) } };
     createPortableEdit(project); // Check actual decoded source ranges before publishing.
     this.replaceDraft(project);
