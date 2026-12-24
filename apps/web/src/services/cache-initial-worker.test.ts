@@ -15,7 +15,10 @@ type FetchEvent = {
 
 function loadWorker(
   url = "/assets/main.js",
-  { header = origin, vary = "Origin", online = false, full = false } = {},
+  {
+    header = origin, vary = "Origin", online = false, full = false,
+    cache = "default" as Request["cache"], destination = "", authenticated = false, lookup = "hit",
+  } = {},
 ) {
   const saved = new Response("module", { headers: { Vary: vary } });
   const match = vi.fn().mockResolvedValue(saved);
@@ -26,7 +29,12 @@ function loadWorker(
     match: vi.fn().mockResolvedValue(undefined),
     open: vi.fn().mockResolvedValue({ match, put }),
   };
-  const fetch = vi.fn(async () => {
+  const fetch = vi.fn(async (_input: Request, options?: { cache?: string }) => {
+    if (options?.cache === "only-if-cached") {
+      if (lookup === "miss") return new Response(null, { status: 504 });
+      if (lookup === "unsupported") throw new TypeError("unsupported cache mode");
+      return new Response("cached module");
+    }
     if (!online) throw new Error("offline");
     return new Response("network");
   });
@@ -39,8 +47,11 @@ function loadWorker(
   };
   runInNewContext(source, { self, caches, fetch, URL, Response });
   const request = new Request(new URL(url, origin).href, {
+    cache,
     headers: header ? { Origin: header } : {},
   });
+  if (destination) Object.defineProperty(request, "destination", { value: destination });
+  if (authenticated) request.headers.set("Authorization", "test");
   let result!: Promise<Response | undefined>;
   const background: Promise<unknown>[] = [];
   handle({
@@ -48,10 +59,52 @@ function loadWorker(
     respondWith: (response) => { result = response; },
     waitUntil: (work) => { background.push(work); },
   });
-  return { request, result, saved, match, put, background };
+  return { request, result, saved, match, put, background, fetch };
 }
 
 describe("first-visit service worker responses", () => {
+  it.each(["/assets/main-BF4_CX12.js", "/assets/editor-5klM-KK2.css"])(
+    "reuses the HTTP cache for a first-visit request for %s",
+    async (path) => {
+      const { result, request, fetch, background } = loadWorker(path, { online: true });
+      expect(await (await result)?.text()).toBe("cached module");
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledWith(request, { mode: "same-origin", cache: "only-if-cached" });
+      await Promise.all(background);
+    },
+  );
+
+  it.each(["miss", "unsupported"])(
+    "uses the original request when the HTTP cache reports %s",
+    async (lookup) => {
+      const { result, request, fetch, background, put } = loadWorker(
+        "/assets/editor-YkZ9_FtD.js", { online: true, lookup },
+      );
+      expect(await (await result)?.text()).toBe("network");
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenNthCalledWith(2, request);
+      await Promise.all(background);
+      expect(put).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ["/assets/main.js", {}],
+    ["/assets/main-qMPLaa98.js?revision=1", {}],
+    ["/assets/main-qMPLaa98.js", { cache: "reload" }],
+    ["/assets/main-qMPLaa98.js", { cache: "no-store" }],
+    ["/assets/main-qMPLaa98.js", { cache: "no-cache" }],
+    ["/assets/main-qMPLaa98.js", { destination: "script" }],
+    ["/assets/main-qMPLaa98.js", { authenticated: true }],
+    ["/fonts/inter-qMPLaa98.css", {}],
+    ["https://other.invalid/assets/main-qMPLaa98.js", {}],
+  ] as const)("preserves the original fetch for %s with %o", async (path, options) => {
+    const { result, request, fetch, background } = loadWorker(path, { ...options, online: true });
+    await expect(result).resolves.toBeDefined();
+    expect(fetch).toHaveBeenCalledWith(request);
+    await Promise.all(background);
+  });
+
   it.each(["/assets/main.js", "/assets/ui.css", "/fonts/main.woff2"])(
     "recovers the same-origin copy of %s when offline",
     async (path) => {

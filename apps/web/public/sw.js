@@ -222,7 +222,21 @@ self.addEventListener("fetch", (event) => {
         }
 
         // Not in cache, fetch from network
-        return fetch(request).then((networkResponse) => {
+        // The worker may receive a prefetch after the page loaded a hashed
+        // module. Try the HTTP cache first. Changing the request can change its
+        // Origin, so retry misses with the unmodified request for Vary: Origin.
+        const replayedBuildFile =
+          request.destination === "" &&
+          request.cache === "default" &&
+          url.origin === self.location.origin &&
+          !url.search &&
+          !request.headers.has("Authorization") &&
+          /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname);
+        const response = replayedBuildFile
+          ? fetch(request, { mode: "same-origin", cache: "only-if-cached" })
+              .then((hit) => hit.ok ? hit : fetch(request), () => fetch(request))
+          : fetch(request);
+        return response.then((networkResponse) => {
           if (networkResponse.ok) {
             const responseClone = networkResponse.clone();
             // The first client may navigate away before the write finishes.
