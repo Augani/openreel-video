@@ -16,6 +16,13 @@ vi.mock("mediabunny", () => {
 
 import { ExportFrameDecoder, MediaBunnyEngine } from "./mediabunny-engine";
 
+function stubCanvas() {
+  vi.stubGlobal("OffscreenCanvas", class {
+    constructor(readonly width: number, readonly height: number) {}
+    getContext() { return { clearRect() {}, drawImage() {} }; }
+  });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -43,10 +50,7 @@ describe("MediaBunnyEngine.createExportDecoder on a fresh engine", () => {
   });
 
   it("only checks decoders used by the renderer and stops checking idle ones", async () => {
-    vi.stubGlobal("OffscreenCanvas", class {
-      constructor(readonly width: number, readonly height: number) {}
-      getContext() { return { clearRect() {}, drawImage() {} }; }
-    });
+    stubCanvas();
     const idle = vi.spyOn(ExportFrameDecoder.prototype, "closeIfIdle");
     const engine = new MediaBunnyEngine();
     const blob = new Blob(["video"]);
@@ -76,5 +80,31 @@ describe("MediaBunnyEngine.createExportDecoder on a fresh engine", () => {
     engine.disposeAllExportDecoders();
     engine.closeIdleExportDecoders();
     expect(idle).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds idle checks by recent cuts even with 1,000 registered sources", async () => {
+    stubCanvas();
+    const engine = new MediaBunnyEngine();
+    const blob = new Blob(["video"]);
+    for (let i = 0; i < 1000; i++) await engine.createExportDecoder(String(i), blob);
+    const analysis = (await engine.createExportDecoder("analysis", blob))!;
+    await analysis.getFrame(0);
+    const idle = vi.spyOn(ExportFrameDecoder.prototype, "closeIfIdle");
+    const framesPerCut = 40;
+    for (let cut = 0; cut < 150; cut++) {
+      for (let frame = 0; frame < framesPerCut; frame++) {
+        await engine.getExportDecoder(String(cut))!.getFrame(frame / 60);
+        engine.closeIdleExportDecoders();
+      }
+      // Only the current clip and, briefly, its predecessor need checks.
+      const previous = cut === 0 ? 0 : ExportFrameDecoder.MAX_IDLE_FRAMES;
+      expect(idle.mock.calls.length).toBeLessThanOrEqual(framesPerCut + previous);
+      idle.mockClear();
+    }
+    for (let i = 0; i < ExportFrameDecoder.MAX_IDLE_FRAMES; i++) engine.closeIdleExportDecoders();
+    idle.mockClear();
+    for (let i = 0; i < 90; i++) engine.closeIdleExportDecoders();
+    expect(idle).not.toHaveBeenCalled();
+    engine.disposeAllExportDecoders();
   });
 });

@@ -146,13 +146,14 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
   });
 
   function setup() {
+    const drawImage = vi.fn();
     class MockOffscreenCanvas {
       constructor(
         public width: number,
         public height: number,
       ) {}
       getContext() {
-        return { clearRect: vi.fn(), drawImage: vi.fn() };
+        return { clearRect: vi.fn(), drawImage };
       }
     }
     vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
@@ -186,7 +187,7 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
       { Input: MockInput, ALL_FORMATS: [], BlobSource: class {}, CanvasSink: MockCanvasSink } as unknown as typeof import("mediabunny"),
       new Blob(["video"]),
     );
-    return { decoder, starts, decoded: () => decoded, closed: () => closed };
+    return { decoder, starts, drawImage, decoded: () => decoded, closed: () => closed };
   }
 
   it("keeps one forward cursor per playhead instead of restarting at a keyframe every frame", async () => {
@@ -247,6 +248,23 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     for (let i = 0; i <= ExportFrameDecoder.MAX_IDLE_FRAMES; i++) decoder.closeIfIdle();
     await expect(pending).resolves.not.toBeNull();
     expect(starts).toEqual([10]);
+    decoder.dispose();
+  });
+
+  it("allows a read after a failure and releases the cursor after the idle gap", async () => {
+    const { decoder, drawImage } = setup();
+    await decoder.initialize();
+    const first = await decoder.getFrame(10);
+    expect(first).not.toBeNull();
+    drawImage.mockImplementationOnce(() => { throw new Error("draw failed"); });
+    const failed = decoder.getFrame(11);
+    const retry = decoder.getFrame(12);
+    await expect(failed).rejects.toThrow("draw failed");
+    await expect(retry).resolves.toBe(first);
+    for (let i = 0; i < ExportFrameDecoder.MAX_IDLE_FRAMES; i++) decoder.closeIfIdle();
+    expect(decoder.cursorCount).toBe(1);
+    decoder.closeIfIdle();
+    expect(decoder.cursorCount).toBe(0);
     decoder.dispose();
   });
 

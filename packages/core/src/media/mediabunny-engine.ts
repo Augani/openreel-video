@@ -119,7 +119,7 @@ export class ExportFrameDecoder {
   static readonly MAX_CURSORS = 4;
   /** Decoding forward this far is cheaper than a keyframe seek elsewhere (seconds of source). */
   static readonly FORWARD_WINDOW_S = 4;
-  /** Rendered frames a source may go unused before its decoders close; retimed clips skip a few on their own. */
+  /** Allow short gaps between samples, as in retimed clips. */
   static readonly MAX_IDLE_FRAMES = 30;
 
   private input: MediaBunnyInput | null = null;
@@ -187,6 +187,7 @@ export class ExportFrameDecoder {
     this.idleFrames = 0;
     this.pendingReads++;
     const framePromise = this.decodeTail.then(() => this.getSequentialFrame(timestamp));
+    // Count queued reads too. A failed sample must neither block the queue nor pin a cursor.
     const settled = () => { this.pendingReads--; };
     this.decodeTail = framePromise.then(settled, settled);
     return framePromise;
@@ -289,7 +290,10 @@ export class ExportFrameDecoder {
 
   /** A closed source can leave the active set until the renderer requests it again. */
   closeIfIdle(): boolean {
-    if (this.pendingReads || ++this.idleFrames <= ExportFrameDecoder.MAX_IDLE_FRAMES) return false;
+    if (this.pendingReads > 0) return false;
+    // The first tick ends the frame that just sampled this source.
+    this.idleFrames++;
+    if (this.idleFrames <= ExportFrameDecoder.MAX_IDLE_FRAMES) return false;
     this.closeCursors();
     return true;
   }
