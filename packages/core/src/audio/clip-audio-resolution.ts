@@ -54,6 +54,11 @@ export const getLinkedAudioClips = (
   return linkedClips;
 };
 
+/** Find the owner without importing native effect processing into editing and startup. */
+export const resolveClipEffectSource = (clip: Clip, timeline: TimelineWithTracks): Clip =>
+  clip.audioEffects?.length ? clip : getLinkedAudioClips(clip, timeline)
+    .find(entry => entry.clip.audioEffects?.length)?.clip ?? clip;
+
 /** The clip's stored volume lane (or its linked clip's), without live ducking. */
 export const resolveClipBaseVolumeAutomation = (
   clip: Clip,

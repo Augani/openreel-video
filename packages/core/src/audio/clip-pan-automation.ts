@@ -1,3 +1,4 @@
+import { sampleClipAutomation } from "./clip-automation-sample";
 import type { AutomationPoint } from "../types/timeline";
 
 const clampPan = (value: number): number => Math.max(-1, Math.min(1, value));
@@ -18,17 +19,7 @@ export const getPanAutomationValueAtTime = (
   time: number,
   basePan: number,
 ): number => {
-  let previous: AutomationPoint = { time: 0, value: clampPan(basePan) };
-  for (const point of points) {
-    if (point.time === time) return point.value;
-    if (point.time > time) {
-      const span = point.time - previous.time;
-      if (span <= 0) return point.value;
-      return previous.value + ((point.value - previous.value) * (time - previous.time)) / span;
-    }
-    previous = point;
-  }
-  return previous.value;
+  return sampleClipAutomation(points, time, clampPan(basePan)).value;
 };
 
 /** Points re-based to the rendered window (time 0 = window start), including edge values. */

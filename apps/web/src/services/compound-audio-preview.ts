@@ -4,6 +4,7 @@ import {
   getCompoundClipId,
   getTrackTransitionAudioFades,
   resolveClipAudioEffects,
+  resolveClipPanAutomation,
   resolveClipVolumeAutomation,
   type AudioClipSchedule,
   type Clip,
@@ -104,6 +105,7 @@ export function compoundAudioSignature(project: Project): string {
       clip.volume,
       clip.fade,
       resolveClipVolumeAutomation(clip, timeline),
+      resolveClipPanAutomation(clip, timeline),
       resolveClipAudioEffects(clip, timeline).filter(
         (effect) => effect.metadata?.previewBypass !== true,
       ),
@@ -308,6 +310,7 @@ export class CompoundAudioPreview {
           automation: {
             ...clip.automation,
             volume: resolveClipVolumeAutomation(clip, project.timeline),
+            pan: resolveClipPanAutomation(clip, project.timeline),
           },
         };
         // The live graph applies this track's rack and the master rack to the

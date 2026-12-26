@@ -1566,6 +1566,15 @@ export class ActionValidator {
       }
 
       case "audio/addAutomation": {
+        const { lane = "volume" } = action.params;
+        if (lane !== "volume" && lane !== "pan") {
+          errors.push({
+            code: "INVALID_PARAMS",
+            message: "Automation lane must be volume or pan",
+            path: "params.lane",
+          });
+          break;
+        }
         const points = action.params.points as unknown;
         if (points === null) break;
         if (!Array.isArray(points)) {
@@ -1583,13 +1592,14 @@ export class ActionValidator {
               point.time < 0 ||
               typeof point.value !== "number" ||
               !Number.isFinite(point.value) ||
-              point.value < 0,
+              (lane === "pan" ? point.value < -1 || point.value > 1 : point.value < 0),
           )
         ) {
           errors.push({
             code: "INVALID_PARAMS",
-            message:
-              "Automation points need a finite time and value of 0 or more",
+            message: lane === "pan"
+              ? "Pan points need a nonnegative time and a value between -1 and 1"
+              : "Automation points need a finite time and value of 0 or more",
             path: "params.points",
           });
         }

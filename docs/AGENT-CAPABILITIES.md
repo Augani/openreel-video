@@ -47,7 +47,7 @@ The agent exposes **500 tools** spanning read/observe, project, track, clip, tra
 - **get_morph_cut_status** (read-only) — Status of every Morph Cut transition's background analysis (analysing, ready, or failed with the reason); until ready it renders as a cross dissolve.
 - **export_transition_presets** (read-only) — Export the app-wide transition preset library as JSON text.
 - **list_clip_keyframes** (read-only) — List a clip's keyframes (id, property, clip-local time, value, easing, Bezier handles, temporal and spatial interpolation) optionally for one property. Use the ids with set_keyframe_interpolation and set_keyframe_handles.
-- **sample_keyframes** (read-only) — Evaluate a clip's animated transform and keyframed values at clip-local times (seconds) with the same evaluator the preview and export use: easing, Bezier handles, Auto/Continuous tangents and spatial motion paths included. Returns { time, values } where values maps property to number (position.x, position.y, scale.x, ...).
+- **sample_keyframes** (read-only) — Evaluate animated values at clip-local times in seconds using preview and export easing, Bezier handles and spatial motion paths. Each sample has time and values keyed by property. Set includeAudio to true to check add_audio_automation edits at 1–200 times within the clip. Each sample then includes audio.volume (linear gain) and audio.pan (-1 left to 1 right, null for surround), including linked lanes and live ducking before fades, processing and track mix.
 - **get_clip_time_interpolation** (read-only) — Read the Time Interpolation mode and Optical Flow quality of a clip.
 - **get_vr_properties** (read-only) — Read immersive video properties: the active sequence's VR properties, and for clipId / mediaId the effective, overridden and detected (spherical metadata or 2:1 hint) properties of the source.
 - **review_timeline** (read-only) — Check the active sequence for potential gaps across visible picture tracks, clips of at most shortFrames frames (default 3), missing source references and overlapping captions. Returns up to 50 findings with IDs and inspectAt seconds for inspect_frames. Use offset to page. These are structural hints, not proof of an error.
@@ -407,7 +407,7 @@ The agent exposes **500 tools** spanning read/observe, project, track, clip, tra
 ## audio
 - **set_clip_volume** — Set a clip's volume (0..1+).
 - **set_clip_fade** — Set audio fade in/out seconds.
-- **add_audio_automation** — Add audio automation points.
+- **add_audio_automation** — Edit one clip audio lane using linear ramps in clip-local seconds (0 to clip duration). Volume (default) is linear gain from 0 to 4, with 1 unchanged. Stereo pan runs from -1 left through 0 center to 1 right. Use mode merge to add or update points at exact times while keeping other points. Default replace overwrites only this lane, and [] clears it. Check get_clip.automation before and after editing.
 - **add_audio_effect** — Add an audio effect to an existing main-timeline clip. Pass effectType (gain|pan|eq|compressor|reverb|delay|noiseReduction|fadeIn|fadeOut) and optional params; the effect id is generated automatically. A complete legacy effect object is also accepted.
 - **remove_audio_effect** — Remove an audio effect.
 - **update_audio_effect** — Update an audio effect's params.

@@ -287,6 +287,33 @@ describe("source-preserving Split", () => {
 });
 
 describe("fragment clocks and attached data", () => {
+  it("retains aligned pan when a cut separates a clip from its linked audio", () => {
+    const project = fixture();
+    const main = project.timeline.tracks[0], source = main.clips[0];
+    const linked: Clip = {
+      ...source, id: "linked", trackId: "audio",
+      automation: { pan: [{ time: 0, value: -1 }, { time: 4, value: 1 }] },
+    };
+    const timeline = { ...project.timeline, tracks: [main, {
+      ...main, id: "audio", type: "audio" as const, clips: [linked],
+    }] };
+    const right = createClipFragment(source, {
+      startTime: 11.5, duration: 2.5, fromTime: 11.5, inserted: false,
+    }, "split-x", { ...project, timeline });
+    expect(right.automation?.pan).toEqual([{ time: 0, value: -0.25 }, { time: 2.5, value: 1 }]);
+  });
+
+  it("ignores bypassed static pan when interpolating the first point across a cut", () => {
+    const project = fixture({
+      audioEffects: [{ id: "balance", enabled: false, type: "pan", params: { value: -1 } }],
+      automation: { pan: [{ time: 4, value: 1 }] },
+    });
+    const right = createClipFragment(pieces(project)[0], {
+      startTime: 12, duration: 2, fromTime: 12, inserted: false,
+    }, "right", project);
+    expect(right.automation?.pan).toEqual([{ time: 0, value: 0.5 }, { time: 2, value: 1 }]);
+  });
+
   it("retains every complete text material and caption record through Split, Undo and Redo", async () => {
     const project = fixture(),
       actions = executor(),

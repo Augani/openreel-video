@@ -1,3 +1,4 @@
+import { sampleClipAutomation } from "./clip-automation-sample";
 import type { AutomationPoint } from "../types/timeline";
 import { clampVolume } from "./volume-automation";
 
@@ -21,40 +22,6 @@ export const sanitizeVolumeAutomationPoints = (
   return sorted.filter((point, index) => sorted[index + 1]?.time !== point.time);
 };
 
-const getAutomationValueAtTime = (
-  points: readonly AutomationPoint[],
-  time: number,
-  baseVolume: number,
-): number => {
-  if (points.length === 0) {
-    return baseVolume;
-  }
-
-  let previous: AutomationPoint = { time: 0, value: baseVolume };
-
-  for (const point of points) {
-    if (point.time === time) {
-      return point.value;
-    }
-
-    if (point.time > time) {
-      const span = point.time - previous.time;
-      if (span <= 0) {
-        return point.value;
-      }
-
-      const progress = (time - previous.time) / span;
-      return clampVolume(
-        previous.value + (point.value - previous.value) * progress,
-      );
-    }
-
-    previous = point;
-  }
-
-  return previous.value;
-};
-
 export const getVolumeAutomationPointsForRange = (
   points: readonly AutomationPoint[] | undefined,
   clipOffset: number,
@@ -73,11 +40,11 @@ export const getVolumeAutomationPointsForRange = (
   const result: AutomationPoint[] = [
     {
       time: 0,
-      value: getAutomationValueAtTime(
+      value: sampleClipAutomation(
         sanitizedPoints,
         rangeStart,
         clampedBaseVolume,
-      ),
+      ).value,
     },
   ];
 
@@ -94,11 +61,11 @@ export const getVolumeAutomationPointsForRange = (
 
   result.push({
     time: clipDuration,
-    value: getAutomationValueAtTime(
+    value: sampleClipAutomation(
       sanitizedPoints,
       rangeEnd,
       clampedBaseVolume,
-    ),
+    ).value,
   });
 
   const deduped: AutomationPoint[] = [];

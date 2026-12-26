@@ -6,7 +6,11 @@ import type {
   Project,
 } from "../types";
 import { getPanFromAudioEffects } from "../audio/audio-effect-routing";
-import { resolveClipBaseVolumeAutomation } from "../audio/clip-audio-resolution";
+import {
+  resolveClipBaseVolumeAutomation,
+  resolveClipEffectSource,
+  resolveClipPanAutomation,
+} from "../audio/clip-audio-resolution";
 import { SPEED_MIN, SPEED_MAX } from "../video/speed-engine";
 import type {
   TimelineToolItemEdit,
@@ -163,8 +167,9 @@ export function createClipFragment(
     last = sample(end),
     sameId = id === clip.id;
   const volumePoints = resolveClipBaseVolumeAutomation(clip, project.timeline);
+  const panPoints = resolveClipPanAutomation(clip, project.timeline);
   const automation =
-    clip.automation || volumePoints.length
+    clip.automation || volumePoints.length || panPoints.length
       ? {
           ...clip.automation,
           ...(volumePoints.length || clip.automation?.volume
@@ -179,13 +184,15 @@ export function createClipFragment(
                 ),
               }
             : {}),
-          ...(clip.automation?.pan
+          ...(panPoints.length || clip.automation?.pan
             ? {
                 pan: fragmentAutomation(
-                  clip.automation.pan,
+                  panPoints,
                   offset,
                   slice.duration,
-                  getPanFromAudioEffects(clip.audioEffects),
+                  getPanFromAudioEffects(
+                    resolveClipEffectSource(clip, project.timeline).audioEffects.filter(effect => effect.enabled),
+                  ),
                   -1,
                   1,
                 ),

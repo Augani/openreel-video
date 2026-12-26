@@ -435,8 +435,14 @@ export type AudioAction =
     }
   | {
       type: "audio/addAutomation";
-      /** Replaces the clip's volume lane in one step. `null` (or the legacy `clear: true`) removes the lane, which is how undo restores a clip that had none. */
-      params: { clipId: string; points: AutomationPoint[] | null; clear?: boolean };
+      /** Replaces one clip-local lane. Older commands omit lane and always edit volume. */
+      params: {
+        clipId: string;
+        lane?: "volume" | "pan";
+        /** Null (or legacy clear) restores a clip that had no lane. */
+        points: AutomationPoint[] | null;
+        clear?: boolean;
+      };
     }
   | { type: "audio/addEffect"; params: { clipId: string; effect: Effect } }
   | {

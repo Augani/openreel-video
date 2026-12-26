@@ -341,6 +341,7 @@ import type {
   MotionRenderQueueAddFormat,
   MotionRenderQueueAddInput,
 } from "./host";
+import { clipAutomationSchema, planClipAutomation } from "./clip-automation";
 import type { JSONSchema, ToolDef, ToolDomain, ToolResult } from "./types";
 import { loadLazyToolGroups } from "./lazy-tool-groups";
 import {
@@ -15782,7 +15783,15 @@ const HEAD_TOOLS: RegisteredTool[] = [
   // audio
   actionTool({ name: "set_clip_volume", domain: "audio", actionType: "audio/setVolume", title: "Set volume", description: "Set a clip's volume (0..1+).", inputSchema: obj({ clipId: str, volume: num }, ["clipId", "volume"]) }),
   actionTool({ name: "set_clip_fade", domain: "audio", actionType: "audio/setFade", title: "Set fade", description: "Set audio fade in/out seconds.", inputSchema: obj({ clipId: str, fadeIn: num, fadeOut: num }, ["clipId"]) }),
-  actionTool({ name: "add_audio_automation", domain: "audio", actionType: "audio/addAutomation", title: "Audio automation", description: "Add audio automation points.", inputSchema: obj({ clipId: str, points: { type: "array" } }, ["clipId", "points"]) }),
+  actionTool({
+    name: "add_audio_automation",
+    domain: "audio",
+    actionType: "audio/addAutomation",
+    title: "Audio automation",
+    description: "Edit one clip audio lane using linear ramps in clip-local seconds (0 to clip duration). Volume (default) is linear gain from 0 to 4, with 1 unchanged. Stereo pan runs from -1 left through 0 center to 1 right. Use mode merge to add or update points at exact times while keeping other points. Default replace overwrites only this lane, and [] clears it. Check get_clip.automation before and after editing.",
+    inputSchema: { ...clipAutomationSchema },
+    mapParams: planClipAutomation,
+  }),
   actionTool({
     name: "add_audio_effect",
     domain: "audio",

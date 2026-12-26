@@ -248,6 +248,38 @@ describe("bounded owned compound audio preview", () => {
     expect(renderer.renderAudio).toHaveBeenCalledOnce();
     await service.dispose();
   });
+  it("invalidates pre-mixed audio for a pan-only edit in the clip or a child", async () => {
+    const { owner, service, renderer } = fixture();
+    await service.prepareAt(owner.project, 0);
+    const pan = [{ time: 0, value: -1 }, { time: 4, value: 1 }];
+    const changed = (clip: Clip) => ({ ...clip, automation: { pan } });
+    const original = owner.project;
+    owner.project = {
+      ...original,
+      timeline: { ...original.timeline, tracks: original.timeline.tracks.map(track => ({
+        ...track, clips: track.clips.map(changed),
+      })) },
+    };
+    await service.prepareAt(owner.project, 0);
+    expect(renderer.renderAudio).toHaveBeenCalledTimes(2);
+    expect(renderer.renderAudio.mock.calls[1][0].timeline.tracks[0].clips[0].automation?.pan).toEqual(pan);
+    owner.project = {
+      ...owner.project,
+      compoundClips: original.compoundClips!.map(definition => ({
+        ...definition,
+        content: {
+          ...definition.content,
+          clips: definition.content.clips.map(changed),
+          tracks: definition.content.tracks.map(track => ({ ...track, clips: track.clips.map(changed) })),
+        },
+      })),
+    };
+    await service.prepareAt(owner.project, 0);
+    await service.prepareAt(owner.project, 0);
+    expect(renderer.renderAudio).toHaveBeenCalledTimes(3);
+    await service.dispose();
+  });
+
   it("invalidates a changed audio parameter and a replaced source blob with the same media id", async () => {
     const { owner, service, renderer } = fixture();
     await service.prepareAt(owner.project, 0);

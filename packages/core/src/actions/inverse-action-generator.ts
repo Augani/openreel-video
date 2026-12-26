@@ -822,7 +822,8 @@ export class InverseActionGenerator {
       case "audio/addAutomation":
         return this.createInverseAction(action, "audio/addAutomation", {
           clipId: action.params.clipId,
-          points: clip.automation?.volume?.map((point) => ({ ...point })) ?? null,
+          lane: action.params.lane ?? "volume",
+          points: clip.automation?.[action.params.lane ?? "volume"]?.map((point) => ({ ...point })) ?? null,
         });
 
       case "audio/addEffect": {

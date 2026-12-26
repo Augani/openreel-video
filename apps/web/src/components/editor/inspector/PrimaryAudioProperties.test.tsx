@@ -115,6 +115,60 @@ describe("primary audio properties", () => {
     expect(current()).toEqual(changed);
   });
 
+  it("scrubs and edits stereo pan in clip time without changing the volume lane or base effect", async () => {
+    render(<PrimaryAudioProperties clipId="music" />);
+    const store = useProjectStore.getState();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const field = () => screen.getByLabelText("Pan value");
+    const seek = (time: number) => act(() => useTimelineStore.getState().seekTo(time));
+    const input = (value: string) => {
+      fireEvent.focus(field());
+      fireEvent.change(field(), { target: { value } });
+      fireEvent.blur(field());
+    };
+    click("Add volume keyframe");
+    await waitFor(() => expect(current().automation?.volume).toEqual([{ time: 2, value: 1 }]));
+    const volume = current().automation?.volume;
+    click("Add pan keyframe");
+    await waitFor(() => expect(current().automation?.pan).toEqual([{ time: 2, value: 0 }]));
+    input("-1");
+    await waitFor(() => expect(current().automation?.pan?.[0].value).toBe(-1));
+    seek(11);
+    input("0.5");
+    const pan = [{ time: 2, value: -1 }, { time: 6, value: 0.5 }];
+    await waitFor(() => expect(current().automation).toEqual({ volume, pan }));
+    expect(current().audioEffects).toEqual([]);
+    seek(9);
+    expect(field()).toHaveValue(-0.25);
+    click("Add pan keyframe");
+    await waitFor(() => expect(current().automation?.pan?.[1]).toEqual({ time: 4, value: -0.25 }));
+    click("Remove pan keyframe");
+    await waitFor(() => expect(current().automation).toEqual({ volume, pan }));
+    await act(async () => { await store.undo(); });
+    expect(current().automation?.pan).toHaveLength(3);
+    await act(async () => { await store.redo(); });
+    expect(current().automation).toEqual({ volume, pan });
+    seek(1);
+    expect(screen.getByRole("button", { name: "Add pan keyframe" })).toBeDisabled();
+  });
+
+  it("keeps adjacent 120 fps keys independent and only offers stereo controls on stereo projects", async () => {
+    const project = useProjectStore.getState().project;
+    const start = 2, next = start + 1 / 120;
+    const pan = [{ time: start, value: -1 }, { time: next, value: 1 }];
+    const settings = { ...project.settings, frameRate: 120 };
+    useProjectStore.setState({ project: { ...project, settings, timeline: { ...project.timeline,
+      tracks: [{ ...project.timeline.tracks[0], clips: [{ ...clip, automation: { pan } }] }],
+    } } });
+    render(<PrimaryAudioProperties clipId="music" />);
+    act(() => useTimelineStore.getState().seekTo(5 + next));
+    fireEvent.click(screen.getByRole("button", { name: "Remove pan keyframe" }));
+    await waitFor(() => expect(current().automation?.pan).toEqual([pan[0]]));
+    act(() => useProjectStore.setState({ project: { ...project, settings: { ...settings, channelLayout: "5.1" } } }));
+    expect(screen.queryByLabelText("Pan value")).toBeNull();
+    expect(screen.getByLabelText("Volume value")).toBeVisible();
+  });
+
   it("persists frame-positioned volume automation, edits it in dB, and undoes the edit", async () => {
     render(<PrimaryAudioProperties clipId="music" />);
     fireEvent.click(

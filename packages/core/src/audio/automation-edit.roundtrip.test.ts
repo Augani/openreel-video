@@ -74,6 +74,53 @@ function graphGainEvents(points: AutomationPoint[]): Recorded {
 }
 
 describe("gain-line edits round-trip", () => {
+  it("edits, clears and undoes pan independently of volume", async () => {
+    const p = project(), executor = new ActionExecutor();
+    const state = () => p.timeline.tracks[0].clips[0].automation;
+    const volume = [{ time: 1, value: 0.25 }];
+    const pan = [{ time: 0, value: -1 }, { time: 4, value: 1 }];
+    const write = (points: AutomationPoint[] | null, clear = false) => executor.execute({
+      type: "audio/addAutomation", id: crypto.randomUUID(), timestamp: 1,
+      params: { clipId: "clip", lane: "pan", points, clear },
+    }, p);
+    await commit(executor, p, volume);
+    expect((await write(pan)).success).toBe(true);
+    expect(state()).toEqual({ volume, pan });
+    await commit(executor, p, null);
+    expect(state()).toEqual({ pan });
+    await executor.undo(p);
+    await executor.undo(p);
+    expect(state()).toEqual({ volume });
+    await executor.redo(p);
+    expect(state()).toEqual({ volume, pan });
+    await write(null);
+    expect(state()).toEqual({ volume });
+    await executor.undo(p);
+    expect(state()).toEqual({ volume, pan });
+    await write([], true);
+    expect(state()).toEqual({ volume });
+  });
+
+  it("rejects invalid pan, unknown lanes and locked clips even on clear", async () => {
+    const p = project(), executor = new ActionExecutor();
+    for (const value of [-1.01, 1.01, NaN, Infinity]) {
+      const result = await executor.execute({
+        type: "audio/addAutomation", id: crypto.randomUUID(), timestamp: 1,
+        params: { clipId: "clip", lane: "pan", points: [{ time: 1, value }] },
+      }, p);
+      expect(result.success).toBe(false);
+    }
+    for (const lane of ["fx", null, "pan"]) {
+      const result = await executor.execute({
+        type: "audio/addAutomation", id: crypto.randomUUID(), timestamp: 1,
+        params: { clipId: "clip", lane: lane as "pan", points: null },
+      }, lane === "pan" ? project(true) : p);
+      expect(result.success).toBe(false);
+    }
+    expect((await commit(executor, p, [{ time: 0, value: -0.1 }])).success).toBe(false);
+    expect(p.timeline.tracks[0].clips[0].automation).toBeUndefined();
+  });
+
   it("resolveClipVolumeAutomation and the realtime graph agree after insert + move", async () => {
     const p = project();
     const executor = new ActionExecutor();
