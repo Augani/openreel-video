@@ -15,11 +15,11 @@ export function confirmEditorStartup(): void {
  * the old worker's resource timings during registration, including entries
  * that would otherwise fall outside the browser's resource timing buffer.
  */
-export function watchInitialAssets(script: string): () => void {
+export function watchInitialAssets(script: string): { stop: () => void; waitForQuiet?: () => Promise<void> } {
   const workers = navigator.serviceWorker;
   const expected = new URL(script, location.origin).href;
   let prior = workers.controller;
-  if (prior?.scriptURL === expected) return () => {};
+  if (prior?.scriptURL === expected) return { stop: () => {} };
 
   const early: PerformanceEntry[] = [];
   let observer: PerformanceObserver | undefined;
@@ -52,7 +52,17 @@ export function watchInitialAssets(script: string): () => void {
     if (!next.scriptURL || next.scriptURL === expected) stop();
   }
   workers.addEventListener("controllerchange", changed);
-  return stop;
+  // Switching controllers in the middle of the old worker's initial fetch
+  // burst can leave the replacement installed but waiting. Reuse the timing
+  // observer. Never delay the editor, and cap the wait on busy pages.
+  async function waitForQuiet() {
+    for (let n = 0; n < 10; n++) {
+      const count = early.length;
+      await new Promise(resolve => setTimeout(resolve, 200));
+      if (early.length === count) return;
+    }
+  }
+  return { stop, waitForQuiet };
 }
 
 async function savedAssetURLs(): Promise<Set<string> | null> {

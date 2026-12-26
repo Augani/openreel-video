@@ -69,7 +69,18 @@ class ServiceWorkerManager {
       // the worker itself changes, so the new worker can cache this visit.
       const revision = import.meta.env.OPENREEL_SW_REVISION;
       const script = revision ? `/sw.js?v=${revision}` : "/sw.js";
-      stopWatching = watchInitialAssets(script);
+      const legacy = location.origin + "/sw.js";
+      const upgradingLegacy = revision && navigator.serviceWorker.controller?.scriptURL === legacy;
+      const initial = watchInitialAssets(script);
+      stopWatching = initial.stop;
+      if (upgradingLegacy) {
+        await initial.waitForQuiet?.();
+        const active = navigator.serviceWorker.controller?.scriptURL;
+        if (active && active !== legacy && active !== location.origin + script) {
+          stopWatching();
+          return null;
+        }
+      }
       const registration = await navigator.serviceWorker.register(script, {
         scope: "/",
       });
@@ -77,6 +88,21 @@ class ServiceWorkerManager {
       this.registration = registration;
 
       this.watchUpdates(registration, script);
+
+      if (upgradingLegacy) {
+        // An old tab or navigation update can register /sw.js again during
+        // startup. Recheck once after that race. Leave a different release,
+        // an in-flight installation and an explicit unregister alone.
+        setTimeout(() => {
+          if (this.registration !== registration || navigator.onLine === false ||
+              navigator.serviceWorker.controller?.scriptURL !== legacy ||
+              registration.active?.scriptURL !== legacy ||
+              registration.installing || registration.waiting) return;
+          void navigator.serviceWorker.register(script, { scope: "/" }).catch(() => {
+            // Keep the functioning controller if the connection went away.
+          });
+        }, 1500);
+      }
 
       // Check for updates periodically (every hour)
       setInterval(

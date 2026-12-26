@@ -37,6 +37,12 @@ function setup(controlled = false) {
     finish: (...entries: PerformanceResourceTiming[]) => notify(entries) };
 }
 
+async function registerLegacyUpgrade() {
+  const result = registerServiceWorker();
+  await vi.advanceTimersByTimeAsync(200);
+  return result;
+}
+
 describe("caching the first visit", () => {
   beforeEach(() => { vi.useFakeTimers(); });
 
@@ -65,7 +71,7 @@ describe("caching the first visit", () => {
     });
     worker.controller = active;
     worker.register.mockResolvedValueOnce(registration);
-    await registerServiceWorker();
+    await registerLegacyUpgrade();
     if (stage === "installing") {
       expect(next.postMessage).not.toHaveBeenCalled();
       registration.installing = null;
@@ -76,6 +82,60 @@ describe("caching the first visit", () => {
     expect(next.postMessage).toHaveBeenCalledOnce();
     expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
     expect(active.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("waits for the old controller's startup fetches but bounds the wait on a busy page", async () => {
+    const { worker, finish } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    worker.controller = { scriptURL: location.origin + "/sw.js" };
+    const pending = registerServiceWorker();
+    for (let i = 0; i < 10; i++) {
+      expect(worker.register).not.toHaveBeenCalled();
+      finish(resource("/assets/initial-" + i + ".js"));
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    await pending;
+    expect(worker.register).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not replace a newer controller that arrived during startup", async () => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    worker.controller = { scriptURL: location.origin + "/sw.js" };
+    const pending = registerServiceWorker();
+    worker.controller = { scriptURL: location.origin + "/sw.js?v=another" };
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(pending).resolves.toBeNull();
+    expect(worker.register).not.toHaveBeenCalled();
+  });
+
+  it("reasserts a lost legacy upgrade once, without duplicating the regular update timer", async () => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const active = { scriptURL: location.origin + "/sw.js" };
+    const registration = Object.assign(new EventTarget(), { active, installing: null, waiting: null });
+    worker.controller = active;
+    worker.register.mockResolvedValue(registration);
+    await registerLegacyUpgrade();
+    expect(worker.register).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(worker.register).toHaveBeenCalledTimes(2);
+    expect(worker.register).toHaveBeenLastCalledWith("/sw.js?v=81e4f07af2351234", { scope: "/" });
+  });
+
+  it.each(["active", "installing", "waiting"] as const)("never supersedes a different %s release", async stage => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const active = { scriptURL: location.origin + "/sw.js" };
+    const newer = Object.assign(new EventTarget(), {
+      scriptURL: location.origin + "/sw.js?v=another", state: "installed", postMessage: vi.fn(),
+    });
+    worker.controller = active;
+    worker.register.mockResolvedValue(Object.assign(new EventTarget(), { active, [stage]: newer }));
+    await registerLegacyUpgrade();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(worker.register).toHaveBeenCalledTimes(1);
+    expect(newer.postMessage).not.toHaveBeenCalled();
   });
 
   it("leaves a different release's waiting worker alone", async () => {
@@ -204,7 +264,7 @@ describe("caching the first visit", () => {
     vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue({ keys }) });
     worker.controller = { scriptURL: before };
     initial.push(resource(script, 4, 5), resource(kept, 7, 9), resource("/private/data.json", 12, 14));
-    await registerServiceWorker();
+    await registerLegacyUpgrade();
     expect(fetchAsset).not.toHaveBeenCalled();
     worker.controller = { scriptURL: after };
     worker.dispatchEvent(new Event("controllerchange"));
@@ -229,7 +289,7 @@ describe("caching the first visit", () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(open).not.toHaveBeenCalled();
     worker.controller = { scriptURL: location.origin + "/sw.js" };
-    await registerServiceWorker();
+    await registerLegacyUpgrade();
     worker.controller = expected;
     worker.dispatchEvent(new Event("controllerchange"));
     await vi.advanceTimersByTimeAsync(50);

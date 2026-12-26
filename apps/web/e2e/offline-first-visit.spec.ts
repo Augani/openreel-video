@@ -23,6 +23,44 @@ test("a returning editor replaces the unversioned worker within the existing sco
     .toEqual([new URL("/", page.url()).href]);
 });
 
+test("a late registration from the original editor cannot strand the upgrade", async ({ page, context }) => {
+  const dist = process.env.OPENREEL_E2E_DIST;
+  test.skip(!dist, "Only the production build installs the service worker.");
+  const revision = createHash("sha256").update(readFileSync(join(dist!, "sw.js"))).digest("hex").slice(0, 16);
+  const oldTab = await context.newPage();
+  await oldTab.goto("/manifest.json");
+  const registerLegacy = () => oldTab.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+  });
+  await registerLegacy();
+  await oldTab.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+
+  // A second tab finishes registering the old script while the new page
+  // is starting. Hold the first registration result until the race is over.
+  await page.addInitScript(() => {
+    const workers = navigator.serviceWorker;
+    const register = workers.register.bind(workers);
+    workers.register = async (url, options) => {
+      const registration = await register(url, options);
+      workers.register = register;
+      document.documentElement.dataset.upgradeStarted = "true";
+      await new Promise(resolve => window.addEventListener("resume-upgrade", resolve, { once: true }));
+      return registration;
+    };
+  });
+  const expected = new URL("/sw.js?v=" + revision, oldTab.url()).href;
+  await page.goto("/");
+  await page.waitForFunction(() => document.documentElement.dataset.upgradeStarted === "true");
+  await oldTab.waitForFunction(url => navigator.serviceWorker.controller?.scriptURL === url, expected);
+  await registerLegacy();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+  await page.evaluate(() => window.dispatchEvent(new Event("resume-upgrade")));
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(expected);
+  await expect.poll(() => oldTab.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(expected);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(1);
+});
+
 test("one online visit can open an editable timeline offline", async ({ page, context }) => {
   test.skip(!process.env.OPENREEL_E2E_DIST, "The development server does not register the worker.");
   await page.addInitScript(() => {
