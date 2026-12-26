@@ -9,9 +9,9 @@ The agent exposes **500 tools** spanning read/observe, project, track, clip, tra
 
 ## read
 - **get_editor_state** (read-only) — Project settings, durations, and counts.
-- **list_media** (read-only) — Media library items (blob-free).
-- **list_tracks** (read-only) — All timeline tracks.
-- **list_clips** (read-only) — Compact clip list. Optional filters: trackIndex, fromSec, toSec; paginate huge timelines with offset/limit.
+- **list_media** (read-only) — Media library items (blob-free). Optional offset/limit.
+- **list_tracks** (read-only) — Timeline tracks with absolute indices. Optional offset/limit.
+- **list_clips** (read-only) — Compact clip list. Filter by mediaId, trackIndex, fromSec or toSec. Optional offset/limit apply after filtering.
 - **get_clip** (read-only) — Full detail for one clip by id.
 - **get_capabilities** (read-only) — Valid enums + parameter ranges.
 - **get_creation_capabilities** (read-only) — Agent-native creation vocabulary, supported editable 3D object/material/environment kinds, and the preferred create/sync/preview/edit workflow.

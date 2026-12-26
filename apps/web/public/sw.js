@@ -140,6 +140,78 @@ function confirmStartup(event) {
   })());
 }
 
+// An unversioned worker saved the incoming HTML in the dynamic cache. Its
+// replacement never saw the navigation. Finish the repair in the new worker
+// so closing the first tab cannot strand a fully cached editor on an old page.
+const legacyRepairs = new Map();
+
+function publicLegacyResponse(response) {
+  return response?.status === 200 && !response.redirected &&
+    !/\b(no-store|private)\b/i.test(response.headers.get("Cache-Control") || "") &&
+    !/\b(authorization|cookie)\b/i.test(response.headers.get("Vary") || "");
+}
+
+async function repairLegacyShell(entry, paths) {
+  const root = self.location.origin + "/";
+  const dynamic = await caches.open(DYNAMIC_CACHE_NAME);
+  const shell = await caches.open(STATIC_CACHE_NAME);
+  for (const delay of [0, 100, 350, 1000, 2000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const candidate = await dynamic.match("/");
+    if (!candidate) continue;
+    if (candidate.url !== root || !publicLegacyResponse(candidate) ||
+        !/^text\/html\b/i.test(candidate.headers.get("Content-Type") || "")) return;
+    const html = await candidate.clone().text();
+    const script = html.match(/<script\b[^>]*\bdata-openreel-entry\b[^>]*\bsrc="([^"]+)"/i)?.[1];
+    if (script !== entry) return;
+
+    // An earlier worker can still be finishing module writes. Check the
+    // saved responses in small batches, without fetching any new assets.
+    const saved = new Set((await dynamic.keys()).map(request => request.url));
+    if (paths.some(path => !saved.has(self.location.origin + path))) continue;
+    for (let i = 0; i < paths.length; i += 8) {
+      const batch = paths.slice(i, i + 8);
+      const responses = await Promise.all(batch.map(path => dynamic.match(path, { ignoreVary: true })));
+      if (!responses.every((response, j) =>
+        publicLegacyResponse(response) && isBuildResponse(batch[j], response))) return;
+    }
+    const previous = await shell.match("/");
+    const date = response => Date.parse(response.headers.get("Date") || "");
+    if (previous && date(candidate) > date(previous)) await shell.put("/", candidate);
+    return;
+  }
+}
+
+function adoptLegacyShell(event, payload) {
+  const client = event.source;
+  if (client?.type !== "window" || !client.id ||
+      client.url.split("#")[0] !== self.location.origin + "/" ||
+      legacyRepairs.has(client.id) || legacyRepairs.size >= 4) return;
+  const { entry, assets } = payload || {};
+  if (typeof entry !== "string" || !/^\/assets\/index-[\w-]+\.js$/.test(entry) ||
+      !Array.isArray(assets) || assets.length > 4096 || !assets.includes(entry) ||
+      !assets.every(path => typeof path === "string" && /^\/assets\/[\w.-]+\.(js|css)$/.test(path))) return;
+  const repair = repairLegacyShell(entry, assets)
+    .catch(() => { /* Keep the last working page if storage is unavailable. */ })
+    .finally(() => legacyRepairs.delete(client.id));
+  legacyRepairs.set(client.id, repair);
+  event.waitUntil(repair);
+}
+
+// Only an offline navigation during this one-time transition needs to wait.
+// Bound the delay even if a missing asset or stalled cache prevents repair.
+async function waitForLegacyRepair() {
+  let timer;
+  try {
+    await Promise.race([
+      Promise.all(legacyRepairs.values()),
+      new Promise(resolve => { timer = setTimeout(resolve, 1500); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Install event - cache static assets
  */
@@ -276,6 +348,7 @@ self.addEventListener("fetch", (event) => {
             const saved = await caches.match(request);
             if (saved) return saved;
           }
+          if (legacyRepairs.size) await waitForLegacyRepair();
           const cache = await caches.open(STATIC_CACHE_NAME);
           return (await cache.match("/")) || cache.match("/index.html");
         })
@@ -381,6 +454,10 @@ self.addEventListener("message", (event) => {
   const { type, payload } = event.data || {};
 
   switch (type) {
+    case "ADOPT_LEGACY_SHELL":
+      adoptLegacyShell(event, payload);
+      break;
+
     case "EDITOR_READY":
       confirmStartup(event);
       break;

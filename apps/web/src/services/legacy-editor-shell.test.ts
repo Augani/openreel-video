@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adoptLegacyShell } from "./legacy-editor-shell";
 
+const workerSource = readFileSync(join(__dirname, "../../public/sw.js"), "utf8");
 const entry = "/assets/index-a1b2c3d4.js";
 const timeline = "/assets/EditorInterface-11111111.js";
 const style = "/assets/editor-abcdef01.css";
@@ -34,11 +38,40 @@ function setup(overrides: Options = {}) {
       return new Response("module", { headers: { "Content-Type": type ?? "application/javascript" } });
     }),
   };
-  const saved = { match: vi.fn().mockResolvedValue(previous), put };
-  vi.stubGlobal("caches", { open: vi.fn(async (name: string) => name === "openreel-static-v2" ? saved : dynamic) });
-  vi.stubGlobal("performance", { getEntriesByType: () => [{ name: location.origin + style }] });
-  const run = () => adoptLegacyShell([{ name: location.origin + timeline } as PerformanceEntry]);
-  return { run, keys, put, shell, dynamic, assets };
+    let stored = previous;
+  const saved = { match: vi.fn(async () => stored), put };
+  put.mockImplementation(async (_path: string, response: Response) => { stored = response; });
+  const caches = { open: vi.fn(async (name: string) => name === "openreel-static-v2" ? saved : dynamic) };
+  vi.stubGlobal("performance", { getEntriesByType: () => [
+    { name: location.origin + style }, { name: location.origin + timeline },
+    { name: "https://unrelated.invalid/assets/other.js" }, { name: root + "api/private.js" },
+  ] });
+  const source = { type: "window", id: "upgraded", url: root + "#/welcome" };
+  let message!: (event: { source: typeof source; data: unknown; waitUntil(work: Promise<void>): void }) => void;
+  let handle!: (event: { request: Request; respondWith(response: Promise<Response>): void }) => void;
+  const self = {
+    location: { origin: location.origin },
+    addEventListener(type: string, listener: typeof message | typeof handle) {
+      if (type === "message") message = listener as typeof message;
+      if (type === "fetch") handle = listener as typeof handle;
+    },
+  };
+  const fetch = vi.fn().mockRejectedValue(new Error("offline"));
+  runInNewContext(workerSource, { self, caches, fetch, URL, Response, setTimeout, clearTimeout });
+  const work: Promise<void>[] = [];
+  const postMessage = vi.fn((data: unknown) => message({ source, data, waitUntil: task => work.push(task) }));
+  const run = () => {
+    adoptLegacyShell([{ name: location.origin + timeline } as PerformanceEntry], { postMessage } as unknown as ServiceWorker);
+    return Promise.all(work);
+  };
+  function navigate() {
+    const request = new Request(root);
+    Object.defineProperty(request, "mode", { value: "navigate" });
+    let result!: Promise<Response>;
+    handle({ request, respondWith: response => { result = response; } });
+    return result.then(response => response.text());
+  }
+  return { run, keys, put, shell, dynamic, assets, navigate, postMessage, source, fetch, work };
 }
 
 describe("one-time migration of an unversioned worker's offline page", () => {
@@ -77,6 +110,63 @@ describe("one-time migration of an unversioned worker's offline page", () => {
     expect(keys.mock.calls.length).toBeLessThanOrEqual(5);
     expect(put).not.toHaveBeenCalled();
   });
+  it("keeps the repair alive and serializes only the matching asset paths", async () => {
+    const { run, postMessage, work, put } = setup();
+    const task = run();
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "ADOPT_LEGACY_SHELL", payload: { entry, assets: [entry, timeline, style] },
+    });
+    expect(work).toHaveLength(1);
+    await task;
+    expect(put).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a pending write on immediate offline navigation, while online visits stay responsive", async () => {
+    const { run, keys, assets, navigate, fetch } = setup();
+    keys.mockResolvedValueOnce(assets.slice(0, 1));
+    const task = run();
+    fetch.mockResolvedValueOnce(new Response("online"));
+    await expect(navigate()).resolves.toBe("online");
+    const offline = navigate();
+    await vi.advanceTimersByTimeAsync(300);
+    await task;
+    await expect(offline).resolves.toContain(entry);
+  });
+
+  it("bounds the offline wait when a dependency never reaches the cache", async () => {
+    const { run, keys, assets, navigate, put } = setup();
+    keys.mockResolvedValue(assets.slice(0, 1));
+    const task = run();
+    const offline = navigate();
+    await vi.advanceTimersByTimeAsync(1550);
+    await expect(offline).resolves.toBe("working version");
+    await vi.runAllTimersAsync();
+    await task;
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("uses the previous editor when storage rejects the repair", async () => {
+    const { put, run, navigate } = setup();
+    put.mockRejectedValue(new Error("quota exceeded"));
+    const repair = run();
+    const offline = navigate();
+    await repair;
+    await expect(offline).resolves.toBe("working version");
+  });
+
+  it("ignores untrusted sources, foreign URLs, missing entry points and excessive lists", async () => {
+    const { source, postMessage, work, keys, run } = setup();
+    const send = (assets: string[]) => postMessage({ type: "ADOPT_LEGACY_SHELL", payload: { entry, assets } });
+    send([entry, "https://unrelated.invalid/assets/other.js"]);
+    send([entry, "/api/private.js"]);
+    send([timeline, style]);
+    send(Array(4097).fill(entry));
+    source.url = root + "?private=1";
+    await run();
+    expect(keys).not.toHaveBeenCalled();
+    expect(work).toHaveLength(0);
+  });
+
   const unsafe: Options[] = [
     { path: "/assets/index-older.js" }, { url: root + "?private=1" }, { url: "https://other.invalid/" },
     { redirected: true }, { status: 503 }, { headers: { "Cache-Control": "private" } },

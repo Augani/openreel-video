@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { listClips } from "./serialize";
+import { listClips, listTracks } from "./serialize";
 import type { Project } from "@openreel/core/types/project";
 
 function projectWithClips(n: number): Project {
@@ -47,6 +47,42 @@ function projectWithClips(n: number): Project {
 describe("listClips pagination", () => {
   it("returns all clips with no paging filter", () => {
     expect(listClips(projectWithClips(5))).toHaveLength(5);
+  });
+
+  it("jumps to the requested clips without reading or describing rows on either side", () => {
+    const project = projectWithClips(6000);
+    const clips = project.timeline.tracks[0].clips;
+    for (const index of [0, 5996, 5999]) {
+      Object.defineProperty(clips, index, { get() { throw new Error("read outside page"); } });
+    }
+    expect(listClips(project, { offset: 5997, limit: 2 }).map((clip) => clip.id)).toEqual(["c5997", "c5998"]);
+    expect(listClips(project, { limit: 0 })).toEqual([]);
+  });
+
+  it("counts only matching media and time ranges across tracks, keeping global indices", () => {
+    const project = projectWithClips(10);
+    const [track] = project.timeline.tracks;
+    const second = { ...track, id: "t2", clips: track.clips.map((clip) => ({ ...clip, trackId: "t2", id: "b" + clip.id })) };
+    const multi = { ...project, timeline: { ...project.timeline, tracks: [track, second] } };
+    const page = { offset: 1, limit: 1 };
+    expect(listClips(multi, { mediaId: "m9", ...page })).toMatchObject([{ id: "bc9", trackIndex: 1 }]);
+    expect(listClips(multi, { fromSec: 8.5, toSec: 9.5, offset: 1, limit: 2 })
+      .map((clip) => clip.id)).toEqual(["c9", "bc8"]);
+    expect(listClips(multi, { offset: 9, limit: 2 }).map((clip) => clip.id)).toEqual(["c9", "bc0"]);
+    expect(listClips(multi, { trackIndex: 1, ...page })).toMatchObject([{ id: "bc1" }]);
+    expect(listTracks(multi, page)).toMatchObject([{ id: "t2", index: 1 }]);
+  });
+
+  it("retains legacy slice semantics for unbounded, negative and fractional MCP bounds", () => {
+    const project = projectWithClips(7);
+    const all = listClips(project);
+    for (const offset of [-5, 0, 1.75, 9]) {
+      for (const limit of [undefined, -2, 0, 1.5, 3]) {
+        const start = Math.max(0, offset);
+        const end = limit === undefined ? undefined : start + Math.max(0, limit);
+        expect(listClips(project, { offset, limit })).toEqual(all.slice(start, end));
+      }
+    }
   });
 
   it("applies limit", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { IntervalGate, NativeFrameGate, VideoFrameTokens } from "./native-frame-gate";
+import { NativeFrameGate, VideoFrameTokens } from "./native-frame-gate";
 
 function fakeVideo(withApi = true) {
   const callbacks = new Map<number, () => void>();
@@ -80,14 +80,5 @@ describe("VideoFrameTokens", () => {
     expect(callbacks.size).toBe(0);
     present();
     expect(tokens.token(video)).toBeNull();
-  });
-});
-
-describe("IntervalGate", () => {
-  it("allows the first call and then one per interval", () => {
-    const gate = new IntervalGate(500);
-    expect(gate.due(1000)).toBe(true);
-    expect(gate.due(1200)).toBe(false);
-    expect(gate.due(1500)).toBe(true);
   });
 });
