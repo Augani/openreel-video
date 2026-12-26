@@ -9,6 +9,7 @@ import {
 import type { MotionComposition } from "@openreel/core";
 import { getLiveEditorHost, runExclusive } from "./host-singleton";
 import { withAgentToolCall } from "../../components/onboarding/shell/project-intent";
+import { useChatStore } from "../../stores/chat-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useMotionStore } from "../../motion/stores/motion-store";
 import { useUIStore } from "../../stores/ui-store";
@@ -174,6 +175,21 @@ export async function handleMcpBridgeRequest(
     if (req.kind === "callTool") {
       const name = req.name;
       if (!name) return { ok: false, error: "Missing tool name" };
+
+      // A paused chat holds the host lock until a person makes a decision.
+      // Never enqueue an MCP mutation here that could execute after its caller
+      // has timed out. Listing the catalog above does not acquire the lock.
+      if (useChatStore.getState().status === "awaiting_confirm") {
+        const busy: ToolResult = {
+          ok: false,
+          summary: "AI edit paused",
+          error: {
+            code: "EDITOR_BUSY",
+            message: "The in-app assistant is waiting for a decision. Finish or discard that edit before retrying.",
+          },
+        };
+        return { ok: true, result: busy };
+      }
 
       const autoAllow = useSettingsStore.getState().mcpAutoAllowTrustedLocal || (req.origin === "watch-folders" && WATCH_FOLDER_TOOLS.has(name));
       if (!autoAllow && (isDestructive(name) || isExpensive(name))) {

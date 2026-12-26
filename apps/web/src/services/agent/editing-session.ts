@@ -62,7 +62,7 @@ export class EditingSession implements EditingHost {
     }
     return result;
   }
-  private assertCurrentProject(): void {
+  assertCurrentProject(): void {
     const current = useProjectStore.getState();
     if (!current.hasOpenProject || current.actionExecutor !== this.owner || projectRevision(current.getFullProject()) !== this.revision) throw new Error("The project changed while the edit was being prepared. No changes were applied; try again.");
   }

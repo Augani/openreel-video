@@ -10,6 +10,12 @@ import type {
 import { executeTool, isDestructive, isExpensive } from "./executor";
 import { getTool } from "./registry";
 
+export interface StepReview {
+  readonly completed: number;
+  readonly additional: number;
+  readonly finalBatch: boolean;
+}
+
 export interface RunTurnInput {
   readonly host: EditingHost;
   readonly llm: LLMClient;
@@ -26,6 +32,11 @@ export interface RunTurnInput {
    * most the step that crosses the threshold (it can't un-spend a completion).
    */
   readonly limits?: { maxSteps?: number; maxToolCalls?: number; maxTokens?: number };
+  /** Optional consent between batches. Never exceeds the hard turn limits. */
+  readonly stepReview?: {
+    readonly interval: number;
+    readonly confirm: (review: StepReview) => Promise<boolean> | boolean;
+  };
   readonly dryRun?: boolean;
   readonly turnLabel?: string;
   /** Closed tool catalog and atomic policy used by the browser AI workspace. */
@@ -131,6 +142,10 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
 
   try {
     checkCancelled();
+    const review = input.stepReview;
+    if (review && (!Number.isSafeInteger(review.interval) || review.interval < 1)) {
+      throw new Error("The step review interval must be a positive integer.");
+    }
     txn = host.beginTransaction(turnLabel);
     for (let step = 0; step < maxSteps; step++) {
       checkCancelled();
@@ -148,6 +163,18 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
           committed: true,
           usage,
         };
+      }
+      // A review belongs to the existing transaction. It does not reset token
+      // usage, failed calls, tool permissions, or the maximum number of steps.
+      if (review && step > 0 && step % review.interval === 0) {
+        const remaining = maxSteps - step;
+        const approved = await review.confirm({
+          completed: step,
+          additional: Math.min(review.interval, remaining),
+          finalBatch: remaining <= review.interval,
+        });
+        checkCancelled();
+        if (approved !== true) throw new Error("Edit cancelled. Pending changes were discarded.");
       }
       const response = await llm.complete({ system, messages, tools });
       checkCancelled();
