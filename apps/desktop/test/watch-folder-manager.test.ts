@@ -327,7 +327,12 @@ describe("export watch folders", () => {
     expect(fs.existsSync(path.join(dir, "cut.oreel"))).toBe(true);
     await h.manager.update(folder.id, { includeProjects: true });
     fs.writeFileSync(path.join(dir, "cut2.oreel"), "{ \"v\": 2 }");
-    await until("project rendered", () => h.rendered.includes("cut2.oreel"));
+    // The render handler fires before the manager archives the project.
+    // Removing the fixture directory during that move can race the rename.
+    await until("project archived", () => itemsOf(h).some((item) => item.name === "cut2.oreel" && item.state === "done"));
+    expect(h.rendered).toContain("cut2.oreel");
+    expect(fs.readFileSync(path.join(out, "project.mp4"), "utf8")).toBe("project render");
+    expect(fs.readFileSync(path.join(dir, "done", "cut2.oreel"), "utf8")).toBe('{ "v": 2 }');
   });
 
   it("ignores files that are not video or audio", async () => {
