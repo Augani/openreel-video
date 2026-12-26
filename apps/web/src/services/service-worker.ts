@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { cacheInitialAssets } from "./cache-initial-assets";
+import { watchInitialAssets } from "./cache-initial-assets";
 
 interface ServiceWorkerStatus {
   supported: boolean;
@@ -62,17 +62,14 @@ class ServiceWorkerManager {
       return null;
     }
 
+    let stopWatching: (() => void) | undefined;
     try {
-      if (!navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener("controllerchange", cacheInitialAssets, {
-          once: true,
-        });
-      }
       // A browser can defer rechecking an unchanged script URL until after
       // the user goes offline. Keep the scope and change the URL only when
       // the worker itself changes, so the new worker can cache this visit.
       const revision = import.meta.env.OPENREEL_SW_REVISION;
       const script = revision ? `/sw.js?v=${revision}` : "/sw.js";
+      stopWatching = watchInitialAssets(script);
       const registration = await navigator.serviceWorker.register(script, {
         scope: "/",
       });
@@ -94,7 +91,7 @@ class ServiceWorkerManager {
 
       return registration;
     } catch (error) {
-      navigator.serviceWorker.removeEventListener("controllerchange", cacheInitialAssets);
+      stopWatching?.();
       console.error("[SW Manager] Registration failed:", error);
       this.emit("error", { error });
       return null;

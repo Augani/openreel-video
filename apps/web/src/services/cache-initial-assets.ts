@@ -1,16 +1,67 @@
 /**
+ * A replaced worker can deliver a response and stop before saving it. Collect
+ * the old worker's resource timings during registration, including entries
+ * that would otherwise fall outside the browser's resource timing buffer.
+ */
+export function watchInitialAssets(script: string): () => void {
+  const workers = navigator.serviceWorker;
+  const expected = new URL(script, location.origin).href;
+  let prior = workers.controller;
+  if (prior?.scriptURL === expected) return () => {};
+
+  const early: PerformanceEntry[] = [];
+  let observer: PerformanceObserver | undefined;
+  if (prior?.scriptURL && typeof PerformanceObserver !== "undefined") {
+    observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (early.length < 2048) early.push(entry);
+      }
+    });
+    observer.observe({ entryTypes: ["resource"] });
+    setTimeout(() => observer?.disconnect(), 30_000);
+  }
+  const stop = () => {
+    workers.removeEventListener("controllerchange", changed);
+    observer?.disconnect();
+  };
+  function changed() {
+    const next = workers.controller;
+    if (!next) return;
+    if (!prior) cacheInitialAssets();
+    else if (prior.scriptURL && prior.scriptURL !== expected && next.scriptURL === expected) {
+      cacheInitialAssets(early);
+    }
+    prior = next;
+    if (!next.scriptURL || next.scriptURL === expected) stop();
+  }
+  workers.addEventListener("controllerchange", changed);
+  return stop;
+}
+
+async function savedAssetURLs(): Promise<Set<string> | null> {
+  try {
+    const cache = await caches.open("openreel-dynamic-v2");
+    return new Set((await cache.keys()).map(request => request.url));
+  } catch {
+    // Storage is disabled. Replaying requests would only spend bandwidth.
+    return null;
+  }
+}
+
+/**
  * The first page starts loading before the worker can take control. Replay only
  * those static requests through the worker so a later offline launch doesn't
  * depend on the browser's temporary HTTP cache. The worker owns Cache Storage.
  */
-export function cacheInitialAssets(): void {
+function cacheInitialAssets(handoff?: PerformanceEntry[]): void {
   if (!navigator.serviceWorker.controller || !performance.getEntriesByType) return;
 
   const claimedAt = performance.now();
+  const stored = handoff ? savedAssetURLs() : undefined;
   const requested = new Set<string>();
   const pending: string[] = [];
   let active = 0;
-  let canPrefetch = document.createElement("link").relList.supports?.("prefetch");
+  let canPrefetch = !handoff && document.createElement("link").relList.supports?.("prefetch");
 
   // Vite modules, generated stylesheets and fonts send Origin. A plain fetch
   // can miss their HTTP cache entries on servers with Vary: Origin. Request
@@ -46,8 +97,10 @@ export function cacheInitialAssets(): void {
   // capacity for the user's next interaction, even with HTTP caching disabled.
   async function drain() {
     active++;
+    const saved = stored && await stored;
     while (pending.length) {
       const name = pending.shift()!;
+      if (stored && (!saved || saved.has(name))) continue;
       try {
         if (canPrefetch && await prefetch(name)) continue;
         const response = await fetch(name, {
@@ -66,7 +119,7 @@ export function cacheInitialAssets(): void {
     for (const entry of entries) {
       // modulepreload can be reported as "other". Match the actual file instead.
       const { name, startTime, workerStart } = entry as PerformanceResourceTiming;
-      if (startTime >= claimedAt || workerStart > 0 || requested.has(name)) continue;
+      if (startTime >= claimedAt || (!handoff && workerStart > 0) || requested.has(name)) continue;
       if (!name.startsWith(location.origin + "/")) continue;
       const path = name.slice(location.origin.length);
       if (!/^\/(?:assets\/[\w.-]+\.(?:js|css)|fonts\/[\w.-]+\.(?:css|woff2?))$/.test(path)) continue;
@@ -84,4 +137,5 @@ export function cacheInitialAssets(): void {
     setTimeout(() => observer.disconnect(), 15_000);
   }
   replay(performance.getEntriesByType("resource"));
+  if (handoff) replay(handoff);
 }

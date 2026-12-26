@@ -192,6 +192,51 @@ describe("caching the first visit", () => {
     expect(fetchAsset).not.toHaveBeenCalled();
   });
 
+  it("repairs only public modules missing after a controlled worker handoff", async () => {
+    const { worker, initial, fetchAsset, finish } = setup(true);
+    const before = location.origin + "/sw.js";
+    const after = before + "?v=81e4f07af2351234";
+    const script = "/assets/EditorInterface-1ab23cd4.js";
+    const css = "/assets/Styles-bab3cf41.css";
+    const kept = "/assets/kept-aabbccdd.js";
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const keys = vi.fn().mockResolvedValue([{ url: location.origin + kept }]);
+    vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue({ keys }) });
+    worker.controller = { scriptURL: before };
+    initial.push(resource(script, 4, 5), resource(kept, 7, 9), resource("/private/data.json", 12, 14));
+    await registerServiceWorker();
+    expect(fetchAsset).not.toHaveBeenCalled();
+    worker.controller = { scriptURL: after };
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fetchAsset).toHaveBeenCalledWith(location.origin + script, { mode: "same-origin", cache: "force-cache", priority: "low" });
+    finish(resource(css, 32, 34), resource(script, 4, 5), resource("/assets/new.js", 51, 52), resource("/assets/no.js?secret=1", 23, 24));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(keys).toHaveBeenCalledOnce();
+    expect(fetchAsset.mock.calls.map(r => r[0])).toEqual([location.origin + script, location.origin + css]);
+  });
+
+  it("leaves ordinary controlled starts alone and tolerates unavailable cache storage", async () => {
+    const { worker, initial, fetchAsset } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const open = vi.fn().mockRejectedValue(new Error("Private storage unavailable"));
+    vi.stubGlobal("caches", { open });
+    const expected = { scriptURL: location.origin + "/sw.js?v=81e4f07af2351234" };
+    worker.controller = expected;
+    initial.push(resource("/assets/editor.js", 3, 4));
+    await registerServiceWorker();
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(open).not.toHaveBeenCalled();
+    worker.controller = { scriptURL: location.origin + "/sw.js" };
+    await registerServiceWorker();
+    worker.controller = expected;
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(open).toHaveBeenCalledOnce();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
   it("bounds requests across batches and keeps draining after a failed request", async () => {
     const { initial, fetchAsset, claim, finish } = setup();
     let active = 0;
