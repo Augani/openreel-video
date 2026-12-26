@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "path";
 import { stripFfmpegPlugin } from "./vite-plugins/strip-ffmpeg";
 import { pruneFontsPlugin } from "./vite-plugins/prune-fonts";
@@ -7,6 +9,10 @@ import { desktopPreloadPlugin } from "./vite-plugins/desktop-preload";
 import { ortRuntimePlugin } from "./vite-plugins/ort-runtime";
 
 const isDesktop = process.env.OPENREEL_DESKTOP === "1";
+const workerRevision = createHash("sha256")
+  .update(readFileSync(path.resolve(__dirname, "public/sw.js")))
+  .digest("hex")
+  .slice(0, 16);
 
 /**
  * Desktop: the small @openreel/ui components the welcome entry does not use (dialog, dropdown-menu, tabs, slider, toggle, card,
@@ -42,6 +48,9 @@ function desktopHtmlPlugin() {
 
 export default defineConfig({
   base: isDesktop ? "./" : "/",
+  define: {
+    "import.meta.env.OPENREEL_SW_REVISION": JSON.stringify(workerRevision),
+  },
   plugins: [react(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
   assetsInclude: ["**/*.wasm"],
   resolve: {

@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { press, redo, undo } from "./helpers";
+
+test("a returning editor replaces the unversioned worker within the existing scope", async ({ page }) => {
+  const dist = process.env.OPENREEL_E2E_DIST;
+  test.skip(!dist, "Only the production build installs the service worker.");
+  const revision = createHash("sha256").update(readFileSync(join(dist!, "sw.js"))).digest("hex").slice(0, 16);
+  // Start with an existing registration before the editor runs its startup code.
+  await page.goto("/manifest.json");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+  const response = await page.goto("/");
+  expect(response?.fromServiceWorker()).toBe(true);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+    .toBe(new URL("/sw.js?v=" + revision, page.url()).href);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => r.scope)))
+    .toEqual([new URL("/", page.url()).href]);
+});
 
 test("one online visit can open an editable timeline offline", async ({ page, context }) => {
   test.skip(!process.env.OPENREEL_E2E_DIST, "The development server does not register the worker.");

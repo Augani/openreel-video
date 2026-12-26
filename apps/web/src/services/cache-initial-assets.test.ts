@@ -132,6 +132,16 @@ describe("caching the first visit", () => {
     expect(fetchAsset).not.toHaveBeenCalled();
   });
 
+  it("registers a changed worker at the same scope without replaying a controlled visit", async () => {
+    const { worker, fetchAsset, initial, claim } = setup(true);
+    initial.push(resource("/assets/main.js"));
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    await registerServiceWorker();
+    expect(worker.register).toHaveBeenCalledWith("/sw.js?v=81e4f07af2351234", { scope: "/" });
+    claim();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
   it("bounds requests across batches and keeps draining after a failed request", async () => {
     const { initial, fetchAsset, claim, finish } = setup();
     let active = 0;

@@ -68,7 +68,12 @@ class ServiceWorkerManager {
           once: true,
         });
       }
-      const registration = await navigator.serviceWorker.register("/sw.js", {
+      // A browser can defer rechecking an unchanged script URL until after
+      // the user goes offline. Keep the scope and change the URL only when
+      // the worker itself changes, so the new worker can cache this visit.
+      const revision = import.meta.env.OPENREEL_SW_REVISION;
+      const script = revision ? `/sw.js?v=${revision}` : "/sw.js";
+      const registration = await navigator.serviceWorker.register(script, {
         scope: "/",
       });
 
