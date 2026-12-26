@@ -1,10 +1,18 @@
-import type { Effect, Transform } from "../types/timeline";
+import type { Effect, Transform, Transition } from "../types/timeline";
+
+/** Inputs actually composited for one timeline transition. Excludes effect settings and media details. */
+export interface RenderedTransition extends Pick<Transition, "id" | "type" | "clipAId" | "clipBId" | "edge"> {
+  readonly trackId: string;
+  /** Position in the transition window before easing, from zero to one. */
+  readonly progress: number;
+}
 
 export interface RenderedFrame {
   image: ImageBitmap;
   timestamp: number;
   width: number;
   height: number;
+  transitions?: readonly RenderedTransition[];
 }
 
 export interface CompositeLayer {

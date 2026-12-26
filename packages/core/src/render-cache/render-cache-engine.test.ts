@@ -135,6 +135,34 @@ describe("RenderCache", () => {
     expect(cache.hasFrameAt(2.5)).toBe(false);
   });
 
+  it("holds each cached image for a whole frame, including the last frame before Out", async () => {
+    const { cache } = makeCache();
+    cache.setProject(project([clip("a", 0, 4)]));
+    await cache.renderRange({ start: 1, end: 2 });
+    expect(cache.hasFrameAt(0.999)).toBe(false);
+    await cache.warm(1.099);
+    for (const [time, expected] of [[1.099, 1], [1.1, 1.1], [1.999, 1.9]] as const) {
+      const bitmap = await cache.takeFrame(time);
+      try {
+        expect(bitmap).toMatchObject({ tag: expect.stringContaining(`t${expected.toFixed(2)}-o`) });
+      } finally {
+        bitmap?.close();
+      }
+    }
+    expect(cache.hasFrameAt(2)).toBe(false);
+  });
+
+  it.each([30, 30000 / 1001, 24000 / 1001])("agrees with the monitor between cuts at %f fps", (frameRate) => {
+    const { cache } = makeCache();
+    const timeline = project([clip("a", 0, 10)]);
+    cache.setProject({ ...timeline, settings: { ...timeline.settings, frameRate } });
+    for (const time of [-0.001, NaN, Infinity]) expect(cache.frameForTime(time)).toBe(-1);
+    for (const frame of [0, 1, 61, 119, 121]) {
+      expect(cache.frameForTime(frame / frameRate)).toBe(frame);
+      expect(cache.frameForTime((frame + 0.99) / frameRate)).toBe(frame);
+    }
+  });
+
   it("skips frames that are already cached when rendering an overlapping range", async () => {
     const { cache, rendered } = makeCache();
     cache.setProject(project([clip("a", 0, 4)]));

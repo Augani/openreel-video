@@ -4,6 +4,7 @@ import type { Project } from "@openreel/core/types/project";
 import { createMediaClip } from "@openreel/core/editing/premiere-edits";
 import { interpretedDisplaySize } from "@openreel/core/media/interpretation";
 import { calculateProjectDuration } from "@openreel/core/timeline/project-duration";
+import { frameIndexAt, frameStartTime } from "@openreel/core/video/frame-time";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { useEngineStore } from "../../stores/engine-store";
 import { createEmptyProject } from "../../stores/project/project-helpers";
@@ -45,7 +46,7 @@ function bypass(project: Project): Project {
 export function planFrames(project: Project, request: FrameRequest, playhead: number) {
   const fps = project.settings.frameRate;
   const end = calculateProjectDuration(project);
-  if (!(end > 0) || !(fps > 0)) throw new Error("No frames to inspect. Add footage or specify mediaId.");
+  if (!Number.isFinite(end) || !Number.isFinite(fps) || !(end > 0) || !(fps > 0)) throw new Error("No frames to inspect. Add footage or specify mediaId.");
   const times = request.frames?.map(frame => frame / fps) ?? request.times ??
     [request.mediaId ? 0 : Math.min(playhead, (Math.ceil(end * fps) - 1) / fps)];
   if (times.some(t => !Number.isFinite(t) || t < 0 || t >= end)) {
@@ -109,16 +110,23 @@ export async function inspectFrames(input: Project, request: FrameRequest, signa
   const scratch = canvas(32, 18, true);
   const samples = [];
   let previous: Uint8ClampedArray | undefined;
+  const tracks = project.timeline.tracks.filter(t => !t.hidden);
+  const trackIds = new Set(tracks.map(t => t.id));
+  const lastFrame = Math.ceil(plan.end * fps) - 1;
   for (const time of times) {
-    const active = (item: { startTime: number; duration: number }) => time >= item.startTime && time < item.startTime + item.duration;
-    const tracks = project.timeline.tracks.filter(t => !t.hidden);
-    const trackIds = new Set(tracks.map(t => t.id));
-    const clipIds = tracks.flatMap(t => t.clips.filter(active).map(c => c.id));
+    // The sequence holds frame N until (N+1)/fps. Keep source-time requests
+    // precise for variable-rate footage and never round past the sequence end.
+    const frame = Math.min(frameIndexAt(time, fps), lastFrame);
+    const sampleTimeSec = request.mediaId ? time : frameStartTime(frame, fps);
+    const active = (item: { startTime: number; duration: number }) =>
+      sampleTimeSec >= item.startTime && sampleTimeSec < item.startTime + item.duration;
+    const activeClipIds = tracks.flatMap(t => t.clips.filter(active).map(c => c.id));
     const overlayIds = [project.textClips, project.shapeClips, project.svgClips, project.stickerClips, project.motionInstances]
       .flatMap(items => (items ?? []).filter(c => c.trackId && trackIds.has(c.trackId) && active(c)).map(c => c.id));
     for (const view of reference ? [reference, project] : [project]) {
       signal?.throwIfAborted();
-      const { image } = await engine.renderFrame(view, time, renderWidth, height, {
+      const { image, transitions = [] } = await engine.renderFrame(view, sampleTimeSec, renderWidth, height, {
+        includeTransitions: !request.mediaId,
         textClips: view.textClips ?? [], shapeClips: view.shapeClips ?? [],
         svgClips: view.svgClips ?? [], stickerClips: view.stickerClips ?? [], strictMedia: true,
       });
@@ -133,15 +141,24 @@ export async function inspectFrames(input: Project, request: FrameRequest, signa
           if (footer) {
             sheet.fillStyle = "#ffffff";
             sheet.font = "12px monospace";
-            sheet.fillText(`${time.toFixed(3)}s  ${mode}`, x + 4, y + height + 15, Math.max(1, width - 8));
+            sheet.fillText(`${sampleTimeSec.toFixed(3)}s  ${mode}`, x + 4, y + height + 15, Math.max(1, width - 8));
           }
         }
         const { pixels, stats } = measure(image, scratch, view === reference ? undefined : previous);
         previous = pixels;
+        // During a dissolve one of the rendered handles is outside its clip's interval.
+        const clipIds = new Set(activeClipIds);
+        for (const transition of transitions) {
+          clipIds.add(transition.clipAId);
+          if (transition.clipBId) clipIds.add(transition.clipBId);
+        }
         samples.push({
-          time, frame: Math.floor(time * fps + 1e-7), mode, ...stats,
-          ...(request.mediaId ? {} : { clipIds, overlayIds, subtitleIds: view.timeline.subtitles
-            .filter(c => !c.hidden && time >= c.startTime && time < c.endTime).map(c => c.id) }),
+          time, frame, sampleTimeSec, mode, ...stats,
+          ...(request.mediaId ? {} : {
+            clipIds: [...clipIds], transitions, overlayIds,
+            subtitleIds: view.timeline.subtitles
+              .filter(c => !c.hidden && sampleTimeSec >= c.startTime && sampleTimeSec < c.endTime).map(c => c.id),
+          }),
         });
       } finally {
         image.close();

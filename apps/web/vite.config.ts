@@ -106,6 +106,10 @@ export default defineConfig({
           // Desktop only: over HTTP/2 the tiny chunks are cheap, so the web build keeps its smaller
           // initial closure (bundle-budgets.json).
           if (isDesktop && id.includes("node_modules/lucide-react")) return "icons";
+          // Cache playback, export and frame inspection share this small, dependency-free module.
+          // Keep it separate so merging those paths cannot pull the plugin manager and editor
+          // controls into the desktop welcome screen.
+          if (isDesktop && id.endsWith("/packages/core/src/video/frame-time.ts")) return "sequence-timing";
           // Opening captions without a project prompts for a destination.
           // Keep that lazy root separate so Rollup cannot merge its dialog
           // and the editor's Radix controls into the desktop welcome screen.
