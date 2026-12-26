@@ -1,3 +1,15 @@
+import { adoptLegacyShell } from "./legacy-editor-shell";
+
+let editorStarted = false;
+let afterStartup: (() => void) | undefined;
+
+export function confirmEditorStartup(): void {
+  editorStarted = true;
+  afterStartup?.();
+  afterStartup = undefined;
+  navigator.serviceWorker?.controller?.postMessage({ type: "EDITOR_READY" });
+}
+
 /**
  * A replaced worker can deliver a response and stop before saving it. Collect
  * the old worker's resource timings during registration, including entries
@@ -30,6 +42,11 @@ export function watchInitialAssets(script: string): () => void {
     if (!prior) cacheInitialAssets();
     else if (prior.scriptURL && prior.scriptURL !== expected && next.scriptURL === expected) {
       cacheInitialAssets(early);
+      if (prior.scriptURL === location.origin + "/sw.js") {
+        const repair = () => { void adoptLegacyShell(early).catch(() => { /* Keep the last working offline editor. */ }); };
+        if (editorStarted) repair();
+        else afterStartup = repair;
+      }
     }
     prior = next;
     if (!next.scriptURL || next.scriptURL === expected) stop();
