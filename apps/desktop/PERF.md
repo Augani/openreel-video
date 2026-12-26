@@ -997,8 +997,14 @@ desktop build now keeps those controls separate from the window buttons and
 welcome screen. The audio frame also starts as soon as document parsing
 finishes, so device discovery can overlap deferred module evaluation.
 
-Desktop Readiness checks the raw JavaScript loaded by the production entry,
-its static imports and the HTML preloads. To repeat this check, run
+CI checks the raw JavaScript loaded by the desktop production entry,
+its static imports and the HTML preloads on every pull request to main or
+feat/ios-app. The standalone Desktop Readiness runs use the same budget.
+Small changes to shared modules such as the media import queue can cause
+Rollup to include editor controls on the welcome screen. The E2E build
+has a different set of imports, so use a production build for this check.
+
+To repeat the check locally, run
 `pnpm --filter @openreel/desktop build:renderer` followed by
 `pnpm --filter @openreel/desktop bundle:budget` before building the web app
 again. The two targets share an output directory.

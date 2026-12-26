@@ -82,10 +82,13 @@ jobs:
         run: pnpm --filter @openreel/desktop typecheck
       - name: Test desktop
         run: pnpm --filter @openreel/desktop test:run
-      # Measure the shipping renderer once. The macOS integration build
-      # below enables the E2E hook, which changes Rollup's module graph.
+      # Ordinary pushes and PRs run this gate in CI's perf-smoke job.
+      # Keep it for standalone runs and PRs outside CI's branch filter.
       - name: Check desktop startup bundle
-        if: runner.os == 'Linux'
+        if: >-
+          runner.os == 'Linux' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.base_ref != 'main' && github.base_ref != 'feat/ios-app'))
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |

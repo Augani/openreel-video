@@ -124,6 +124,7 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
   const [keptTurn, setKeptTurn] = useState<string | null>(null);
   const messages = useChatStore((s) => s.messages);
   const status = useChatStore((s) => s.status);
+  const preparing = useChatStore((s) => s.preparing);
   const error = useChatStore((s) => s.error);
   const pendingConfirm = useChatStore((s) => s.pendingConfirm);
   const canUndoTurn = useAIUndoAvailability();
@@ -222,11 +223,14 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
             </DropdownMenuContent>
   );
   const conversation = <>
-    {messages.length === 0 ? <EmptyState hasOpenProject={hasOpenProject} compact={phone}/> : messages.map((message, index) =>
+    {messages.length === 0 ? !preparing && <EmptyState hasOpenProject={hasOpenProject} compact={phone}/> : messages.map((message, index) =>
       phone && message.editSummary ? <MobileAIResultCard key={message.id} message={message}
         isLatest={index === messages.length - 1} kept={keptTurn === message.id} onKeep={() => setKeptTurn(message.id)}/>
-      : <ChatMessage key={message.id} message={message} pending={busy && index === messages.length - 1 && message.role === "assistant"}/>
+      : <ChatMessage key={message.id} message={message} pending={busy && !preparing && index === messages.length - 1 && message.role === "assistant"}/>
     )}
+    {preparing && <p role="status" className="px-3 py-2 text-xs text-fg-muted">
+      {preparing === "media" ? t("Waiting for media imports…") : t("Loading AI Editor…")}
+    </p>}
     {keepGoing && <ShadcnButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void useChatStore.getState().send("Continue where you left off.")}
       className="mt-2 h-7 rounded-[7px] border border-border bg-bg-2 px-2.5 text-[12px] font-semibold text-fg-2 hover:bg-bg-3 hover:text-fg">{t("Keep going")}</ShadcnButton>}
     {pendingConfirm && <InlineConfirmCard call={pendingConfirm.call}/>}
