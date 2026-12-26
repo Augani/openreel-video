@@ -53,8 +53,8 @@ export class WebGPURenderer implements Renderer {
 
   // Uniform buffers
   private layerUniformBuffer: GPUBuffer | null = null;
-  private transformUniformBuffer: GPUBuffer | null = null;
-  private borderRadiusUniformBuffer: GPUBuffer | null = null;
+  private readonly drawUniformBuffers: GPUBuffer[] = [];
+  private nextDraw = 0;
 
   // Sampler for texture sampling
   private textureSampler: GPUSampler | null = null;
@@ -317,16 +317,16 @@ export class WebGPURenderer implements Renderer {
       size: 32,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.transformUniformBuffer = this.device.createBuffer({
-      label: "Transform Uniform Buffer",
-      size: 96,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
+  }
 
-    // Border radius uniform buffer (80 bytes: 64 for matrix + 16 for params)
-    this.borderRadiusUniformBuffer = this.device.createBuffer({
-      label: "Border Radius Uniform Buffer",
-      size: 80,
+  // Queue writes happen before the render pass is submitted. Sharing a buffer between
+  // draws would give every layer the final layer's transform. Reuse one slot per draw
+  // across submissions. Both the 80-byte rounded and 96-byte regular uniforms fit.
+  private nextDrawUniforms(device: GPUDevice): GPUBuffer {
+    const slot = this.nextDraw++;
+    return this.drawUniformBuffers[slot] ??= device.createBuffer({
+      label: "Layer Draw Uniforms",
+      size: 96,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
   }
@@ -386,23 +386,9 @@ export class WebGPURenderer implements Renderer {
       fragment: {
         module: shaderModule,
         entryPoint: "fragmentMain",
-        targets: [
-          {
-            format,
-            blend: {
-              color: {
-                srcFactor: "src-alpha",
-                dstFactor: "one-minus-src-alpha",
-                operation: "add",
-              },
-              alpha: {
-                srcFactor: "one",
-                dstFactor: "one-minus-src-alpha",
-                operation: "add",
-              },
-            },
-          },
-        ],
+        // The frame buffer already contains premultiplied colors. The final pass
+        // copies them to a premultiplied canvas without blending a second time.
+        targets: [{ format }],
       },
       primitive: {
         topology: "triangle-list",
@@ -554,11 +540,9 @@ export class WebGPURenderer implements Renderer {
 
     // Destroy uniform buffers
     this.layerUniformBuffer?.destroy();
-    this.transformUniformBuffer?.destroy();
-    this.borderRadiusUniformBuffer?.destroy();
     this.layerUniformBuffer = null;
-    this.transformUniformBuffer = null;
-    this.borderRadiusUniformBuffer = null;
+    for (const buffer of this.drawUniformBuffers) buffer.destroy();
+    this.drawUniformBuffers.length = 0;
     this.compositePipeline = null;
     this.transformPipeline = null;
     this.borderRadiusPipeline = null;
@@ -640,54 +624,14 @@ export class WebGPURenderer implements Renderer {
     this.renderFrameBufferToScreen(presentRenderPass);
     presentRenderPass.end();
 
-    // Submit commands and wait for completion
-    const commandBuffer = commandEncoder.finish();
-    this.device.queue.submit([commandBuffer]);
+    this.device.queue.submit([commandEncoder.finish()]);
     this.layerBlender?.endFrame();
 
-    // Use mapAsync to ensure GPU work is done
-    // Create a staging buffer to read back the frame from the frame buffer (not swap chain)
-    const bytesPerRow = Math.ceil((this.width * 4) / 256) * 256;
-    const buffer = this.device.createBuffer({
-      size: bytesPerRow * this.height,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-    });
-
-    const copyEncoder = this.device.createCommandEncoder();
-    copyEncoder.copyTextureToBuffer(
-      { texture: frameBuffer },
-      { buffer, bytesPerRow },
-      { width: this.width, height: this.height },
-    );
-    this.device.queue.submit([copyEncoder.finish()]);
-
-    await buffer.mapAsync(1); // GPUMapMode.READ = 1
-    const arrayBuffer = buffer.getMappedRange();
-    const srcData = new Uint8ClampedArray(arrayBuffer);
-
-    // Copy data accounting for potential padding in bytesPerRow
-    const dstData = new Uint8ClampedArray(this.width * this.height * 4);
-    const srcBytesPerRow = bytesPerRow;
-    const dstBytesPerRow = this.width * 4;
-
-    for (let y = 0; y < this.height; y++) {
-      const srcOffset = y * srcBytesPerRow;
-      const dstOffset = y * dstBytesPerRow;
-      dstData.set(
-        srcData.subarray(srcOffset, srcOffset + dstBytesPerRow),
-        dstOffset,
-      );
-    }
-
-    buffer.unmap();
-    buffer.destroy();
-
-    const imageData = new ImageData(dstData, this.width, this.height);
+    // Hand off the rendered surface directly. A CPU buffer readback here would
+    // synchronize every frame, copy its rows and premultiply translucent pixels twice.
+    const bitmap = this.canvas.transferToImageBitmap();
     this.lastRenderTime = performance.now() - startTime;
-
-    return createImageBitmap(imageData, {
-      premultiplyAlpha: "premultiply",
-    });
+    return bitmap;
   }
 
   /**
@@ -699,6 +643,7 @@ export class WebGPURenderer implements Renderer {
     frameBuffer: GPUTexture,
     firstPass: GPURenderPassEncoder,
   ): void {
+    this.nextDraw = 0;
     let renderPass = firstPass;
     for (const layer of this.layers) {
       const mode = resolveLayerBlendMode(layer);
@@ -751,7 +696,6 @@ export class WebGPURenderer implements Renderer {
     if (
       !this.device ||
       !this.transformPipeline ||
-      !this.transformUniformBuffer ||
       !this.transformUniformLayout ||
       !this.transformTextureLayout ||
       !this.textureSampler
@@ -773,8 +717,9 @@ export class WebGPURenderer implements Renderer {
       layer.borderRadius,
       layer.transform.crop,
     );
+    const buffer = this.nextDrawUniforms(this.device);
     this.device.queue.writeBuffer(
-      this.transformUniformBuffer,
+      buffer,
       0,
       uniformData.buffer as ArrayBuffer,
     );
@@ -782,7 +727,7 @@ export class WebGPURenderer implements Renderer {
       label: "Transform Uniform Bind Group",
       layout: this.transformUniformLayout,
       entries: [
-        { binding: 0, resource: { buffer: this.transformUniformBuffer } },
+        { binding: 0, resource: { buffer } },
       ],
     });
 
@@ -810,7 +755,6 @@ export class WebGPURenderer implements Renderer {
     if (
       !this.device ||
       !this.borderRadiusPipeline ||
-      !this.borderRadiusUniformBuffer ||
       !this.borderRadiusUniformLayout ||
       !this.borderRadiusTextureLayout ||
       !this.textureSampler
@@ -834,8 +778,9 @@ export class WebGPURenderer implements Renderer {
     uniformData[18] = this.width / this.height; // aspect ratio
     uniformData[19] = 0.01; // smoothness for anti-aliasing
 
+    const buffer = this.nextDrawUniforms(this.device);
     this.device.queue.writeBuffer(
-      this.borderRadiusUniformBuffer,
+      buffer,
       0,
       uniformData.buffer as ArrayBuffer,
     );
@@ -843,7 +788,7 @@ export class WebGPURenderer implements Renderer {
       label: "Border Radius Uniform Bind Group",
       layout: this.borderRadiusUniformLayout,
       entries: [
-        { binding: 0, resource: { buffer: this.borderRadiusUniformBuffer } },
+        { binding: 0, resource: { buffer } },
       ],
     });
 

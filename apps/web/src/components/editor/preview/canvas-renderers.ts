@@ -2147,6 +2147,7 @@ export const getTransitionAtTime = (
     clips: Clip[];
   }>,
   isEligibleClip: (clip: Clip) => boolean = () => true,
+  clipById?: ReadonlyMap<string, Clip>,
 ): TransitionRenderInfo | null => {
   try {
     const transitionBridge = getTransitionBridge();
@@ -2157,20 +2158,15 @@ export const getTransitionAtTime = (
     for (const track of tracks) {
       const transitions = transitionBridge.getTransitionsForTrack(track.id);
 
+      if (!transitions.length) continue;
+      const find = (id: string) => {
+        if (!clipById) return track.clips.find(clip => clip.id === id);
+        const clip = clipById.get(id);
+        return clip?.trackId === track.id ? clip : undefined;
+      };
       for (const transition of transitions) {
-        const clipA = track.clips.find((c) => c.id === transition.clipAId);
-        const clipB = transition.clipBId
-          ? track.clips.find((c) => c.id === transition.clipBId)
-          : undefined;
-
-        if (
-          !clipA ||
-          !isEligibleClip(clipA) ||
-          (transition.clipBId && (!clipB || !isEligibleClip(clipB)))
-        ) {
-          continue;
-        }
-
+        const clipA = find(transition.clipAId);
+        if (!clipA) continue;
         if (
           transitionBridge.isTimeInTransition(
             transition,
@@ -2178,6 +2174,9 @@ export const getTransitionAtTime = (
             time,
           )
         ) {
+          // Only candidates covering the playhead need media and incoming-clip lookups.
+          const clipB = transition.clipBId ? find(transition.clipBId) : undefined;
+          if (!isEligibleClip(clipA) || (transition.clipBId && (!clipB || !isEligibleClip(clipB)))) continue;
           const progress = transitionBridge.calculateProgress(
             transition,
             clipA as Parameters<typeof transitionBridge.calculateProgress>[1],

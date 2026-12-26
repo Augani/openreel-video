@@ -46,3 +46,33 @@ export function canDecodeBelowMonitorSize(clip: {
 }): boolean {
   return (clip.keyframes?.length ?? 0) === 0 && (clip.effects?.length ?? 0) === 0 && !clip.transform?.crop;
 }
+
+/**
+ * Native layers cross the desktop bridge as uncompressed RGBA. A small, static inset can use
+ * the same half-size floor as the WebCodecs path, a quarter of the bytes per frame. Use two
+ * fixed sizes so a slight change to a layer's scale does not open another FFmpeg stream.
+ */
+export function nativeLayerPreviewWidth(
+  monitorWidth: number | undefined,
+  clip: {
+    transform?: { scale?: { x: number; y: number }; crop?: unknown; fitMode?: string; rotate3d?: unknown; perspective?: number };
+    keyframes?: readonly unknown[];
+    effects?: readonly unknown[];
+    stabilization?: { enabled: boolean };
+    emphasisAnimation?: { type: string };
+    chromaKey?: { enabled: boolean };
+  },
+): number | undefined {
+  const t = clip.transform;
+  if (
+    !monitorWidth || !t?.scale ||
+    !(Math.max(Math.abs(t.scale.x), Math.abs(t.scale.y)) <= MIN_LAYER_DECODE_ZOOM) ||
+    t.fitMode === "cover" || t.fitMode === "stretch" || t.rotate3d || t.perspective ||
+    clip.stabilization?.enabled || clip.chromaKey?.enabled ||
+    (clip.emphasisAnimation && clip.emphasisAnimation.type !== "none") ||
+    !canDecodeBelowMonitorSize(clip)
+  ) return monitorWidth;
+
+  // The native decoder rounds down to even widths. Round up here so the inset never loses a column.
+  return 2 * Math.ceil(monitorWidth * MIN_LAYER_DECODE_ZOOM / 2);
+}

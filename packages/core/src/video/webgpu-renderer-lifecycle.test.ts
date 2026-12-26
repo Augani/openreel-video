@@ -14,6 +14,65 @@ describe("WebGPURenderer lifecycle", () => {
     vi.restoreAllMocks();
   });
 
+  it("retains separate uniforms until submit, reuses them next frame and releases them on destroy", async () => {
+    vi.stubGlobal("GPUBufferUsage", { UNIFORM: 1, COPY_DST: 2 });
+    vi.stubGlobal("OffscreenCanvas", class extends TestOffscreenCanvas {
+      transferToImageBitmap = vi.fn(() => ({}));
+    });
+    // WebGPU reads a draw's buffer at submission. Keep references instead of
+    // snapshotting writes so accidental sharing between layers is observable.
+    const allocated: Array<{ opacity: number; destroy: () => void }> = [];
+    const draws: typeof allocated = [];
+    const submitted: number[][] = [];
+    const pass = {
+      setPipeline: vi.fn(),
+      setBindGroup(index: number, group: { buffer: typeof allocated[number] }) {
+        if (index === 0) draws.push(group.buffer);
+      },
+      draw: vi.fn(),
+      end: vi.fn(),
+    };
+    const device = {
+      createBuffer() {
+        const buffer = { opacity: 0, destroy: vi.fn() };
+        allocated.push(buffer);
+        return buffer;
+      },
+      createCommandEncoder: () => ({ beginRenderPass: () => pass, finish: vi.fn() }),
+      createBindGroup: ({ entries }: { entries: Array<{ resource: unknown }> }) => entries[0].resource,
+      queue: {
+        writeBuffer(buffer: typeof allocated[number], _offset: number, data: ArrayBuffer) {
+          buffer.opacity = new Float32Array(data)[16];
+        },
+        submit() { submitted.push(draws.splice(0).map(buffer => buffer.opacity)); },
+      },
+      destroy: vi.fn(),
+    };
+    const texture = { createView: vi.fn(), destroy: vi.fn() } as unknown as GPUTexture;
+    const renderer = new WebGPURenderer({ canvas: {} as HTMLCanvasElement, width: 64, height: 64 });
+    Object.assign(renderer, {
+      device, context: { getCurrentTexture: () => texture }, frameBuffers: [texture, texture],
+      textureSampler: {}, transformPipeline: {}, transformUniformLayout: {}, transformTextureLayout: {},
+      borderRadiusPipeline: {}, borderRadiusUniformLayout: {}, borderRadiusTextureLayout: {},
+    });
+
+    const transform = {
+      position: { x: 0, y: 0 }, scale: { x: 1, y: 1 }, anchor: { x: 0.5, y: 0.5 }, rotation: 0, opacity: 1,
+    };
+    const frames = [[1, 0.75, 0.5, 0.25], [0.5, 1]];
+    for (const opacities of frames) {
+      renderer.beginFrame();
+      opacities.forEach((opacity, i) => renderer.renderLayer({
+        texture, transform, effects: [], opacity, borderRadius: i % 2 ? 10 : 0,
+      }));
+      await renderer.endFrame();
+    }
+    expect(submitted).toEqual(frames);
+    expect(allocated).toHaveLength(4);
+    renderer.destroy();
+    for (const buffer of allocated) expect(buffer.destroy).toHaveBeenCalledOnce();
+  });
+
   it("does not report or recover from an intentional device teardown", async () => {
     vi.stubGlobal("OffscreenCanvas", TestOffscreenCanvas);
     let resolveLost: ((info: GPUDeviceLostInfo) => void) | undefined;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createLookaheadPlanner,
   isLookaheadStale,
   planLookahead,
   PLAYBACK_LOOKAHEAD_S,
@@ -79,5 +80,50 @@ describe("isLookaheadStale", () => {
     expect(isLookaheadStale({ needAt: 11.5, endTime: 24 }, 11)).toBe(false);
     expect(isLookaheadStale({ needAt: 11.5, endTime: 24 }, 2)).toBe(true);
     expect(isLookaheadStale({ needAt: 11.5, endTime: 24 }, 24)).toBe(true);
+  });
+});
+
+describe("playback lookahead across frames", () => {
+  it("only probes nearby clips and keeps track order after a backwards seek", () => {
+    const plan = createLookaheadPlanner();
+    const clips = Object.freeze(Array.from({ length: 6_000 }, (_, i) => clip(String(i), 5_999 - i, 1)));
+    const probed: string[] = [];
+    const at = (time: number) => plan({
+      tracks: [{ clips }], transitionsByTrack: [[]], time, transitionWindow: centred,
+      isDecodable: c => { probed.push(c.id); return true; },
+    }).clips.map(c => c.clipId);
+    expect(at(5_996)).toEqual(["2", "1"]);
+    expect(at(0)).toEqual(["5998", "5997"]);
+    expect(probed).toEqual(["2", "1", "5998", "5997"]);
+    expect(clips[0].id).toBe("0");
+  });
+
+  it("reads live media availability, transition edits and replaced clip arrays", () => {
+    const plan = createLookaheadPlanner();
+    const track = { clips: [...v1] };
+    const active = [transitions[0]];
+    let online = false;
+    const read = () => plan({
+      tracks: [track], transitionsByTrack: [active], time: 9.75,
+      transitionWindow: centred, isDecodable: c => online || c.id !== "a",
+    }).clips.map(c => [c.clipId, c.needAt]);
+    expect(read()).toEqual([]);
+    online = true;
+    expect(read()).toEqual([["b", 11.5]]);
+    active.pop();
+    expect(read()).toEqual([]);
+    track.clips = [clip("moved", 11, 2)];
+    expect(read()).toEqual([["moved", 11]]);
+  });
+
+  it("handles ties, already active transitions and missing endpoints without opening twice", () => {
+    const plan = createLookaheadPlanner();
+    const tracks = [{ clips: [v1[1], clip("also", 11.5, 1), v1[0]] }];
+    const input = {
+      tracks, transitionsByTrack: [transitions], transitionWindow: centred, isDecodable: decodable,
+    };
+    expect(plan({ ...input, time: 9.5 }).clips.map(c => c.clipId)).toEqual(["b", "also"]);
+    expect(plan({ ...input, time: 11.5 }).clips).toEqual([]);
+    expect(plan({ ...input, time: 22 }).transitions).toEqual([]);
   });
 });
