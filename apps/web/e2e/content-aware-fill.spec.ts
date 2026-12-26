@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { openMasking } from "./inspector-panels";
 import { E2E_FFMPEG } from "./env";
 import { clickClip, clipsOf, readState, redo, seek, settle, undo } from "./helpers";
 import { openEditorWith } from "./motion-track-lib";
@@ -53,9 +54,7 @@ function orange(buf: Buffer): { x: number; y: number; count: number } {
 interface MaskState { id: string; appliesTo?: string; path: { points: Array<{ x: number; y: number }> }; keyframes: Array<{ time: number; path: { points: Array<{ x: number; y: number }> } }> }
 const masksOf = (page: Page): Promise<MaskState[]> =>
   page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __openreelE2E: { project: { getState(): { project: { masks?: unknown[] } } } } }).__openreelE2E.project.getState().project.masks ?? [])));
-const centroidOf = (points: Array<{ x: number; y: number }>) => ({ x: (points.reduce((a, p) => a + p.x, 0) / points.length) * W, y: (points.reduce((a, p) => a + p.y, 0) / points.length) * H });
 const frameTime = (frame: number): number => (frame + 0.01) / FPS;
-const history = async (page: Page): Promise<number> => (await readState(page)).historyLength;
 
 /** The Program canvas' own pixels (not a scaled screenshot) as rgb24 at the composition size. */
 async function previewRgb(page: Page): Promise<Buffer> {
@@ -74,18 +73,6 @@ async function previewRgb(page: Page): Promise<Buffer> {
     return btoa(binary);
   }, [W, H] as const);
   return Buffer.from(base64, "base64");
-}
-
-async function openMasking(page: Page, clipId: string): Promise<void> {
-  await clickClip(page, clipId);
-  await settle(page, 500);
-  const effects = page.getByRole("button", { name: /^Expand Effects/ });
-  if (await effects.isVisible().catch(() => false)) await effects.click();
-  const masking = page.getByRole("button", { name: "Expand Masking section" });
-  if (await masking.isVisible().catch(() => false)) await masking.click();
-  // Only collapsed masks have an Expand button; an expanded one keeps its controls open.
-  await page.getByRole("button", { name: "Expand mask" }).first().click({ timeout: 1500 }).catch(() => undefined);
-  await settle(page, 300);
 }
 
 /** Mean absolute channel difference (0..255) between two frames over the pixels `inside` selects. */

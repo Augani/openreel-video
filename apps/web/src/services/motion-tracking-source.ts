@@ -21,21 +21,43 @@ export function createTrackingTimeMapper(clip: Clip): (time: number) => number {
     clip.inPoint + speed.getSourceTimeAtPlaybackTime(clip.id, Math.max(0, time))));
 }
 
-function trackingSourceTarget(clipId: string) {
-  const { project } = useProjectStore.getState();
-  const track = project.timeline.tracks.find(track => track.clips.some(clip => clip.id === clipId));
-  const clip = track?.clips.find(clip => clip.id === clipId);
-  const media = project.mediaLibrary.items.find(media => media.id === clip?.mediaId);
+// A scan checks ownership before and after each decode. Remember only where
+// to look, so reorders, replacement footage and new locks are still visible.
+function trackingSourceTarget(clipId: string, project: Project, hint: { track: number; clip: number; media: number }) {
+  const { tracks } = project.timeline;
+  if (tracks[hint.track]?.clips[hint.clip]?.id !== clipId) {
+    hint.track = tracks.findIndex(track => {
+      hint.clip = track.clips.findIndex(clip => clip.id === clipId);
+      return hint.clip !== -1;
+    });
+  }
+  const track = tracks[hint.track];
+  const clip = track?.clips[hint.clip];
+  const { items } = project.mediaLibrary;
+  if (items[hint.media]?.id !== clip?.mediaId) {
+    hint.media = items.findIndex(item => item.id === clip?.mediaId);
+  }
+  const media = items[hint.media];
   if (!clip || !track || track.type === "audio" || !media || (media.type !== "video" && media.type !== "image")) throw new Error("Select a video or image clip to track");
   if (track.locked || useUIStore.getState().exportState.isExporting || useUIStore.getState().effectApplicationClipId !== null || useTimelineStore.getState().playbackLockedReason) throw new Error("Unlock the clip and finish exporting before tracking");
   if (!media.blob || typeof media.blob.arrayBuffer !== "function") throw new Error("Relink the source media before tracking");
   return { project, clip, media };
 }
 
-/** One bounded decoder per job, independent of export/preview decoder ownership. */
-/** `frameOffset` shifts where inside a frame's interval the footage is sampled (0 = its start, the default; 0.5 = its middle, what the Program monitor shows). */
-export function createMotionTrackingSource(clipId: string, region: Rectangle, signal: AbortSignal, range?: { startFrame: number; endFrame: number }, frameOffset = 0) {
-  const { project, clip, media } = trackingSourceTarget(clipId);
+/**
+ * One bounded decoder per job, independent of the preview and export decoders.
+ * Sample the start of each frame by default. Use 0.5 to match the Program monitor.
+ */
+export function createMotionTrackingSource(
+  clipId: string,
+  region: Rectangle,
+  signal: AbortSignal,
+  range?: { startFrame: number; endFrame: number },
+  frameOffset = 0,
+  currentProject: () => Project = () => useProjectStore.getState().project,
+) {
+  const hint = { track: -1, clip: -1, media: -1 };
+  const { project, clip, media } = trackingSourceTarget(clipId, currentProject(), hint);
   const signature = motionTrackingSourceSignature(project, clip, media);
   const frameRate = project.settings.frameRate;
   if (!Number.isFinite(frameRate) || frameRate <= 0 || clip.duration <= 0 || clip.outPoint <= clip.inPoint) throw new Error("The clip has an invalid frame range");
@@ -54,11 +76,11 @@ export function createMotionTrackingSource(clipId: string, region: Rectangle, si
   let still: ImageData | null = null;
   const assertCurrent = () => {
     if (signal.aborted || disposed) throw new DOMException("Tracking cancelled", "AbortError");
-    const current = trackingSourceTarget(clipId);
+    const current = trackingSourceTarget(clipId, currentProject(), hint);
     if (current.project.id !== project.id || current.media.blob !== media.blob
       || motionTrackingSourceSignature(current.project, current.clip, current.media) !== signature) throw new Error("The tracking source changed; analyze it again");
   };
-  const readFrame: TrackingFrameProvider = async frame => {
+  const readOptionalFrame: TrackingFrameProvider = async frame => {
     assertCurrent();
     let pixels: ImageData;
     if (media.type === "image") {
@@ -83,15 +105,23 @@ export function createMotionTrackingSource(clipId: string, region: Rectangle, si
       }
       const canvas = await decoder.getFrame(sourceTime((frame + frameOffset) / frameRate));
       assertCurrent();
-      const context = canvas?.getContext("2d", { willReadFrequently: true });
-      if (!canvas || !context) throw new Error("Could not read tracking pixels");
+      // A variable-rate recording may have no sample until after time zero.
+      // A scan can skip that gap. A tracked frame still needs real pixels.
+      if (!canvas) return null;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Could not read tracking pixels");
       pixels = context.getImageData(0, 0, canvas.width, canvas.height);
     }
     // The frame is transferred to the tracking worker, so a still must hand out a copy of its cached pixels.
     return { width: pixels.width, height: pixels.height, data: media.type === "image" ? new Uint8ClampedArray(pixels.data) : pixels.data, sourceWidth: media.metadata.width, sourceHeight: media.metadata.height };
   };
+  const readFrame: TrackingFrameProvider = async frame => {
+    const pixels = await readOptionalFrame(frame);
+    if (!pixels) throw new Error("Could not read tracking pixels");
+    return pixels;
+  };
   const lastFrame = Math.max(0, Math.ceil(clip.duration * frameRate - 1e-8) - 1);
   const startFrame = Math.max(0, Math.min(lastFrame, Math.round(range?.startFrame ?? 0))), endFrame = Math.max(startFrame, Math.min(lastFrame, Math.round(range?.endFrame ?? lastFrame)));
-  return { projectId: project.id, clipId, signature, region: sourceRegion, frameRate, startFrame, endFrame, lastFrame, readFrame, assertCurrent,
+  return { projectId: project.id, clipId, signature, region: sourceRegion, frameRate, startFrame, endFrame, lastFrame, readFrame, readOptionalFrame, assertCurrent,
     dispose: () => { disposed = true; engine?.disposeExportDecoder(decoderId); image?.close(); still = null; } };
 }

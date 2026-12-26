@@ -179,6 +179,13 @@ export function createPortableEdit(project: Project): PortableEdit {
   if (project.creation) throw new Error("Portable edits do not yet support creation scenes");
   const version = project.timeline.tracks.some(track => track.clips.some(clip => clip.fade?.origin || clip.automation || (clip.speed !== undefined && (clip.speed < 0 || clip.speed > 16)) || clip.keyframes.some(key => key.time < 0 || key.bezierHandles || key.roving !== undefined || key.interpolationIn !== undefined || key.interpolationOut !== undefined))) ? EDIT_FADE_ORIGIN_VERSION : EDIT_VERSION;
   const doc = JSON.parse(JSON.stringify({ format: EDIT_FORMAT, version, project: { id: project.id, name: project.name, settings: project.settings, timeline: project.timeline, textClips: project.textClips ?? [], media: project.mediaLibrary.items.map((m) => ({ id: m.id, name: m.name, type: m.type, metadata: portableMediaMetadata(m.metadata), ...(m.sourceFile ? { sourceFile: { name: m.sourceFile.name, size: m.sourceFile.size, lastModified: m.sourceFile.lastModified } } : {}) })) } })) as PortableEdit;
+  // The zoom moves are standard transform keys. Keep the focus picker settings
+  // in the original project, outside the closed portable metadata format.
+  for (const track of doc.project.timeline.tracks) {
+    for (const { metadata } of track.clips) {
+      if (metadata?.autoZoom !== undefined) Reflect.deleteProperty(metadata, "autoZoom");
+    }
+  }
   const normalized = { ...doc, project: { ...doc.project, timeline: mapTimelineEffectParams(doc.project.timeline, toNormalizedVideoEffectParams) } };
   validatePortableEdit(normalized);
   return normalized;

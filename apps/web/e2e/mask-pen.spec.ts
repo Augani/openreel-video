@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openMasking } from "./inspector-panels";
 import {
   clickClip,
   clipsOf,
@@ -73,7 +74,7 @@ async function dragFrom(page: Page, from: [number, number], to: [number, number]
  */
 async function coverage(
   page: Page,
-  path: unknown,
+  path: MaskState["path"],
   key = "unmasked",
 ): Promise<{ insideKept: number; outsideRemoved: number; insideN: number; outsideN: number; shown: number }> {
   return page.evaluate(
@@ -151,15 +152,6 @@ async function containsPoint(page: Page, path: unknown, nx: number, ny: number):
     },
     [path, nx, ny] as const,
   );
-}
-
-async function openMaskingSection(page: Page): Promise<void> {
-  const effects = page.getByRole("button", { name: /^Expand Effects/ });
-  if (await effects.isVisible().catch(() => false)) await effects.click();
-  const masking = page.getByRole("button", { name: "Expand Masking section" });
-  if (await masking.isVisible().catch(() => false)) await masking.click();
-  await page.getByRole("button", { name: "Expand mask" }).first().click().catch(() => undefined);
-  await settle(page, 400);
 }
 
 test("mask pen: draw 5 points with 2 smooth, verify coverage, move a vertex, keyframe, interpolate, undo", async ({
@@ -251,7 +243,7 @@ test("mask pen: draw 5 points with 2 smooth, verify coverage, move a vertex, key
   expect(masks[0].path.points[2].x).toBeCloseTo(0.92, 1);
 
   // ---- keyframe the path at two times --------------------------------------
-  await openMaskingSection(page);
+  await openMasking(page);
   const t1 = 0.5;
   const t2 = 1.5;
   await seek(page, t1);

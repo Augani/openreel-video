@@ -83,6 +83,7 @@ import { downloadCube } from "../color-library-service";
 import { createColorMonitorBridge, createSceneDetectionBridge, createScopesBridge } from "./pro-tools-bridge";
 import { createLoudnessBridge } from "./loudness-bridge";
 import { createMotionTrackBridge } from "./motion-track-bridge";
+import { createAutoZoomBridge } from "./auto-zoom-bridge";
 import { createProxyBridge } from "./proxy-bridge";
 import { createAudioRepairBridge } from "./audio-repair-bridge";
 import { createSpectralSourceBridge } from "./spectral-source-bridge";
@@ -202,6 +203,7 @@ export class LiveEditorHost implements EditingHost {
   readonly files: LocalFileAccess | undefined = createLocalFileAccess();
   readonly proxies = createProxyBridge();
   readonly motionTracking = createMotionTrackBridge();
+  readonly autoZoom = createAutoZoomBridge();
 
   constructor(options: LiveEditorHostOptions = {}) {
     this.jobRunner = options.jobRunner;

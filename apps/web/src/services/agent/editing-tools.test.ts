@@ -35,6 +35,23 @@ describe("browser AI media and effect tools", () => {
     }] } } });
   });
 
+  it("can keep editing a newly placed zoomed clip and transfer its motion to a portable project", async () => {
+    const session = new EditingSession();
+    session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const points = [{ time: 2.5, x: 0.3, y: 0.6 }];
+    const zoom = await executeEditingTool("apply_auto_zoom", { clipId, points }, session);
+    expect(zoom.ok, zoom.summary).toBe(true);
+    const result = await executeEditingTool("add_keyframe", { clipId, property: "opacity", time: 0.1, value: 0.8, easing: "linear" }, session);
+    expect(result.ok, result.summary).toBe(true);
+    const original = mediaTrack(session.getProject()).clips[0];
+    const transferred = mediaTrack(createPortableEdit(session.getProject()).project).clips[0];
+    expect(transferred.keyframes).toEqual(original.keyframes);
+    expect(transferred.keyframes.some(key => key.property === "scale.x" && typeof key.value === "number" && key.value > 1)).toBe(true);
+    expect(transferred.metadata?.autoZoom).toBeUndefined();
+    expect(original.metadata?.autoZoom).toMatchObject({ points });
+  });
+
   describe("large project discovery", () => {
     async function projectSession(count: number) {
       const session = new EditingSession();

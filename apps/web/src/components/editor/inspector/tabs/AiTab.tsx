@@ -5,6 +5,7 @@ import { Card } from "@openreel/ui";
 
 import { Input } from "@openreel/ui";
 import { AutoReframeSection } from "../";
+import { lazyWithRetry } from "../lazy-retry";
 import { AutoCaptionPanel } from "../AutoCaptionPanel";
 import { CaptionEditorPanel } from "../CaptionEditorPanel";
 import { AutoEditPanel } from "../../panels/AutoEditPanel";
@@ -13,6 +14,10 @@ import { InspectorSection } from "../shell/InspectorSection";
 import { useSceneDetectionDialogStore } from "../../../../stores/scene-detection-dialog-store";
 import { Film } from "@/icons/lucide-compat";
 import { useT } from "@openreel/i18n/react";
+
+const AutoZoomSection = lazyWithRetry(() =>
+  import("../AutoZoomSection").then(m => ({ default: m.AutoZoomSection })),
+);
 
 interface AiTabProps {
   clipId: string;
@@ -93,6 +98,14 @@ export const AiTab: React.FC<AiTabProps> = ({
             maxWordsPerLine={captionWordsPerLine}
             onMaxWordsPerLineChange={onCaptionWordsPerLineChange}
           />
+        </InspectorSection>
+      )}
+
+      {clipType === "video" && (
+        <InspectorSection title={t("Auto Zoom")} sectionId="auto-zoom" defaultOpen={false}>
+          <React.Suspense fallback={<span className="text-xs text-fg-3">{t("Loading…")}</span>}>
+            <AutoZoomSection clipId={clipId} />
+          </React.Suspense>
         </InspectorSection>
       )}
 

@@ -78,10 +78,10 @@ export default defineConfig({
     minify: process.env.OPENREEL_NO_MINIFY === "1" ? false : undefined,
     rollupOptions: {
       output: {
-        // Desktop: every chunk is a request through the app:// protocol handler and a V8 compile unit, and the
-        // core barrel's small shared modules (executor, smart-bins, sequence-par, ...) were each split into a
-        // chunk of their own by the lazy dialogs. Fold chunks under this size into their neighbours.
-        ...(isDesktop ? { experimentalMinChunkSize: 70_000 } : {}),
+        // Each desktop chunk costs an app:// request. Still coalesce small helpers, but
+        // keep the larger editor groups separate. At 70 KB Rollup folded shaders, RAW
+        // development and scene detection into the welcome screen after adding Auto Zoom.
+        ...(isDesktop ? { experimentalMinChunkSize: 40_000 } : {}),
         manualChunks: (id) => {
           // The web registry awaits the export tools at module load. If Rollup moves
           // their shared request parser into that registry, both wait for each other
@@ -129,6 +129,9 @@ export default defineConfig({
           // coalesce it shifts the audio selector and its Radix dependencies
           // into the welcome screen. Keep the queue with the editor requests.
           if (isDesktop && id.endsWith("/services/import-batch-queue.ts")) return "media-import-queue";
+          // The import dialog and watch folders share proxy presets. Keep these and
+          // their desktop ingest helpers off the welcome screen until import.
+          if (isDesktop && id.endsWith("/packages/core/src/media/ingest-presets.ts")) return "ingest-presets";
           // Desktop: Vite's dynamic-import helper (__vitePreload) is imported by every chunk that has a dynamic import. Left to Rollup
           // it lands in whichever manual chunk happens to contain a module with a dynamic import (it was the agent text tools chunk,
           // then the three.js renderers), and the whole app, the entry first, then statically imports that chunk for the helper.

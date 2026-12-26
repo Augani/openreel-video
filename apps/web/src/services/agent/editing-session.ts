@@ -11,6 +11,7 @@ import { useProjectStore } from "../../stores/project-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
 import { getMediaBridge, initializeMediaBridge } from "../../bridges/media-bridge";
+import { createAutoZoomBridge } from "./auto-zoom-bridge";
 import { renderCacheService } from "../render-cache-service";
 
 function cloneEditSnapshot(snapshot: EditSnapshot): EditSnapshot {
@@ -34,7 +35,9 @@ export class EditingSession implements EditingHost {
   private exportReview?: { settings?: VideoExportSettings };
   private portable = false;
   committed = false;
+  private zoomBridge?: ReturnType<typeof createAutoZoomBridge>;
   constructor(private signal?: AbortSignal) {}
+  get autoZoom() { return this.zoomBridge ??= createAutoZoomBridge(this, this.signal); }
   requireOpenProject(): void { if (!useProjectStore.getState().hasOpenProject) throw new Error("Open a project first"); }
   async inspectFrames(request: import("@openreel/agent/visual-tools").FrameRequest) {
     const { inspectFrames } = await import("./frame-inspection");
