@@ -202,9 +202,17 @@ test("a valid welcome page with a missing editor module keeps the previous offli
   expect(code).not.toBe(main);
   let offline = false;
   const outage = new Set(["/", update, missing]);
-  await context.route(url => outage.has(url.pathname), route => {
+  let requested!: () => void;
+  const started = new Promise<void>(resolve => { requested = resolve; });
+  let finish!: () => void;
+  const delayed = new Promise<void>(resolve => { finish = resolve; });
+  await context.route(url => outage.has(url.pathname), async route => {
     if (offline) return route.abort("internetdisconnected");
     const path = new URL(route.request().url()).pathname;
+    if (path === missing) {
+      requested();
+      await delayed;
+    }
     const script = path === update;
     return route.fulfill({
       status: 200, contentType: script ? "application/javascript" : "text/html",
@@ -214,8 +222,22 @@ test("a valid welcome page with a missing editor module keeps the previous offli
   });
 
   const failed = page.waitForResponse(response => new URL(response.url()).pathname === missing);
-  await page.goto("/");
-  await expect(welcome(page)).toBeVisible();
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(welcome(page)).toBeVisible();
+    await started;
+    // A second import path can signal readiness before the failed preload
+    // responds. Wait for the worker to process the message in that order.
+    await page.evaluate(() => new Promise<void>(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+      const worker = navigator.serviceWorker.controller!;
+      worker.postMessage({ type: "EDITOR_READY" });
+      worker.postMessage({ type: "CHECK_ONLINE" }, [channel.port2]);
+    }));
+  } finally {
+    finish();
+  }
   await failed;
   await page.waitForLoadState("networkidle");
   const saved = await page.evaluate(async () => (await caches.match("/"))?.text());

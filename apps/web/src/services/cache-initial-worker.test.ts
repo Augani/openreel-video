@@ -116,10 +116,11 @@ describe("editor upgrades while the service worker stays installed", () => {
       });
       await Promise.all(background);
     }
-    async function fetchScript(clientId: string, cacheControl = "public") {
+    async function fetchScript(clientId: string, cacheControl = "public", pending?: Promise<Response>) {
       const request = new Request(origin + "/assets/EditorInterface-12345678.js");
       Object.defineProperty(request, "destination", { value: "script" });
-      fetch.mockResolvedValueOnce(new Response("editor", {
+      if (pending) fetch.mockImplementationOnce(() => pending);
+      else fetch.mockResolvedValueOnce(new Response("editor", {
         headers: { "Content-Type": "application/javascript", "Cache-Control": cacheControl },
       }));
       let result!: Promise<Response | undefined>;
@@ -141,6 +142,33 @@ describe("editor upgrades while the service worker stays installed", () => {
     expect(put).toHaveBeenCalledOnce();
     await expect(navigate("/index.html")).resolves.toBe("new editor");
   });
+
+  it.each(["html", "offline", "late write", "success"])(
+    "checks requests already in flight when the editor signals ready (%s)", async outcome => {
+      const { navigate, ready, fetchScript, put } = navigationCache();
+      await navigate("/", new Response("new editor", { headers: { "Content-Type": "text/html" } }), "tab");
+      let respond!: (response: Response) => void;
+      let abort!: (reason: Error) => void;
+      const pending = new Promise<Response>((resolve, reject) => { respond = resolve; abort = reject; });
+      const script = fetchScript("tab", "public", pending);
+      const confirming = ready("tab");
+      // A second bundle may finish evaluating before this module arrives.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const before = await navigate();
+      if (outcome === "offline") {
+        abort(new Error("offline"));
+        await expect(script).rejects.toThrow("offline");
+      } else {
+        if (outcome === "late write") put.mockRejectedValueOnce(new Error("quota exceeded"));
+        const type = outcome === "html" ? "text/html" : "application/javascript";
+        respond(new Response("editor", { headers: { "Content-Type": type } }));
+        await expect(script).resolves.toBe("editor");
+      }
+      await confirming;
+      expect(before).toBe("old editor");
+      await expect(navigate()).resolves.toBe(outcome === "success" ? "new editor" : "old editor");
+    },
+  );
 
   it("serves the editor immediately but waits for pending module writes to promote the offline shell", async () => {
     const { navigate, ready, fetchScript, put } = navigationCache();

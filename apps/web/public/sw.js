@@ -96,7 +96,7 @@ function saveAfterStartup(event, response) {
   const id = event.resultingClientId;
   if (id) {
     if (pendingShells.size >= 4) pendingShells.delete(pendingShells.keys().next().value);
-    pendingShells.set(id, { response, writes: new Set(), failed: false });
+    pendingShells.set(id, { response, work: new Set(), failed: false });
   } else {
     // Older engines do not expose a client ID for the navigation.
     event.waitUntil(saveShell(response));
@@ -109,6 +109,13 @@ function saveShell(response) {
     .catch(() => undefined);
 }
 
+function trackBuildWork(pending, task) {
+  if (!pending) return;
+  const settled = task.then(() => {}, () => { pending.failed = true; });
+  pending.work.add(settled);
+  settled.then(() => pending.work.delete(settled));
+}
+
 function confirmStartup(event) {
   const id = event.source?.id;
   const pending = pendingShells.get(id);
@@ -116,7 +123,9 @@ function confirmStartup(event) {
   event.waitUntil((async () => {
     // Serving an online request never waits on cache storage. An immediate
     // offline navigation can still use the previous shell while writes finish.
-    await Promise.all(pending.writes);
+    // A preload can still be in flight when another part of the module
+    // graph signals readiness. Each response can start a new cache write.
+    while (pending.work.size) await Promise.all(pending.work);
     if (pendingShells.get(id) !== pending) return;
     if (pending.failed) {
       pendingShells.delete(id);
@@ -283,76 +292,73 @@ self.addEventListener("fetch", (event) => {
       /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname);
     const immutable = buildFile && request.cache === "default";
     const usable = (response) => !buildFile || isBuildResponse(url.pathname, response);
-    event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse && usable(cachedResponse)) {
-          // Vite gives changed modules a new URL. No revalidation per chunk.
-          if (immutable) return cachedResponse;
-          // Return cached response and update cache in background
-          event.waitUntil(
-            fetch(request)
-              .then((networkResponse) => {
-                if (networkResponse.ok && usable(networkResponse)) {
-                  return caches.open(DYNAMIC_CACHE_NAME)
-                    .then((cache) => cache.put(request, networkResponse));
-                }
-              })
-              .catch(() => {
-                // Network failed, but we have cache - that's fine
-              })
-          );
-          return cachedResponse;
-        }
+    const pending = buildFile && pendingShells.get(event.clientId);
+    const result = caches.match(request).then((cachedResponse) => {
+      if (cachedResponse && usable(cachedResponse)) {
+        // Vite gives changed modules a new URL. No revalidation per chunk.
+        if (immutable) return cachedResponse;
+        // Return cached response and update cache in background
+        event.waitUntil(
+          fetch(request)
+            .then((networkResponse) => {
+              if (networkResponse.ok && usable(networkResponse)) {
+                return caches.open(DYNAMIC_CACHE_NAME)
+                  .then((cache) => cache.put(request, networkResponse));
+              }
+            })
+            .catch(() => {
+              // Network failed, but we have cache - that's fine
+            })
+        );
+        return cachedResponse;
+      }
 
-        // Heal previously cached fallbacks on this navigation. A normal
-        // fetch could find the same bad response in the HTTP cache.
-        const reload = () => fetch(request, { cache: "reload" });
-        let response;
-        if (cachedResponse) {
-          response = reload();
-        } else if (immutable && request.destination === "") {
-          // An initial prefetch can use the browser cache. A miss must
-          // preserve the original request headers for Vary: Origin.
-          response = fetch(request, { mode: "same-origin", cache: "only-if-cached" })
-            .then((hit) => {
-              if (!hit.ok) return fetch(request);
-              return usable(hit) ? hit : reload();
-            }, () => fetch(request));
-        } else {
-          response = fetch(request);
+      // Heal previously cached fallbacks on this navigation. A normal
+      // fetch could find the same bad response in the HTTP cache.
+      const reload = () => fetch(request, { cache: "reload" });
+      let response;
+      if (cachedResponse) {
+        response = reload();
+      } else if (immutable && request.destination === "") {
+        // An initial prefetch can use the browser cache. A miss must
+        // preserve the original request headers for Vary: Origin.
+        response = fetch(request, { mode: "same-origin", cache: "only-if-cached" })
+          .then((hit) => {
+            if (!hit.ok) return fetch(request);
+            return usable(hit) ? hit : reload();
+          }, () => fetch(request));
+      } else {
+        response = fetch(request);
+      }
+      return response.then((networkResponse) => {
+        if (networkResponse.ok && usable(networkResponse)) {
+          const responseClone = networkResponse.clone();
+          const saving = caches.open(DYNAMIC_CACHE_NAME)
+            .then((cache) => cache.put(request, responseClone))
+            .catch(() => { if (pending) pending.failed = true; });
+          trackBuildWork(pending, saving);
+          event.waitUntil(saving);
+        } else if (pending) {
+          pending.failed = true;
         }
-        return response.then((networkResponse) => {
-          const pending = buildFile && pendingShells.get(event.clientId);
-          if (networkResponse.ok && usable(networkResponse)) {
-            const responseClone = networkResponse.clone();
-            const saving = caches.open(DYNAMIC_CACHE_NAME)
-              .then((cache) => cache.put(request, responseClone))
-              .catch(() => { if (pending) pending.failed = true; });
-            if (pending) {
-              pending.writes.add(saving);
-              saving.then(() => pending.writes.delete(saving));
-            }
-            event.waitUntil(saving);
-          } else if (pending) {
-            pending.failed = true;
-          }
-          return networkResponse;
-        }, async (error) => {
-          // A first-visit fetch has no Origin header. Module and font requests
-          // send the page origin, so Vary: Origin can hide that cached copy.
-          // Only retry the public, same-origin asset after a network failure.
-          if (url.origin === self.location.origin &&
-              request.headers.get("Origin") === url.origin &&
-              !url.search &&
-              /^\/(?:assets\/[\w.-]+\.(?:js|css)|fonts\/[\w.-]+\.(?:css|woff2?))$/.test(url.pathname)) {
-            const cache = await caches.open(DYNAMIC_CACHE_NAME);
-            const saved = await cache.match(request.url);
-            if (saved?.headers.get("Vary")?.trim().toLowerCase() === "origin" && usable(saved)) return saved;
-          }
-          throw error;
-        });
-      })
-    );
+        return networkResponse;
+      }, async (error) => {
+        // A first-visit fetch has no Origin header. Module and font requests
+        // send the page origin, so Vary: Origin can hide that cached copy.
+        // Only retry the public, same-origin asset after a network failure.
+        if (url.origin === self.location.origin &&
+            request.headers.get("Origin") === url.origin &&
+            !url.search &&
+            /^\/(?:assets\/[\w.-]+\.(?:js|css)|fonts\/[\w.-]+\.(?:css|woff2?))$/.test(url.pathname)) {
+          const cache = await caches.open(DYNAMIC_CACHE_NAME);
+          const saved = await cache.match(request.url);
+          if (saved?.headers.get("Vary")?.trim().toLowerCase() === "origin" && usable(saved)) return saved;
+        }
+        throw error;
+      });
+    });
+    trackBuildWork(pending, result);
+    event.respondWith(result);
     return;
   }
 
