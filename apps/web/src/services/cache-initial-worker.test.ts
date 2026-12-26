@@ -18,15 +18,16 @@ function loadWorker(
   {
     header = origin, vary = "Origin", online = false, full = false,
     cache = "default" as Request["cache"], destination = "", authenticated = false, lookup = "hit",
+    cachedType = "",
   } = {},
 ) {
-  const saved = new Response("module", { headers: { Vary: vary } });
+  const saved = new Response("module", { headers: { Vary: vary, "Content-Type": cachedType } });
   const match = vi.fn().mockResolvedValue(saved);
   const put = vi.fn(async () => {
     if (full) throw new Error("quota exceeded");
   });
   const caches = {
-    match: vi.fn().mockResolvedValue(undefined),
+    match: vi.fn().mockResolvedValue(cachedType ? saved : undefined),
     open: vi.fn().mockResolvedValue({ match, put }),
   };
   const fetch = vi.fn(async (_input: Request, options?: { cache?: string }) => {
@@ -62,7 +63,103 @@ function loadWorker(
   return { request, result, saved, match, put, background, fetch };
 }
 
+describe("editor upgrades while the service worker stays installed", () => {
+  function navigationCache() {
+    const saved = new Map([
+      ["/", "old editor"],
+      ["/index.html", "old editor"],
+    ]);
+    const key = (request: Request | string) =>
+      typeof request === "string" ? request : new URL(request.url).pathname;
+    const match = async (request: Request | string) => {
+      const body = saved.get(key(request));
+      return body && new Response(body);
+    };
+    const put = vi.fn(async (request: Request | string, response: Response) => {
+      saved.set(key(request), await response.text());
+    });
+    const caches = { match, open: async () => ({ match, put }) };
+    let handle!: (event: FetchEvent) => void;
+    const self = {
+      location: { origin },
+      addEventListener(type: string, listener: typeof handle) {
+        if (type === "fetch") handle = listener;
+      },
+    };
+    const fetch = vi.fn(async (): Promise<Response> => { throw new Error("offline"); });
+    runInNewContext(source, { self, caches, fetch, URL, Response });
+    async function navigate(path = "/", network?: Response) {
+      if (network) fetch.mockResolvedValueOnce(network);
+      const request = new Request(new URL(path, origin));
+      Object.defineProperty(request, "mode", { value: "navigate" });
+      const background: Promise<unknown>[] = [];
+      let result!: Promise<Response | undefined>;
+      handle({
+        request,
+        respondWith: (response) => { result = response; },
+        waitUntil: (work) => { background.push(work); },
+      });
+      const response = await result;
+      await Promise.all(background);
+      return response?.text();
+    }
+    return { navigate, put };
+  }
+
+  it("opens the last successful editor offline, including SPA fallbacks", async () => {
+    const { navigate } = navigationCache();
+    await navigate("/", new Response("current editor", { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    await expect(navigate("/", new Response("maintenance", { status: 503 }))).resolves.toBe("maintenance");
+    for (const url of ["/", "/index.html", "/project/missing"]) {
+      await expect(navigate(url)).resolves.toBe("current editor");
+    }
+  });
+
+  it("never replaces the working editor with private or non-HTML content", async () => {
+    const { navigate } = navigationCache();
+    await navigate("/", new Response("private", { headers: { "Content-Type": "text/html", "Cache-Control": "no-store" } }));
+    await navigate("/", new Response("not an editor"));
+    await expect(navigate()).resolves.toBe("old editor");
+  });
+
+  it("still serves the online editor if a cache write fails", async () => {
+    const { navigate, put } = navigationCache();
+    put.mockRejectedValueOnce(new Error("quota exceeded"));
+    await expect(navigate("/", new Response("current editor", { headers: { "Content-Type": "text/html" } }))).resolves.toBe("current editor");
+    expect(put).toHaveBeenCalledOnce();
+    await expect(navigate()).resolves.toBe("old editor");
+  });
+});
+
 describe("first-visit service worker responses", () => {
+  it.each([
+    ["/assets/main-BF4_CX12.js", "application/javascript"],
+    ["/assets/main-BF4_CX12.js", "text/javascript; charset=utf-8"],
+    ["/assets/editor-5klM-KK2.css", "text/css"],
+  ])("does not re-fetch an unchanged build asset on a warm visit to %s", async (path, cachedType) => {
+    const { result, saved, fetch, background } = loadWorker(path, { cachedType, online: true });
+    await expect(result).resolves.toBe(saved);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(background).toHaveLength(0);
+  });
+
+  it.each([
+    ["/assets/main.js", {}],
+    ["/assets/main-qMPLaa98.js?rev=2", {}],
+    ["/assets/main-qMPLaa98.js", { authenticated: true }],
+    ["/assets/main-qMPLaa98.js", { cache: "reload" }],
+    ["/assets/main-qMPLaa98.js", { cachedType: "text/html" }],
+    ["/assets/style-qMPLaa98.css", { cachedType: "text/javascript" }],
+    ["https://other.invalid/assets/main-qMPLaa98.js", {}],
+  ] as const)("continues revalidating %s with %o", async (path, options) => {
+    const { result, request, fetch, background } = loadWorker(path, {
+      cachedType: "application/javascript", ...options, online: true,
+    });
+    await result;
+    await Promise.all(background);
+    expect(fetch).toHaveBeenCalledWith(request);
+  });
+
   it.each(["/assets/main-BF4_CX12.js", "/assets/editor-5klM-KK2.css"])(
     "reuses the HTTP cache for a first-visit request for %s",
     async (path) => {

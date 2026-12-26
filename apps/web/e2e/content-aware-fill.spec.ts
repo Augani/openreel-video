@@ -37,7 +37,7 @@ function generate(withDisc = true): string {
 
 // Frame-exact: `select` counts decoded frames, so no seek / timestamp rounding can pick the neighbour.
 const decode = (file: string, frame: number): Buffer =>
-  execFileSync(E2E_FFMPEG, ["-v", "error", "-i", file, "-vf", `select=eq(n\\,${frame}),scale=${W}:${H}`, "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 64 * 1024 * 1024 });
+  execFileSync(E2E_FFMPEG, ["-v", "error", "-i", file, "-vf", `select=eq(n\\,${frame}),scale=${W}:${H}`, "-fps_mode", "passthrough", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 64 * 1024 * 1024 });
 
 const isOrange = (r: number, g: number, b: number): boolean => r > 170 && g > 55 && g < 160 && b < 100 && r - b > 100;
 function orange(buf: Buffer): { x: number; y: number; count: number } {

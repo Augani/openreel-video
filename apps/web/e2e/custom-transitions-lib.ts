@@ -190,7 +190,7 @@ export async function programGrid(page: Page, key: string, gx: number, gy: numbe
 export function exportGrid(mp4: string, frame: number, gx: number, gy: number): number[][] {
   const buf = execFileSync(
     "ffmpeg",
-    ["-v", "error", "-i", mp4, "-vf", `select=eq(n\\,${frame}),scale=${gx}:${gy}:flags=area`, "-vsync", "0", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    ["-v", "error", "-i", mp4, "-vf", `select=eq(n\\,${frame}),scale=${gx}:${gy}:flags=area`, "-fps_mode", "passthrough", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
     { maxBuffer: 64 * 1024 * 1024 },
   );
   expect(buf.length, `frame ${frame} decoded from ${mp4}`).toBe(gx * gy * 3);

@@ -41,7 +41,7 @@ function run(args: string[]): void {
 function rgbaFrames(src: string, from: number, to: number): Uint8Array[] {
   const out = execFileSync(
     ffmpeg,
-    ["-v", "error", "-i", src, "-vf", `select=between(n\\,${from}\\,${to - 1})`, "-vsync", "0", "-pix_fmt", "rgba", "-f", "rawvideo", "-"],
+    ["-v", "error", "-i", src, "-vf", `select=between(n\\,${from}\\,${to - 1})`, "-fps_mode", "passthrough", "-pix_fmt", "rgba", "-f", "rawvideo", "-"],
     { maxBuffer: 1 << 30 },
   );
   const size = W * H * 4;

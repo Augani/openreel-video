@@ -1,0 +1,53 @@
+name: Verify Windows installer
+description: Check the custom install folder, reinstall behavior, and editor features in the installed app.
+runs:
+  using: composite
+  steps:
+    - name: Install to a custom path and check the packaged resources
+      shell: pwsh
+      run: |
+        $setup = Get-ChildItem apps/desktop/release/OpenReel-*-x64.exe
+        if (@($setup).Count -ne 1) { throw "Expected one Windows installer" }
+        $destination = Join-Path $env:RUNNER_TEMP 'Custom folder\OpenReel'
+        # electron-builder reads /D through StdUtils. Keep the path and switch together.
+        $arguments = '/S /currentuser "/D={0}"' -f $destination
+        $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -PassThru -Wait
+        if ($process.ExitCode -ne 0) { throw "Installer failed ($($process.ExitCode))" }
+        $exe = Join-Path $destination 'OpenReel.exe'
+        if (-not (Test-Path -LiteralPath $exe)) {
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object DisplayName -Like 'OpenReel*' | Select-Object DisplayName, DisplayVersion, DisplayIcon | Out-Host
+          Get-ChildItem "$env:RUNNER_TEMP\Custom*", "$env:LOCALAPPDATA\Programs\OpenReel*" -Filter OpenReel.exe -Recurse -ErrorAction SilentlyContinue |
+            Select-Object FullName | Out-Host
+          throw "Installer did not create $exe"
+        }
+        if (Test-Path (Join-Path $destination 'resources/renderer/demos')) { throw "Web demos found in desktop app" }
+        $built = Get-FileHash -LiteralPath 'apps/desktop/release/win-unpacked/resources/app.asar'
+        $installed = Get-FileHash -LiteralPath (Join-Path $destination 'resources/app.asar')
+        if ($installed.Hash -ne $built.Hash) { throw "Installed app differs from the packaged build" }
+        "OPENREEL_SMOKE_EXECUTABLE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+    - name: Verify the next install reuses the chosen folder without a directory switch
+      shell: pwsh
+      run: |
+        $setup = Get-ChildItem apps/desktop/release/OpenReel-*-x64.exe
+        $initial = Get-FileHash -LiteralPath $env:OPENREEL_SMOKE_EXECUTABLE
+        $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S /currentuser' -PassThru -Wait
+        if ($process.ExitCode -ne 0) { throw "Reinstall failed ($($process.ExitCode))" }
+        $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+          Where-Object DisplayName -Like 'OpenReel*')
+        $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+        if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $version) { throw "Wrong version registered" }
+        $registered = ($entries[0].DisplayIcon -replace ',0$', '').Trim('"')
+        if ($registered -ne $env:OPENREEL_SMOKE_EXECUTABLE) { throw "Install path changed to $registered" }
+        if ((Get-FileHash -LiteralPath $registered).Hash -ne $initial.Hash) { throw "Executable changed on reinstall" }
+    - name: Import a clip and open the Inspector and AI assistant
+      shell: pwsh
+      run: node apps/desktop/scripts/smoke-editor.mjs
+    - name: Check installed startup and gray window recovery with the GPU disabled
+      shell: pwsh
+      run: node apps/desktop/scripts/smoke-recovery.mjs
+    - name: Verify early MCP catalog and tool calls
+      shell: pwsh
+      run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
+      env:
+        OPENREEL_ELECTRON_TEST: '1'
