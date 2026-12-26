@@ -58,3 +58,35 @@ describe("getVisibleClips selection pinning", () => {
     expect(visible.length).toBeLessThan(30);
   });
 });
+
+describe("overlay windows", () => {
+  const titles = Array.from({ length: 2000 }, (_, i) => ({
+    id: `title-${i}`, startTime: i * 2, duration: 1.5, text: String(i),
+  }));
+
+  it("bounds mounted rows while preserving the full selection and original objects", () => {
+    const all = titles.map(t => t.id);
+    const visible = getVisibleClips(titles, 100_000, 800, 100, all);
+    expect(visible.length).toBeLessThan(12);
+    expect(visible.find(item => item.id === "title-500")).toBe(titles[500]);
+    expect(visible).not.toContain(titles[0]);
+    expect(getVisibleClips(titles, 100_000, 800, 100, ["title-0"])).toContain(titles[0]);
+    expect(all).toHaveLength(2000);
+    expect(titles).toHaveLength(2000);
+  });
+
+  it("uses the graphic anchor for selection and the instance for gesture ownership", () => {
+    const bars = titles.map((instance, i) => ({ instance, anchorId: `anchor-${i}` }));
+    const release = pinTimelineClip(bars[400].instance.id);
+    try {
+      const shown = getVisibleClips(bars, 0, 800, 100, [bars[100].anchorId]);
+      expect(shown).toContain(bars[0]);
+      expect(shown).toContain(bars[100]);
+      expect(shown).toContain(bars[400]);
+      expect(shown).not.toContain(bars[401]);
+    } finally {
+      release();
+    }
+    expect(getVisibleClips(bars, 0, 800, 100)).not.toContain(bars[400]);
+  });
+});

@@ -1,4 +1,5 @@
 import { useT } from "@openreel/i18n/react";
+import { useTimelineClipPin } from "./useTimelineClipPin";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@openreel/ui";
 import { useTimelineTouchGesture, listenTimelineGesture } from "./touch-gestures";
@@ -27,6 +28,7 @@ export const AdjustmentLayerTimelineItem: React.FC<AdjustmentLayerTimelineItemPr
   const t = useT();
   const touchGesture = useTimelineTouchGesture();
   const [gesture, setGesture] = useState<"move" | "left" | "right" | null>(null);
+  useTimelineClipPin(layer.id, gesture !== null);
   const startRef = useRef({ x: 0, startTime: 0, duration: 0 });
 
   const commitTiming = useCallback((startTime: number, duration: number) => {

@@ -1,5 +1,9 @@
 import type { Clip } from "@openreel/core";
 
+type TimedItem = Pick<Clip, "id" | "startTime" | "duration">;
+// Essential Graphics use the instance's timing but select its anchor layer.
+type GraphicBar = { instance: TimedItem; anchorId: string };
+
 /**
  * Clips that must stay mounted while a pointer gesture (drag/trim) is in
  * progress. A dragged clip keeps its authored startTime until drop, so scrolling
@@ -27,17 +31,17 @@ export const MAX_MOUNTED_OFFSCREEN_SELECTION = 32;
 
 /**
  * Clips intersecting the scrolled viewport plus half a viewport of lookahead per
- * side. Selected and pinned clips always stay mounted. Unknown viewport width
- * disables culling so first paint never drops clips.
+ * side. Keep active gestures and small selections mounted. Unknown viewport
+ * width disables culling so first paint never drops clips.
  */
-export function getVisibleClips(
-  clips: readonly Clip[],
+export function getVisibleClips<T extends TimedItem | GraphicBar>(
+  clips: readonly T[],
   scrollX: number,
   viewportWidth: number,
   pixelsPerSecond: number,
   selectedClipIds: readonly string[] = [],
   overscan = viewportWidth / 2,
-): Clip[] {
+): T[] {
   if (viewportWidth <= 0 || pixelsPerSecond <= 0 || clips.length === 0) {
     return clips.slice();
   }
@@ -47,10 +51,12 @@ export function getVisibleClips(
     selectedClipIds.length > 0 && selectedClipIds.length <= MAX_MOUNTED_OFFSCREEN_SELECTION
       ? new Set(selectedClipIds)
       : null;
-  return clips.filter((clip) => {
+  return clips.filter((item: TimedItem | GraphicBar) => {
+    const clip = "startTime" in item ? item : item.instance;
     const left = clip.startTime * pixelsPerSecond;
     const right = left + clip.duration * pixelsPerSecond;
     if (right >= from && left <= to) return true;
-    return (keepSelected?.has(clip.id) ?? false) || pinnedClipIds.has(clip.id);
+    const selectionId = "startTime" in item ? clip.id : item.anchorId;
+    return (keepSelected?.has(selectionId) ?? false) || pinnedClipIds.has(clip.id);
   });
 }
