@@ -19,9 +19,10 @@ interface FrameLike {
 }
 
 interface DocumentLike {
+  readonly readyState: "loading" | "interactive" | "complete";
   body: { appendChild(node: never): unknown } | null;
   createElement(tag: "iframe"): FrameLike;
-  addEventListener(type: "DOMContentLoaded", listener: () => void, options?: { once: boolean }): void;
+  addEventListener(type: "readystatechange", listener: () => void, options?: { once: boolean }): void;
 }
 
 export function insertAudioWarmFrame(doc: DocumentLike, schedule: (fn: () => void, ms: number) => unknown = setTimeout): void {
@@ -41,8 +42,12 @@ export function insertAudioWarmFrame(doc: DocumentLike, schedule: (fn: () => voi
   }
 }
 
-/** Inserts the frame at DOMContentLoaded (about 90 ms into the page), the earliest the body exists. */
+/** Start discovery once parsing finishes, before the renderer's deferred modules finish evaluating. */
 export function installAudioWarmFrame(doc: DocumentLike, argv: readonly string[], flag: string): void {
   if (!argv.includes(flag)) return;
-  doc.addEventListener("DOMContentLoaded", () => insertAudioWarmFrame(doc), { once: true });
+  if (doc.readyState === "loading") {
+    doc.addEventListener("readystatechange", () => insertAudioWarmFrame(doc), { once: true });
+  } else {
+    insertAudioWarmFrame(doc);
+  }
 }

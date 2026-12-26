@@ -6,6 +6,7 @@ import path from "path";
 import { stripFfmpegPlugin } from "./vite-plugins/strip-ffmpeg";
 import { pruneFontsPlugin } from "./vite-plugins/prune-fonts";
 import { desktopPreloadPlugin } from "./vite-plugins/desktop-preload";
+import { desktopUiChunk } from "./vite-plugins/desktop-ui-chunks";
 import { ortRuntimePlugin } from "./vite-plugins/ort-runtime";
 
 const isDesktop = process.env.OPENREEL_DESKTOP === "1";
@@ -13,16 +14,6 @@ const workerRevision = createHash("sha256")
   .update(readFileSync(path.resolve(__dirname, "public/sw.js")))
   .digest("hex")
   .slice(0, 16);
-
-/**
- * Desktop: the small @openreel/ui components the welcome entry does not use (dialog, dropdown-menu, tabs, slider, toggle, card,
- * input, ...) are shared by the editor and by lazy panels. Each is tiny, so Rollup folded every one into whichever lazy chunk
- * it fell next to (the collaboration session, the watch-folder panel, the plugin manager, the tour, the AI connection status),
- * and the editor then pulled all of those chunks in for one ui component. One chunk of their own keeps those features lazy.
- * Left out: what the entry itself uses (alert, button, label, progress, switch, tooltip) and what imports framer-motion
- * (collapsible, context-menu, select), which must not be dragged onto the entry's path.
- */
-const DESKTOP_SHARED_UI = /\/packages\/ui\/src\/(components\/(?!(alert|button|label|progress|switch|tooltip|collapsible|context-menu|select)\.tsx$)[^/]+\.tsx|lib\/pointer-lock\.ts)$/;
 
 function desktopHtmlPlugin() {
   return {
@@ -101,6 +92,13 @@ export default defineConfig({
           if (/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return "react";
           if (id.includes("node_modules/zustand")) return "zustand";
           if (id.includes("node_modules/three")) return "three";
+          // The class-name helpers shared by every ui component stay with react: otherwise Rollup moves them into ui-components,
+          // which then imports the entry chunk back (a cycle) or the entry imports the ui chunk for them.
+          if (isDesktop && (id.includes("node_modules/clsx") || id.includes("node_modules/tailwind-merge") || id.includes("node_modules/class-variance-authority") || id.endsWith("/packages/ui/src/lib/utils.ts"))) return "react";
+          if (isDesktop) {
+            const ui = desktopUiChunk(id);
+            if (ui) return ui;
+          }
           if (id.includes("node_modules/@radix-ui")) return "radix";
           // Icons are shared by the welcome screen, the editor and a dozen lazy dialogs, so Rollup
           // gave each shared icon its own ~400 byte chunk (20+ requests, 8 of them on the welcome
@@ -125,18 +123,6 @@ export default defineConfig({
           // Keep shared geometry and mask math together. The 2D engines need
           // these helpers without pulling in the three.js renderers.
           if (isDesktop && /\/packages\/core\/src\/(?:graphics\/shape-path|motion\/motion-object-sampling|motion\/motion-render-quality|video\/clip-iris|video\/object-mask\/raster-ops)\.ts$/.test(id)) return "render-geometry";
-          // Share editor controls and workspace state directly. Otherwise Rollup
-          // puts them inside the recovery dialog, watch folders and guided tour,
-          // which then load when opening a blank project.
-          if (isDesktop && (
-            /\/packages\/ui\/src\/components\/(collapsible|context-menu|select)\.tsx$/.test(id) ||
-            id.endsWith("/stores/editor-workspace-store.ts") ||
-            id.endsWith("/components/onboarding/pro/preset-caption.ts")
-          )) return "editor-controls";
-          if (isDesktop && DESKTOP_SHARED_UI.test(id)) return "ui-components";
-          // The class-name helpers shared by every ui component stay with react: otherwise Rollup moves them into ui-components,
-          // which then imports the entry chunk back (a cycle) or the entry imports the ui chunk for them.
-          if (isDesktop && (id.includes("node_modules/clsx") || id.includes("node_modules/tailwind-merge") || id.includes("node_modules/class-variance-authority") || id.endsWith("/packages/ui/src/lib/utils.ts"))) return "react";
         },
       },
     },

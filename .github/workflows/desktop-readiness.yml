@@ -8,6 +8,9 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/vite-plugins/desktop-ui-chunks*'
+      - 'apps/web/scripts/check-bundle-size.mjs'
       # The renderer half of the desktop features lives here: native export/smart render, the
       # export engine and its planner, desktop ingest/proxies and the Electron bridge types.
       - 'packages/core/src/export/**'
@@ -20,6 +23,9 @@ on:
     branches: [feat/ios-app, main]
     paths:
       - 'apps/desktop/**'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/vite-plugins/desktop-ui-chunks*'
+      - 'apps/web/scripts/check-bundle-size.mjs'
       # The renderer half of the desktop features lives here: native export/smart render, the
       # export engine and its planner, desktop ingest/proxies and the Electron bridge types.
       - 'packages/core/src/export/**'
@@ -76,6 +82,15 @@ jobs:
         run: pnpm --filter @openreel/desktop typecheck
       - name: Test desktop
         run: pnpm --filter @openreel/desktop test:run
+      # Measure the shipping renderer once. The macOS integration build
+      # below enables the E2E hook, which changes Rollup's module graph.
+      - name: Check desktop startup bundle
+        if: runner.os == 'Linux'
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          pnpm --filter @openreel/desktop build:renderer
+          pnpm --filter @openreel/desktop bundle:budget
 
   # Real Electron + real ffmpeg. Everything here runs headless on a hosted macOS runner (they have a
   # window server, so no xvfb) and needs no GPU: the editor falls back to Canvas2D and the suites

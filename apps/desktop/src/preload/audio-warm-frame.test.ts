@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insertAudioWarmFrame, installAudioWarmFrame } from "./audio-warm-frame";
 
 function fakeDocument(body: boolean) {
@@ -26,18 +26,22 @@ function fakeDocument(body: boolean) {
     appended,
     listeners,
     doc: {
+      readyState: "loading" as "loading" | "interactive" | "complete",
       body: body ? { appendChild: (node: unknown) => appended.push(node) } : null,
       createElement: () => frame,
-      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      addEventListener: vi.fn((type: string, listener: () => void) => listeners.set(type, listener)),
     },
   };
 }
 
 describe("audio warm frame", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("embeds a sandboxed, hidden page of the warm scheme and removes it after it has loaded", () => {
     const { doc, frame, appended } = fakeDocument(true);
     const timers: Array<[() => void, number]> = [];
-    insertAudioWarmFrame(doc as never, (fn, ms) => timers.push([fn, ms]));
+    insertAudioWarmFrame(doc, (fn, ms) => timers.push([fn, ms]));
     expect(frame.src).toBe("openreel-warm://audio/warm.html");
     expect(frame.attrs.sandbox).toBe("allow-scripts");
     expect(frame.attrs["aria-hidden"]).toBe("true");
@@ -53,17 +57,37 @@ describe("audio warm frame", () => {
 
   it("does nothing without a body and never throws", () => {
     const { doc, appended } = fakeDocument(false);
-    expect(() => insertAudioWarmFrame(doc as never, vi.fn())).not.toThrow();
+    expect(() => insertAudioWarmFrame(doc, vi.fn())).not.toThrow();
     expect(appended).toEqual([]);
-    expect(() => insertAudioWarmFrame({ body: {}, createElement: () => { throw new Error("boom"); } } as never, vi.fn())).not.toThrow();
+    const broken = fakeDocument(true);
+    broken.doc.createElement = () => { throw new Error("boom"); };
+    expect(() => insertAudioWarmFrame(broken.doc, vi.fn())).not.toThrow();
+    expect(broken.appended).toHaveLength(0);
   });
 
-  it("only waits for DOMContentLoaded when the window asked for the warm-up", () => {
+  it.each(["loading", "interactive", "complete"] as const)("ignores windows without the flag when %s", (readyState) => {
     const off = fakeDocument(true);
-    installAudioWarmFrame(off.doc as never, ["electron"], "--openreel-audio-warm");
+    off.doc.readyState = readyState;
+    installAudioWarmFrame(off.doc, ["electron"], "--openreel-audio-warm");
     expect(off.listeners.size).toBe(0);
+    expect(off.appended).toHaveLength(0);
+  });
+
+  it("starts once as the document becomes interactive", () => {
     const on = fakeDocument(true);
-    installAudioWarmFrame(on.doc as never, ["electron", "--openreel-audio-warm"], "--openreel-audio-warm");
-    expect(on.listeners.has("DOMContentLoaded")).toBe(true);
+    installAudioWarmFrame(on.doc, ["electron", "--openreel-audio-warm"], "--openreel-audio-warm");
+    expect(on.appended).toHaveLength(0);
+    expect(on.doc.addEventListener).toHaveBeenCalledWith("readystatechange", expect.any(Function), { once: true });
+    on.doc.readyState = "interactive";
+    on.listeners.get("readystatechange")!();
+    expect(on.appended).toEqual([on.frame]);
+  });
+
+  it.each(["interactive", "complete"] as const)("starts immediately if the document is already %s", (readyState) => {
+    const { doc, listeners, appended, frame } = fakeDocument(true);
+    doc.readyState = readyState;
+    installAudioWarmFrame(doc, ["--warm"], "--warm");
+    expect(listeners.size).toBe(0);
+    expect(appended).toEqual([frame]);
   });
 });
