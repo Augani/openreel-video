@@ -101,7 +101,8 @@ export function CollaborationDialog() {
     </p>
   ) : inviteServer && inviteServer !== OPENREEL_CLOUD_URL ? (
     <p className="rounded-md border border-border bg-status-warning/10 px-3 py-2 text-xs" data-testid="collab-invite-server">
-      {t("This invite connects to a different server:")} <strong>{inviteServer}</strong>.{" "}
+      {t("Collaboration server")}
+      <strong className="my-1 block break-all">{inviteServer}</strong>
       {t("Only join if you trust it. Your edits will be sent there.")}
     </p>
   ) : null;
