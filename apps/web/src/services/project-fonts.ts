@@ -13,7 +13,12 @@ export function googleFontStylesheetUrl(family: string): string | null {
 }
 
 export function isBundledFontFamily(family: string): boolean {
-  return initialFamilies.has(family);
+  // Desktop ships every catalog face (see prune-fonts). Keep stylesheet
+  // references in packages created on the web for portable, on-demand use.
+  return initialFamilies.has(family) || (
+    typeof window !== "undefined" && window.openreel?.platform === "desktop" &&
+    Object.hasOwn(GOOGLE_FONT_SPECS, family)
+  );
 }
 
 function loadStylesheet(family: string): Promise<void> {

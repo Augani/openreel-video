@@ -63,6 +63,15 @@ describe("font consent and downloads", () => {
     expect(pickFontUrl("@font-face {src: url(" + url + ")}")).toBeNull();
   });
 
+  it("does not download a second copy of a catalog family", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    for (const family of ["Poppins", "DM sans", "roboto", "INTER"]) {
+      await expect(downloadGoogleFont(family)).rejects.toThrow(/bundled/i);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("does not send URL parameters masquerading as a family", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);

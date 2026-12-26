@@ -329,6 +329,17 @@ function projectUsing(families: string[]) {
 }
 
 describe("planProjectFonts", () => {
+  it("reports locally packaged families to the desktop assistant without a remote stylesheet", async () => {
+    vi.stubGlobal("window", { openreel: { platform: "desktop" } });
+    const plan = await planProjectFonts(projectUsing(["Poppins", "Bangers", "My System Font"]), async () => null);
+    expect(plan.entries.map(({ family, status, url }) => [family, status, url])).toEqual([
+      ["Bangers", "bundled", undefined],
+      ["My System Font", "system", undefined],
+      ["Poppins", "bundled", undefined],
+    ]);
+    expect(plan.payloads.size).toBe(0);
+  });
+
   it("embeds permitted user fonts, excludes and reports restricted ones, records web fonts by URL", async () => {
     const files: Record<string, ArrayBuffer> = {
       "Brand Open": makeSfnt(0),

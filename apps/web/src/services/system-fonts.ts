@@ -4,7 +4,7 @@ import {
   isCustomFontRegistered,
   registerEmbeddedFont,
 } from "../components/editor/inspector/font-options";
-import { isBundledFontFamily } from "./project-fonts";
+import { GOOGLE_FONT_SPECS } from "./font-catalog";
 
 interface LocalFontData { family: string }
 type QueryLocalFonts = () => Promise<LocalFontData[]>;
@@ -120,7 +120,8 @@ async function readLimited(response: Response, maxSize: number, type: RegExp): P
 /** Explicit download only. No project text is sent to the font service. */
 export async function downloadGoogleFont(input: string, signal?: AbortSignal): Promise<string> {
   const family = normalizeGoogleFamily(input);
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} .-]{0,79}$/u.test(family) || isBundledFontFamily(family)) {
+  const inCatalog = Object.keys(GOOGLE_FONT_SPECS).some(name => name.toLowerCase() === family.toLowerCase());
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .-]{0,79}$/u.test(family) || inCatalog) {
     throw new Error("Invalid or bundled font family");
   }
   const request = { signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" } as const;
