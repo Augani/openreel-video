@@ -55,7 +55,7 @@ export interface Store {
   // submissions
   putSubmission(s: Submission): Promise<void>;
   getSubmission(id: string): Promise<Submission | undefined>;
-  listSubmissions(state?: string): Promise<Submission[]>;
+  listSubmissionsByCreator(creatorId: string, state?: string): Promise<Submission[]>;
   // installs
   install(userId: string, assetId: string): Promise<void>;
   isInstalled(userId: string, assetId: string): Promise<boolean>;
