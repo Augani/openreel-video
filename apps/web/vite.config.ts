@@ -111,6 +111,10 @@ export default defineConfig({
           // shell's WindowControls, and the welcome screen then statically imported the whole export
           // engine through it. A chunk of its own keeps the shell's closure small.
           if (isDesktop && id.includes("/components/editor/inspector/multicam-workflow")) return "multicam-workflow";
+          // The media queue is shared by the asset panel and chat. Letting Rollup
+          // coalesce it shifts the audio selector and its Radix dependencies
+          // into the welcome screen. Keep the queue with the editor requests.
+          if (isDesktop && id.endsWith("/services/import-batch-queue.ts")) return "media-import-queue";
           // Desktop: Vite's dynamic-import helper (__vitePreload) is imported by every chunk that has a dynamic import. Left to Rollup
           // it lands in whichever manual chunk happens to contain a module with a dynamic import (it was the agent text tools chunk,
           // then the three.js renderers), and the whole app, the entry first, then statically imports that chunk for the helper.
