@@ -22,6 +22,7 @@
  *   VITE_OPENREEL_E2E=1 pnpm --filter @openreel/desktop build
  * Usage: node scripts/perf-playback.mjs [--root <checkout>] [--label name] [--out file.json]
  *          [--only playback,scrub,interact,open,memory] [--play-seconds 30] [--scrubs 20] [--runs 1]
+ *          [--hd] (1080p sources in place of UHD) [--live-only] (disable idle rendering and cached playback)
  *          [--media-dir dir] [--keep-media] [--profile]   (--profile: renderer CPU profile of the full-res pass)
  */
 import { createRequire } from "node:module";
@@ -67,7 +68,11 @@ const { _electron } = (() => {
   return require(path.join(pnpmDir, dir, "node_modules/playwright"));
 })();
 
-const mediaDir = path.resolve(opt("media-dir", path.join(os.tmpdir(), "orperf-playback-media")));
+const hd = flag("hd");
+const liveOnly = flag("live-only");
+if (liveOnly && flag("idle-prefill")) throw new Error("Choose either --live-only or --idle-prefill");
+const sourceSize = hd ? "1920x1080" : "3840x2160";
+const mediaDir = path.resolve(opt("media-dir", path.join(os.tmpdir(), hd ? "orperf-playback-hd-media" : "orperf-playback-media")));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "orperf-playback-run-"));
 const log = (...a) => console.error(`[perf-playback ${label}]`, ...a);
 const loadSamples = [];
@@ -76,6 +81,12 @@ const sampleLoad = () => { const v = Math.round(os.loadavg()[0] * 100) / 100; lo
 // ---------------------------------------------------------------------------------------------- media
 
 const CLIP_SECONDS = 36;
+const prefix = hd ? "hd" : "uhd";
+const fixtures = {
+  h264_30: prefix + "-h264-30.mp4", h264_60: prefix + "-h264-60.mp4",
+  hevc_30: prefix + "-hevc-30.mp4", hevc_60: prefix + "-hevc-60.mp4",
+  prores: "hd-prores422-25.mov", bed: "bed-48k.wav",
+};
 function encoders() {
   return execFileSync(ffmpeg, ["-hide_banner", "-encoders"], { encoding: "utf8" });
 }
@@ -86,21 +97,21 @@ function ensureMedia() {
   const have = (name) => new RegExp(`\\s${name}\\s`).test(enc);
   const src = (size, fps, t, extra = "") => ["-f", "lavfi", "-i", `testsrc2=s=${size}:r=${fps},noise=alls=10:allf=t${extra}`, "-t", String(t)];
   const specs = [
-    { name: "uhd-h264-30.mp4", args: [...src("3840x2160", 30, CLIP_SECONDS), "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-b:v", "40M", "-pix_fmt", "yuv420p"] },
-    { name: "uhd-h264-60.mp4", args: [...src("3840x2160", 60, CLIP_SECONDS, ",hue=h=60"), "-c:v", "libx264", "-preset", "ultrafast", "-g", "120", "-b:v", "60M", "-pix_fmt", "yuv420p"] },
+    { name: fixtures.h264_30, args: [...src(sourceSize, 30, CLIP_SECONDS), "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-b:v", hd ? "10M" : "40M", "-pix_fmt", "yuv420p"] },
+    { name: fixtures.h264_60, args: [...src(sourceSize, 60, CLIP_SECONDS, ",hue=h=60"), "-c:v", "libx264", "-preset", "ultrafast", "-g", "120", "-b:v", hd ? "15M" : "60M", "-pix_fmt", "yuv420p"] },
     {
-      name: "uhd-hevc-30.mp4",
-      args: [...src("3840x2160", 30, CLIP_SECONDS, ",hue=h=120"), ...(have("hevc_videotoolbox") ? ["-c:v", "hevc_videotoolbox", "-b:v", "30M"] : ["-c:v", "libx265", "-preset", "ultrafast", "-b:v", "30M"]), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"],
+      name: fixtures.hevc_30,
+      args: [...src(sourceSize, 30, CLIP_SECONDS, ",hue=h=120"), ...(have("hevc_videotoolbox") ? ["-c:v", "hevc_videotoolbox", "-b:v", hd ? "8M" : "30M"] : ["-c:v", "libx265", "-preset", "ultrafast", "-b:v", hd ? "8M" : "30M"]), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"],
     },
     {
-      name: "uhd-hevc-60.mp4",
-      args: [...src("3840x2160", 60, CLIP_SECONDS, ",hue=h=200"), ...(have("hevc_videotoolbox") ? ["-c:v", "hevc_videotoolbox", "-b:v", "45M"] : ["-c:v", "libx265", "-preset", "ultrafast", "-b:v", "45M"]), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"],
+      name: fixtures.hevc_60,
+      args: [...src(sourceSize, 60, CLIP_SECONDS, ",hue=h=200"), ...(have("hevc_videotoolbox") ? ["-c:v", "hevc_videotoolbox", "-b:v", hd ? "12M" : "45M"] : ["-c:v", "libx265", "-preset", "ultrafast", "-b:v", hd ? "12M" : "45M"]), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"],
     },
   ];
   if (have("prores_ks") || have("prores")) {
-    specs.push({ name: "hd-prores422-25.mov", args: [...src("1920x1080", 25, 24, ",hue=h=280"), "-c:v", have("prores_ks") ? "prores_ks" : "prores", "-profile:v", "2", "-pix_fmt", "yuv422p10le"] });
+    specs.push({ name: fixtures.prores, args: [...src("1920x1080", 25, 24, ",hue=h=280"), "-c:v", have("prores_ks") ? "prores_ks" : "prores", "-profile:v", "2", "-pix_fmt", "yuv422p10le"] });
   }
-  specs.push({ name: "bed-48k.wav", args: ["-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000", "-filter_complex", "[0][1]amerge=inputs=2", "-t", "40", "-c:a", "pcm_s16le"] });
+  specs.push({ name: fixtures.bed, args: ["-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000", "-filter_complex", "[0][1]amerge=inputs=2", "-t", "40", "-c:a", "pcm_s16le"] });
   for (const spec of specs) {
     const file = path.join(mediaDir, spec.name);
     if (fs.existsSync(file) && fs.statSync(file).size > 1e5) continue;
@@ -121,14 +132,15 @@ async function launch(userData) {
   });
   startSidecarSampler(app);
   const page = await app.firstWindow();
-  await page.addInitScript(([renderer, gradeRenderer]) => {
+  await page.addInitScript(([renderer, gradeRenderer, disableCache]) => {
     try {
+      if (disableCache) localStorage.setItem("openreel-render-cache-prefs", JSON.stringify({ idleRender: false }));
       if (renderer) localStorage.setItem("openreel-transition-renderer", renderer);
       if (gradeRenderer) localStorage.setItem("openreel-grade-renderer", gradeRenderer);
       localStorage.setItem("openreel-onboarding-complete", "true");
       localStorage.setItem("openreel-mograph-tour-complete", "true");
     } catch { /* storage unavailable */ }
-  }, [TRANSITION_RENDERER, GRADE_RENDERER]);
+  }, [TRANSITION_RENDERER, GRADE_RENDERER, liveOnly]);
   await page.reload();
   return { app, page, load };
 }
@@ -233,7 +245,7 @@ async function importMedia(page, files) {
 
 /** Builds the heavy timeline through the store: returns what was built (for the report) or throws. */
 async function buildTimeline(page) {
-  return page.evaluate(async ([tr, gradeEvery]) => {
+  return page.evaluate(async ([tr, gradeEvery, names]) => {
     const h = window.__openreelE2E;
     const st = () => h.project.getState();
     const media = (name) => st().project.mediaLibrary.items.find((m) => m.name === name);
@@ -251,10 +263,9 @@ async function buildTimeline(page) {
       for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) data.push(Math.min(1, (r / (size - 1)) * gain), (g / (size - 1)) * 0.96, Math.min(1, (b / (size - 1)) * (gain + 0.04)));
       return { data, size, intensity: 0.8 };
     };
-    const names = { h264_30: "uhd-h264-30.mp4", h264_60: "uhd-h264-60.mp4", hevc_30: "uhd-hevc-30.mp4", hevc_60: "uhd-hevc-60.mp4", prores: "hd-prores422-25.mov", bed: "bed-48k.wav" };
     const built = { videoClips: 0, effects: 0, transitions: 0, titles: 0, audioTracks: 0 };
 
-    // V1: three back-to-back 12 s cuts (4K H.264 30, 4K HEVC 30, 4K H.264 60) with two transitions.
+    // V1: three back-to-back 12 s cuts (H.264 30, HEVC 30, H.264 60) with two transitions.
     await st().addTrack("video", undefined, { trackId: "pb-v1", name: "V1" });
     const a = await place("pb-v1", names.h264_30, 0, 0, 12);
     const b = await place("pb-v1", names.hevc_30, 12, 0, 12);
@@ -268,7 +279,7 @@ async function buildTimeline(page) {
       if (t) built.transitions++;
     }
 
-    // V2: 4K HEVC 60 picture-in-picture for the whole 36 s, graded. V3: 4K H.264 60 from 6 s with a LUT. V4: ProRes 422.
+    // V2: HEVC 60 picture-in-picture for the whole 36 s, graded. V3: H.264 60 from 6 s with a LUT. V4: ProRes 422.
     await st().addTrack("video", undefined, { trackId: "pb-v2", name: "V2" });
     const v2 = await place("pb-v2", names.hevc_60, 0, 0, 36);
     await st().updateClipTransform(v2.id, { scale: { x: 0.45, y: 0.45 }, position: { x: 0.28, y: -0.25 }, opacity: 0.92 });
@@ -323,7 +334,7 @@ async function buildTimeline(page) {
     built.frameRate = st().project.settings.frameRate;
     built.size = `${st().project.settings.width}x${st().project.settings.height}`;
     return built;
-  }, [TRANSITION, GRADE_EVERY_CLIP]);
+  }, [TRANSITION, GRADE_EVERY_CLIP, fixtures]);
 }
 
 /**
@@ -424,6 +435,7 @@ async function playbackPass(app, page, quality, fps) {
   const cdp = flag("profile") && quality === "full" ? await page.context().newCDPSession(page) : null;
   if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 250 }); await cdp.send("Profiler.start"); }
   const gradeBefore = await page.evaluate(() => window.__openreelE2E.gradeChainStats?.() ?? null);
+  if (liveOnly) await page.evaluate(() => window.__openreelE2E.renderCache.setEnabled(false));
   await page.evaluate(() => { window.__openreelE2E.renderCache.resetTelemetry(); window.__perfMon.start(false); });
   const before = await procSnapshot(app);
   const sidecarBefore = new Map([...sidecarSeen].map(([pid, v]) => [pid, v.cpuMs]));
@@ -445,7 +457,11 @@ async function playbackPass(app, page, quality, fps) {
   let profile = null;
   if (cdp) { const { profile: p } = await cdp.send("Profiler.stop"); profile = topFunctions(p); await cdp.detach().catch(() => {}); }
   const entries = tele.entries.filter((e) => e.at >= startedAt && e.at <= endedAt);
-  const distinct = new Set(entries.map((e) => Math.round(e.time * fps)));
+  const cachedFrames = entries.filter((entry) => entry.source === "cache").length;
+  if (liveOnly && cachedFrames) throw new Error("Cached frames in a live-only run");
+  if (liveOnly && !entries.length) throw new Error("No live frames recorded");
+  // Count the sequence frame containing each time, as frameIndexAt does in the editor.
+  const distinct = new Set(entries.map((e) => Math.floor(e.time * fps + 1e-6)));
   const gaps = [];
   let worstGap = { ms: 0, atTimelineS: null };
   for (let i = 1; i < entries.length; i++) {
@@ -461,6 +477,8 @@ async function playbackPass(app, page, quality, fps) {
     // WebGPU grade chain activity during the pass (null: chain never created, i.e. the Canvas2D path rendered every frame).
     gradeChain: gradeAfter ? Object.fromEntries(["engine", "preview"].map((k) => [k, gradeAfter[k] ? { frames: gradeAfter[k].frames - (gradeBefore?.[k]?.frames ?? 0), fallbacks: gradeAfter[k].fallbacks - (gradeBefore?.[k]?.fallbacks ?? 0), readbacks: gradeAfter[k].readbacks, meanCpuMs: Math.round(gradeAfter[k].meanCpuMs * 1000) / 1000 } : null])) : null,
     ...analysis,
+    cachedFrames,
+    framesLogged: entries.length,
     frameGapP50Ms: r1(median(gaps)),
     frameGapP95Ms: r1(pct(gaps, 0.95)),
     frameGapMaxMs: r1(Math.max(0, ...gaps)),
@@ -693,6 +711,8 @@ async function main() {
   const final = all[all.length - 1];
   const out = {
     label,
+    sourceSize,
+    liveOnly,
     commit: opt("commit", null) ?? (() => { try { return execFileSync("git", ["-C", root, "rev-parse", "--short", "HEAD"]).toString().trim(); } catch { return "?"; } })(),
     env: { os: `${os.type()} ${os.release()} ${os.arch()}`, cpu: os.cpus()[0]?.model, cores: os.cpus().length, memGB: Math.round(os.totalmem() / 2 ** 30) },
     load: { samples: loadSamples, max: load, judgeBelow: LOAD_JUDGE_MAX },

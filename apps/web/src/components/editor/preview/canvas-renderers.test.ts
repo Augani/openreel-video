@@ -2,14 +2,46 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   drawFrameWithTransform,
   getAnimatedTransform,
+  getTransitionAtTime,
   renderShapeClipToCanvas,
   renderTextClipToCanvas,
 } from "./canvas-renderers";
 import { DEFAULT_TRANSFORM, type ClipTransform } from "./types";
-import { titleEngine, type Keyframe, type SVGClip, type TextClip } from "@openreel/core";
+import { getTransitionBridge } from "../../../bridges/transition-bridge";
+import { titleEngine, type Clip, type Keyframe, type SVGClip, type TextClip } from "@openreel/core";
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("getTransitionAtTime", () => {
+  it("uses the current clip index and resolves media only for transitions at the playhead", () => {
+    const bridge = getTransitionBridge();
+    vi.spyOn(bridge, "isInitialized").mockReturnValue(true);
+    vi.spyOn(bridge, "getTransitionsForTrack").mockReturnValue([
+      { id: "later", type: "crossfade", clipAId: "c", clipBId: "d", duration: 1, params: {} },
+      { id: "now", type: "crossfade", clipAId: "a", clipBId: "b", duration: 1, params: {} },
+    ]);
+    vi.spyOn(bridge, "isTimeInTransition").mockImplementation(t => t.id === "now");
+    vi.spyOn(bridge, "calculateProgress").mockReturnValue(0.5);
+    const clips = ["a", "b", "c", "d"].map((id, i) => ({
+      id, trackId: "v", mediaId: id, startTime: i, duration: 1, inPoint: 0, effects: [], keyframes: [],
+    }) as unknown as Clip);
+    const tracks = [{ id: "v", type: "video", clips }];
+    const byId = new Map(clips.map(c => [c.id, c]));
+    const reference = getTransitionAtTime(1, tracks);
+    const eligible = vi.fn(() => true);
+    const scan = vi.spyOn(clips, "find");
+    const result = getTransitionAtTime(1, tracks, eligible, byId);
+    expect(result).toMatchObject({ transitionId: "now", progress: 0.5, clipB: { id: "b" } });
+    expect(result).toEqual(reference);
+    expect(eligible.mock.calls).toEqual([[clips[0]], [clips[1]]]);
+    expect(scan).not.toHaveBeenCalled();
+
+    expect(getTransitionAtTime(1, tracks, clip => clip.id !== "b", byId)).toBeNull();
+    byId.set("b", { ...clips[1], trackId: "other" });
+    expect(getTransitionAtTime(1, tracks, eligible, byId)).toBeNull();
+  });
 });
 
 describe("getAnimatedTransform", () => {

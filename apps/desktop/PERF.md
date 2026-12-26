@@ -61,6 +61,20 @@ pnpm --filter @openreel/desktop perf:playback -- --only playback --profile   # +
 pnpm --filter @openreel/desktop perf:playback -- --root <other checkout>      # A/B against another built checkout
 ```
 
+Use the same generated media on both checkouts when comparing live playback. This example keeps
+the 20-track sequence, replaces the four 4K inputs with 1080p inputs, and turns off idle rendering
+and cache playback for both passes.
+
+```bash
+pnpm --filter @openreel/desktop perf:playback -- --hd --live-only --only playback,memory --keep-media --out hd.json
+```
+
+`--hd` uses a separate fixture directory (`$TMPDIR/orperf-playback-hd-media`). Omit it to run
+the original 4K workload. `--live-only` rejects `--idle-prefill`, missing paints and cache hits.
+Compare `presentedFrames` (distinct sequence frames) with `framesLogged` (all paints) and
+`cachedFrames`. The harness counts a timestamp inside a frame as that frame, matching preview
+and export. Older logs rounded to the nearest frame and may count different frames.
+
 | Part | What it is |
 |---|---|
 | media (ffmpeg, generated once into `--media-dir`, default `$TMPDIR/orperf-playback-media`, deleted afterwards unless `--keep-media`) | 4K H.264 30 and 60 fps, 4K HEVC 30 and 60 fps (VideoToolbox when present), 1080p ProRes 422 (`prores_ks`, skipped when the encoder is missing), a stereo bed; noisy test pattern so decoders do real work |

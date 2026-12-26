@@ -70,7 +70,42 @@ export interface LookaheadPlan {
   transitions: TransitionWarmTarget[];
 }
 
-export function planLookahead(input: LookaheadPlanInput): LookaheadPlan {
+interface ClipIndex {
+  byStart: LookaheadClip[];
+  position: Map<string, number>;
+}
+
+type TrackIndexes = WeakMap<readonly LookaheadClip[], ClipIndex>;
+
+/** Each edit replaces a track's clip array. Reuse the index for unchanged tracks within a playback session. */
+export function createLookaheadPlanner(): (input: LookaheadPlanInput) => LookaheadPlan {
+  const indexes: TrackIndexes = new WeakMap();
+  return (input) => planLookahead(input, indexes);
+}
+
+function indexClips(clips: readonly LookaheadClip[], indexes: TrackIndexes): ClipIndex {
+  const previous = indexes.get(clips);
+  if (previous) return previous;
+  const position = new Map<string, number>();
+  clips.forEach((clip, i) => position.set(clip.id, i));
+  const index = { byStart: [...clips].sort((a, b) => a.startTime - b.startTime), position };
+  indexes.set(clips, index);
+  return index;
+}
+
+/** First start strictly after the playhead. Seeking or looping backwards needs no special case. */
+function firstUpcoming(clips: readonly LookaheadClip[], time: number): number {
+  let low = 0;
+  let high = clips.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (clips[mid].startTime <= time) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function planLookahead(input: LookaheadPlanInput, indexes: TrackIndexes = new WeakMap()): LookaheadPlan {
   const horizon = input.horizonS ?? PLAYBACK_LOOKAHEAD_S;
   const { time } = input;
   const byClip = new Map<string, LookaheadTarget>();
@@ -83,16 +118,29 @@ export function planLookahead(input: LookaheadPlanInput): LookaheadPlan {
   };
 
   input.tracks.forEach((track, trackIndex) => {
-    if (track.hidden) return;
-    for (const clip of track.clips) {
+    if (track.hidden || track.clips.length === 0) return;
+    const { byStart, position } = indexClips(track.clips, indexes);
+    for (let i = firstUpcoming(byStart, time); i < byStart.length; i++) {
+      const clip = byStart[i];
+      if (clip.startTime - time > horizon) break;
       if (!input.isDecodable(clip)) continue;
       note({ clipId: clip.id, trackIndex, needAt: clip.startTime, reason: "start" });
     }
+
+    // A transition can bring in a clip beyond the search window. Read the live transition
+    // and media state, using the index only to locate both ends on this track.
     for (const transition of input.transitionsByTrack[trackIndex] ?? []) {
-      const clipA = track.clips.find((c) => c.id === transition.clipAId);
-      const clipB = transition.clipBId ? track.clips.find((c) => c.id === transition.clipBId) : undefined;
-      if (!clipA || !clipB || !input.isDecodable(clipA) || !input.isDecodable(clipB)) continue;
+      if (!transition.clipBId) continue;
+      const a = position.get(transition.clipAId);
+      const b = position.get(transition.clipBId);
+      if (a === undefined || b === undefined) continue;
+      const clipA = track.clips[a];
+      const clipB = track.clips[b];
       const { start } = input.transitionWindow(transition, clipA);
+      // Keep a transition already in progress when the incoming clip's own start is still
+      // ahead. Its earlier need point prevents the decoder being opened a second time.
+      if (start - time > horizon || (start <= time && clipB.startTime <= time)) continue;
+      if (!input.isDecodable(clipA) || !input.isDecodable(clipB)) continue;
       // The outgoing clip is on screen before the transition begins; only the incoming clip is pulled forward.
       if (start < clipB.startTime) note({ clipId: clipB.id, trackIndex, needAt: start, reason: "transition", transitionId: transition.id });
       if (start > time && start - time <= horizon) {
@@ -106,7 +154,13 @@ export function planLookahead(input: LookaheadPlanInput): LookaheadPlan {
     if (target.needAt <= time || target.needAt - time > horizon) byClip.delete(id);
   }
 
-  const clips = [...byClip.values()].sort((a, b) => a.needAt - b.needAt || a.trackIndex - b.trackIndex);
+  // The decoder budget can truncate a tie. Keep the original track order for simultaneous starts.
+  const clips = [...byClip.values()].sort((a, b) => {
+    const order = a.needAt - b.needAt || a.trackIndex - b.trackIndex;
+    if (order) return order;
+    const position = indexes.get(input.tracks[a.trackIndex].clips)!.position;
+    return position.get(a.clipId)! - position.get(b.clipId)!;
+  });
   transitions.sort((a, b) => a.needAt - b.needAt || a.trackIndex - b.trackIndex);
   return { clips, transitions };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, playbackSinkSize } from "./playback-sink-size";
+import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, nativeLayerPreviewWidth, playbackSinkSize } from "./playback-sink-size";
 
 describe("playbackSinkSize", () => {
   it("leaves sources that already fit the preview alone", () => {
@@ -66,5 +66,37 @@ describe("playbackSinkSize / canDecodeBelowMonitorSize (independent parameters)"
     expect(canDecodeBelowMonitorSize({ keyframes: [{}] })).toBe(false);
     expect(canDecodeBelowMonitorSize({ effects: [{}] })).toBe(false);
     expect(canDecodeBelowMonitorSize({ transform: { crop: { x: 0, y: 0, width: 1, height: 1 } } })).toBe(false);
+  });
+});
+
+describe("nativeLayerPreviewWidth", () => {
+  const scale = { x: -0.3, y: 0.3 };
+  const inset = { transform: { scale } };
+
+  it("requests one quarter of the pixels for a static inset, including a mirrored one", () => {
+    expect(nativeLayerPreviewWidth(1920, inset)).toBe(960);
+    expect(nativeLayerPreviewWidth(960, inset)).toBe(480);
+    expect(nativeLayerPreviewWidth(1366, inset)).toBe(684);
+    expect(nativeLayerPreviewWidth(undefined, inset)).toBeUndefined();
+    expect(nativeLayerPreviewWidth(1920, { transform: { scale: { x: 0.5, y: -0.5 } } })).toBe(960);
+  });
+
+  it("keeps the regular request if either axis needs the detail or the scale is unknown", () => {
+    for (const value of [0.501, -1, 2, Number.NaN, Infinity]) {
+      expect(nativeLayerPreviewWidth(1920, { transform: { scale: { x: value, y: 0.3 } } })).toBe(1920);
+      expect(nativeLayerPreviewWidth(1920, { transform: { scale: { x: 0.3, y: value } } })).toBe(1920);
+    }
+    expect(nativeLayerPreviewWidth(1920, {})).toBe(1920);
+  });
+
+  it("keeps the pixel grid for crops, animation, stabilization, keys and effects", () => {
+    for (const layer of [
+      { ...inset, effects: [{}] }, { ...inset, keyframes: [{}] },
+      { ...inset, stabilization: { enabled: true } }, { ...inset, chromaKey: { enabled: true } },
+      { ...inset, emphasisAnimation: { type: "pulse" } },
+      { transform: { scale, crop: {} } }, { transform: { scale, fitMode: "cover" } },
+      { transform: { scale, fitMode: "stretch" } }, { transform: { scale, rotate3d: {} } },
+      { transform: { scale, perspective: 10 } },
+    ]) expect(nativeLayerPreviewWidth(1920, layer)).toBe(1920);
   });
 });
