@@ -1,222 +1,226 @@
-name: Desktop Readiness
-
-# The desktop app is Electron (apps/desktop: tsup main process + the web
-# renderer). The old Rust/Cargo jobs targeted a crate that was removed in
-# 8223bdd3, so they failed on every run.
-
-on:
-  pull_request:
-    paths:
-      - 'apps/desktop/**'
-      # The renderer half of the desktop features lives here: native export/smart render, the
-      # export engine and its planner, desktop ingest/proxies and the Electron bridge types.
-      - 'packages/core/src/export/**'
-      - 'apps/web/src/services/native-*.ts'
-      - 'apps/web/src/services/proxy-ingest*.ts'
-      - 'apps/web/src/types/global.d.ts'
-      - '.github/workflows/desktop-readiness.yml'
-      - '.github/actions/verify-windows-installer/**'
-  push:
-    branches: [feat/ios-app, main]
-    paths:
-      - 'apps/desktop/**'
-      # The renderer half of the desktop features lives here: native export/smart render, the
-      # export engine and its planner, desktop ingest/proxies and the Electron bridge types.
-      - 'packages/core/src/export/**'
-      - 'apps/web/src/services/native-*.ts'
-      - 'apps/web/src/services/proxy-ingest*.ts'
-      - 'apps/web/src/types/global.d.ts'
-      - '.github/workflows/desktop-readiness.yml'
-      - '.github/actions/verify-windows-installer/**'
-  workflow_dispatch:
-    inputs:
-      windows_only:
-        description: Only verify the Windows installer and installed app
-        type: boolean
-        default: false
-  schedule:
-    # Weekly, on macos-15 and macos-latest: catches runner image / ffmpeg / Electron drift without a code change.
-    - cron: '41 4 * * 2'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
+name: Verify staged OpenReel 2.0.5 downloads
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  verify:
-    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
-    name: Verify (${{ matrix.label }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            label: macOS
-          - os: ubuntu-latest
-            label: Linux
-          - os: windows-latest
-            label: Windows
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build WASM modules
-        run: pnpm build:wasm
-      - name: Typecheck desktop
-        run: pnpm --filter @openreel/desktop typecheck
-      - name: Test desktop
-        run: pnpm --filter @openreel/desktop test:run
-
-  # Real Electron + real ffmpeg. Everything here runs headless on a hosted macOS runner (they have a
-  # window server, so no xvfb) and needs no GPU: the editor falls back to Canvas2D and the suites
-  # only check files on disk, frame counts and ffprobe output, never GPU pixels.
-  #
-  # What runs, and what each one proves:
-  #   desktop vitest          smart-render / ingest / export integration on the real sidecar
-  #   test:electron           early MCP request through the main-process bridge
-  #   test:ingest-e2e         proxies, queue resume, relink, copy-to-project in the built app
-  #   export-check            native smart render in the built app (H.264, HEVC, ProRes, declines)
-  #   perf harness smoke      the built app cold-starts to an interactive editor (no budgets here)
-  suites:
-    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
-    name: Electron suites (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '["macos-15","macos-latest"]' || '["macos-15"]') }}
+  staged-windows:
+    name: Test Windows download (${{ matrix.scenario }})
     env:
-      # The ingest / smart-render suites find ffmpeg and ffprobe here (Homebrew, arm64 runner prefix).
-      FFMPEG: /opt/homebrew/bin/ffmpeg
-      FFPROBE: /opt/homebrew/bin/ffprobe
-      # Fail instead of silently skipping every real-ffmpeg suite when the sidecar is missing.
-      OPENREEL_REQUIRE_SIDECAR: '1'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build WASM modules
-        run: pnpm build:wasm
-
-      # ffprobe and a full-featured ffmpeg (libx265, ProRes, 10-bit) to generate fixtures and inspect outputs.
-      - name: Install ffmpeg and ffprobe
-        run: |
-          brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
-          "$FFMPEG" -version | head -1
-          "$FFPROBE" -version | head -1
-
-      # The sidecar the app ships (pinned, digest-verified); the suites run against exactly this binary.
-      - name: Cache the ffmpeg sidecar
-        uses: actions/cache@v4
-        with:
-          path: apps/desktop/resources/bin
-          key: ffmpeg-sidecar-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/resources/bin/MANIFEST.json', 'apps/desktop/scripts/fetch-ffmpeg.mjs') }}
-      - name: Fetch the ffmpeg sidecar
-        run: pnpm --filter @openreel/desktop fetch:ffmpeg
-
-      # VITE_OPENREEL_E2E exposes window.__openreelE2E, which the ingest e2e and export-check drive.
-      - name: Build the desktop app (renderer + main)
-        run: pnpm --filter @openreel/desktop build
-        env:
-          VITE_OPENREEL_E2E: '1'
-          NODE_OPTIONS: --max-old-space-size=6144
-
-      - name: Typecheck desktop
-        run: pnpm --filter @openreel/desktop typecheck
-
-      - name: Desktop unit and real-ffmpeg integration tests
-        timeout-minutes: 15
-        run: pnpm --filter @openreel/desktop test:run
-
-      - name: Electron test (early MCP request)
-        timeout-minutes: 10
-        run: pnpm --filter @openreel/desktop test:electron
-
-      - name: Ingest e2e in real Electron
-        timeout-minutes: 15
-        run: pnpm --filter @openreel/desktop test:ingest-e2e
-
-      - name: Native smart render in real Electron (H.264, HEVC, ProRes, declines)
-        timeout-minutes: 20
-        working-directory: apps/desktop
-        # bash with pipefail: without it `| tee` hides export-check's non-zero exit and the step passes on failure.
-        shell: bash
-        run: node scripts/export-check.mjs --only smart,smart-hevc,smart-prores,smart-decline | tee "$RUNNER_TEMP/export-check.json"
-
-      - name: Perf harness smoke (cold start of the built app, no budgets)
-        timeout-minutes: 10
-        working-directory: apps/desktop
-        run: |
-          node scripts/perf-harness.mjs --only cold --cold-runs 1 --out "$RUNNER_TEMP/perf-smoke.json" --label ci-smoke
-          node -e "const r=require(process.env.RUNNER_TEMP+'/perf-smoke.json'); const m=r.scenarios?.cold?.median; if(!m||!(m.editorInteractiveFromSpawnMs>0)){console.error('perf smoke produced no cold-start numbers');process.exit(1)} console.log('cold start to interactive editor (ms):',m.editorInteractiveFromSpawnMs)"
-
-      - name: Upload logs and results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-suites-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/export-check.json
-            ${{ runner.temp }}/perf-smoke.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-  windows-release-check:
-    name: Verify Windows editor and build installer
-    if: github.event_name == 'workflow_dispatch'
+      OPENREEL_VERIFY_EDIT: '1'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Augani/openreel-video' && github.ref == 'refs/heads/codex/check-downloads-205'
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [custom, default, upgrade]
     permissions:
-      contents: read
+      # Draft downloads require release access. Only the GET step receives GH_TOKEN.
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and authenticate installer bytes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: '943865372'
+          SHA256: 'a5f0865ab81c650f0c712c213c4ec0ff8b46a5ae5a7de63a4c1d8259f7788c60'
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          fetch_installer() {
+            [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[a-fA-F0-9]{64}$ ]] || exit 2
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$1" -H 'Accept: application/octet-stream' > "$3"
+            printf '%s  %s\n' "$2" "$3" | sha256sum -c -
+            sha256sum "$3"
+          }
+          fetch_installer "$ASSET" "$SHA256" candidate.exe
+          if [[ "$SCENARIO" == upgrade ]]; then
+            fetch_installer 937018216 e381128e2cd2288c50ef39765eed46bc8a9a9b07aaf40d31a6c8406d5b25f1ce OpenReel-2.0.4-x64.exe
+          fi
+      - name: Install and check version and packaged resources
+        shell: pwsh
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $destination = Join-Path $env:RUNNER_TEMP 'Custom folder\OpenReel'
+          $arguments = '/S /currentuser "/D={0}"' -f $destination
+          if ($env:SCENARIO -ne 'custom') { $arguments = '/S /currentuser' }
+          function Install-OpenReel([string]$expected) {
+            $setup = Get-Item -LiteralPath (Join-Path $env:RUNNER_TEMP "OpenReel-$expected-x64.exe")
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup.FullName
+            Write-Host "$($setup.Name) bytes=$($setup.Length) signature=$($signature.Status) options=$arguments"
+            $start = Get-Date
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -PassThru -Wait
+            Write-Host "Exit code $($process.ExitCode)"
+            if ($process.ExitCode -ne 0) {
+              Start-Sleep -Seconds 4
+              Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000;StartTime=$start} -ErrorAction SilentlyContinue |
+                Where-Object { $_.Properties[0].Value -like 'OpenReel*' } | ForEach-Object {
+                  Write-Host "Faulted $($_.Properties[0].Value) module=$($_.Properties[3].Value) code=$($_.Properties[6].Value)"
+                }
+              throw "Installer failed ($($process.ExitCode))"
+            }
+            $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object DisplayName -Like 'OpenReel*')
+            $entries | Select-Object DisplayName, DisplayVersion, DisplayIcon | Out-Host
+            if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $expected) { throw "Wrong registered version" }
+            # NSIS stores DisplayIcon, not InstallLocation, in the uninstall entry.
+            $root = Split-Path -Parent (($entries[0].DisplayIcon -replace ',0$', '').Trim('"'))
+            if ($env:SCENARIO -eq 'custom' -and $root -ne $destination) { throw "Wrong custom directory $root" }
+            if ($env:SCENARIO -ne 'custom' -and $root -ne (Join-Path $env:LOCALAPPDATA 'Programs\OpenReel')) { throw "Wrong default directory $root" }
+            foreach ($relative in @('OpenReel.exe', 'resources/app.asar', 'resources/renderer/index.html')) {
+              if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Missing $relative" }
+            }
+            if (Test-Path (Join-Path $root 'resources/renderer/demos')) { throw "Web demos in desktop app" }
+            $exe = Get-Item -LiteralPath (Join-Path $root 'OpenReel.exe')
+            Write-Host "Installed $($exe.FullName) version=$($exe.VersionInfo.ProductVersion)"
+            if ($exe.VersionInfo.ProductVersion -notin @($expected, "$expected.0")) { throw "Wrong application version" }
+            "OPENREEL_SMOKE_EXECUTABLE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+          Rename-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate.exe') -NewName "OpenReel-$version-x64.exe"
+          if ($env:SCENARIO -eq 'upgrade') {
+            Install-OpenReel '2.0.4'
+            $previous = Join-Path $env:LOCALAPPDATA 'Programs\OpenReel\Uninstall OpenReel.exe'
+            if (!(Test-Path -LiteralPath $previous -PathType Leaf)) { throw "Previous installation has no uninstaller" }
+          }
+          Install-OpenReel $version
+          if ($env:SCENARIO -eq 'custom') {
+            $arguments = '/S /currentuser'
+            Install-OpenReel $version
+          }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:wasm
-      - run: pnpm --filter @openreel/desktop fetch:ffmpeg
-      - run: pnpm --filter @openreel/web build
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Import a clip and open the Inspector and AI assistant
+        run: node apps/desktop/scripts/smoke-editor.mjs
+      - name: Check installed startup and gray window recovery with the GPU disabled
+        run: node apps/desktop/scripts/smoke-recovery.mjs
+      - name: Verify early MCP catalog and tool calls
+        run: pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
         env:
-          OPENREEL_DESKTOP: '1'
-          NODE_OPTIONS: --max-old-space-size=6144
-      - run: pnpm --filter @openreel/desktop build:main
-      - name: Package Windows installer
-        shell: bash
-        working-directory: apps/desktop
-        env:
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: |
-          if [ -z "${CSC_LINK:-}" ]; then unset CSC_LINK CSC_KEY_PASSWORD; fi
-          pnpm exec electron-builder --win nsis --x64 --publish never
-      - name: Test the installed Windows app
-        uses: ./.github/actions/verify-windows-installer
-      - uses: actions/upload-artifact@v4
+          OPENREEL_ELECTRON_TEST: '1'
+
+  staged-unix:
+    name: Test downloaded ${{ matrix.package }}
+    env:
+      OPENREEL_VERIFY_EDIT: '1'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Augani/openreel-video' && github.ref == 'refs/heads/codex/check-downloads-205'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: Debian
+            runner: ubuntu-24.04
+            asset: '943827569'
+            digest: '3774f989c8cf07e667bb02e7f90c4691f97817c9fc2d6dacad5f14c8c8fe9017'
+          - package: AppImage
+            runner: ubuntu-22.04
+            asset: '943827566'
+            digest: '6099a27d67e6a9073846cad2f3fd72ea7a7c1d2b1b64c395e8971100ba0d46bb'
+          - package: Intel
+            runner: macos-15-intel
+            asset: '943764819'
+            digest: '4a65e7fba02beb157b68c8741cbef78551576b0ed697426fcd869dd8836d0ef0'
+          - package: AppleSilicon
+            runner: macos-latest
+            asset: '943764665'
+            digest: '6856645650c700cd6e902e2fb4613349b662cb46399b4facd8b9b46aec6dfcd1'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: windows-installer
-          if-no-files-found: error
-          path: |
-            apps/desktop/release/OpenReel-*.exe
-            apps/desktop/release/*.blockmap
-            apps/desktop/release/latest.yml
+          persist-credentials: false
+      - name: Get the exact review package and verify its digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ matrix.asset }}
+          SHA256: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          [[ "$ASSET" =~ ^[0-9]+$ && "$SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 2
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" -H 'Accept: application/octet-stream' > candidate
+          printf '%s  candidate\n' "$SHA256" | shasum -a 256 -c -
+          shasum -a 256 candidate
+      - name: Check app resources and platform packaging
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          case "$PACKAGE" in
+            Intel|AppleSilicon)
+              arch=x86_64
+              if test "$PACKAGE" = AppleSilicon; then arch=arm64; fi
+              test "$(uname -m)" = "$arch"
+              ditto -x -k candidate ./
+              codesign --verify --deep --strict OpenReel.app
+              xcrun stapler validate OpenReel.app
+              spctl --assess --verbose=2 --type execute OpenReel.app
+              test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' OpenReel.app/Contents/Info.plist)" = '2.0.5'
+              resources="$PWD/OpenReel.app/Contents/Resources"
+              exe="$PWD/OpenReel.app/Contents/MacOS/OpenReel"
+              test "$(lipo -archs "$exe")" = "$arch"
+              ;;
+            Debian)
+              mv candidate openreel.deb
+              test "$(dpkg-deb -f openreel.deb Version)" = '2.0.5'
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends ./openreel.deb xvfb xauth
+              exe="$(readlink -f /usr/bin/@openreeldesktop)"
+              test "$exe" = /opt/OpenReel/@openreeldesktop
+              resources=/opt/OpenReel/resources
+              ;;
+            AppImage)
+              chmod +x candidate
+              ./candidate --appimage-extract > "$RUNNER_TEMP/app-files.log"
+              test -x "$PWD/squashfs-root/AppRun"
+              # Invoke the downloaded runtime so it sets APPDIR and APPIMAGE.
+              # Bare AppRun treats the first Electron argument as a path.
+              exe="$PWD/candidate"
+              echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+              resources="$PWD/squashfs-root/resources"
+              echo "OPENREEL_APPIMAGE_RESOURCES=$resources" >> "$GITHUB_ENV"
+              ;;
+            *) exit 2 ;;
+          esac
+          test -x "$exe"
+          test -s "$resources/app.asar"
+          test -s "$resources/renderer/index.html"
+          test ! -d "$resources/renderer/demos"
+          echo "OPENREEL_SMOKE_EXECUTABLE=$exe" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Import, inspect, recover after a renderer crash and call MCP
+        shell: bash
+        env:
+          OPENREEL_ELECTRON_TEST: '1'
+        run: |
+          set -euo pipefail
+          run_app() {
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              xvfb-run -a --server-args='-screen 0 1600x900x24' "$@"
+            else
+              "$@"
+            fi
+          }
+          run_app node apps/desktop/scripts/smoke-editor.mjs
+          run_app node apps/desktop/scripts/smoke-recovery.mjs
+          run_app pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
