@@ -56,10 +56,18 @@ export function makeClipFieldHandler(spec: ClipFieldHandlerSpec): ActionHandler 
       const params = action.params as Record<string, unknown>;
       const clipId = params.clipId;
       const errors = [];
-      if (typeof clipId !== "string" || !findClip(project, clipId)) {
+      const track = typeof clipId === "string"
+        ? project.timeline.tracks.find(t => t.clips.some(c => c.id === clipId))
+        : undefined;
+      if (!track) {
         errors.push({
           code: "CLIP_NOT_FOUND",
           message: `Clip not found: ${String(clipId)}`,
+        });
+      } else if (track.locked) {
+        errors.push({
+          code: "TRACK_LOCKED",
+          message: `Track containing clip ${clipId} is locked`,
         });
       }
       if (spec.validateValue) {

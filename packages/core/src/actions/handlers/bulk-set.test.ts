@@ -85,6 +85,22 @@ describe("bulk-set handlers", () => {
     expect(res.success).toBe(false);
   });
 
+  it.each([
+    ["keyframe/setAll", { keyframes: [] }],
+    ["speed/setKeyframes", { keyframes: [] }],
+    ["clip/setReverse", { reversed: true }],
+  ] as const)("%s respects the lock on the containing track before recording history", async (type, change) => {
+    const executor = new ActionExecutor();
+    const project = makeProject();
+    Object.assign(project.timeline.tracks[0], { locked: true });
+    const before = structuredClone(clip(project));
+    const result = await executor.execute(act(type, { clipId: "c1", ...change }), project);
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toMatch(/locked/i);
+    expect(clip(project)).toEqual(before);
+    expect(executor.getHistory().getUndoStackSize()).toBe(0);
+  });
+
   it("keyframe/setAll replaces keyframes and undoes", async () => {
     const executor = new ActionExecutor();
     const project = makeProject();

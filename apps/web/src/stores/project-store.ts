@@ -4698,6 +4698,7 @@ export const useProjectStore = create<ProjectState>()(
         for (const track of project.timeline.tracks) {
           const clipIndex = track.clips.findIndex((c) => c.id === clipId);
           if (clipIndex !== -1) {
+            if (track.locked) return false;
             const clip = track.clips[clipIndex];
             const priorKeyframes = clip.keyframes;
             if (!options?.derived && smoothKeyframeRefresh && (keyframes.some(hasSmoothSide) || priorKeyframes?.some(hasSmoothSide))) {
