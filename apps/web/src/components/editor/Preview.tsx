@@ -170,7 +170,8 @@ import { ProxyToggleButton } from "./preview/ProxyToggleButton";
 import { useMaskPenStore } from "../../stores/mask-pen-store";
 import { PlaybackCanvasStream } from "./preview/playback-canvas-stream";
 import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, nativeLayerPreviewWidth, playbackSinkSize } from "./preview/playback-sink-size";
-import { IntervalGate, NativeFrameGate, VideoFrameTokens } from "./preview/native-frame-gate";
+import { NativeFrameGate, VideoFrameTokens } from "./preview/native-frame-gate";
+import { canHoldLayerFrame, type LayerFrame } from "./preview/layer-frame";
 import { isColorBypassed } from "./preview/program-frame-control";
 import { DecoderRefusals, admitDecoder, decoderLimitActive, decoderLimitMessage, noticeAfterFailedProxy, precheckDecoder, requestProxyFallback, syncProxyOutcomes, type ProxyFallbackResult, type ProxyRequestLedger } from "./preview/decoder-refusals";
 import { proxiesOn, queueProxies } from "../../services/proxy-ingest";
@@ -803,7 +804,6 @@ export const Preview: React.FC = () => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const animationRef = useRef<number | null>(null);
   const renderBridgeInitialized = useRef<boolean>(false);
-  const lastGoodFrameRef = useRef<ImageBitmap | null>(null);
   const decoderRefusalsRef = useRef(new DecoderRefusals());
   const [decoderLimitHit, setDecoderLimitHit] = useState(false);
   const [decoderFallback, setDecoderFallback] = useState<ProxyFallbackResult | null>(null);
@@ -1330,12 +1330,6 @@ export const Preview: React.FC = () => {
     (clip: PreviewClip) => clipCapabilities(clip).audio,
     [clipCapabilities],
   );
-
-  useEffect(() => {
-    const cachedFrame = lastGoodFrameRef.current;
-    lastGoodFrameRef.current = null;
-    cachedFrame?.close();
-  }, [project, proxySourceRevision]);
 
   useEffect(() => {
     pausedFrames.cancel();
@@ -3455,25 +3449,11 @@ export const Preview: React.FC = () => {
 
       if (!canCommit()) return false;
 
-      if (!canCommit()) return false;
-
       if (hasRenderedFrame && frameCanvas) {
         mainCtx.clearRect(0, 0, canvas.width, canvas.height);
         mainCtx.drawImage(frameCanvas, 0, 0);
         if (!isPlaying && !missingVisualFrame) cacheProjectPreview(project, actualEndTime, canvas);
         if (!isPlaying) { presentedExact.markExact(playheadTime); setPresentedFrameTime(playheadTime); setPresentedFrameIsFallback(missingVisualFrame); }
-        // The last-good fallback copy is a full-resolution GPU copy; mid-drag
-        // frames are superseded within milliseconds, so only keep it once the
-        // playhead settles.
-        if (!useTimelineStore.getState().isScrubbing) {
-          try {
-            const cachedFrame = await createImageBitmap(frameCanvas);
-            if (canCommit()) {
-              lastGoodFrameRef.current?.close();
-              lastGoodFrameRef.current = cachedFrame;
-            } else cachedFrame.close();
-          } catch {}
-        }
         return true;
       }
 
@@ -4110,7 +4090,6 @@ export const Preview: React.FC = () => {
 
       const frameTokens = new VideoFrameTokens();
       const frameGate = new NativeFrameGate();
-      const lastGoodCopyGate = new IntervalGate(500);
 
       const imageBitmapCache = nativeImageBitmapCacheRef.current;
       // The cache is byte-budgeted, so a still can be evicted while its clip is still on screen:
@@ -4981,15 +4960,6 @@ export const Preview: React.FC = () => {
             canvas.height,
             currentPlayhead,
           );
-        }
-
-        // The last-good copy is only a fallback for a failed decode: a full canvas readback every painted
-        // frame is wasted work, a copy at most twice a second is enough.
-        if (lastGoodCopyGate.due(performance.now())) {
-          try {
-            lastGoodFrameRef.current?.close();
-            lastGoodFrameRef.current = await createImageBitmap(canvas);
-          } catch {}
         }
 
         rafId = requestAnimationFrame(() => {
@@ -6008,6 +5978,7 @@ export const Preview: React.FC = () => {
       let previousFramePlayhead = 0;
       let lastCachedFrameIndex = -1;
       let lastLiveFrame = -1;
+      let heldPicture: LayerFrame | null = null;
 
       // Let the audio clock select each sequence frame. Sleeping after a paint and then waiting
       // for the next display refresh used to charge the refresh delay twice on fast frames.
@@ -6110,6 +6081,7 @@ export const Preview: React.FC = () => {
               return;
             }
           }
+          if (lastCachedFrameIndex !== -1) heldPicture = null;
           lastCachedFrameIndex = -1;
 
           const liveFrame = frameIndexAt(currentPlayhead, sequenceRate);
@@ -6155,15 +6127,10 @@ export const Preview: React.FC = () => {
             ),
           );
 
-          const hasVisualContent =
-            activeClips.length > 0 ||
-            activeTextClips.length > 0 ||
-            activeShapeClips.length > 0 ||
-            hasActiveMotionInstances(currentPlayhead);
-          const hasAnyContentAtPlayhead =
-            hasVisualContent || hasCurrentAudioClip;
-
-          if (!hasAnyContentAtPlayhead) {
+          const activeSubtitles = getActiveSubtitles(allSubtitlesRef.current, currentPlayhead);
+          const hasGraphics = activeTextClips.length > 0 || activeShapeClips.length > 0 || hasActiveMotionInstances(currentPlayhead);
+          if (!activeClips.length && !hasGraphics && !hasCurrentAudioClip && !activeSubtitles.length) {
+            heldPicture = null;
             if (resolvePlaybackLoop(useTimelineStore.getState(), actualEndTime)) {
               // Preserve empty portions of the marked range while looping.
               // Skipping to later content could jump beyond the loop's out point.
@@ -6176,6 +6143,12 @@ export const Preview: React.FC = () => {
             const nextShapeTime = findNextShapeClipStartTime(currentPlayhead);
             const nextMotionTime = findNextMotionInstanceStartTime(currentPlayhead);
             const nextAudioTime = findNextAudioClipStartTime(currentPlayhead);
+            let nextSubtitleTime: number | null = null;
+            for (const { startTime } of allSubtitlesRef.current) {
+              if (startTime > currentPlayhead && (nextSubtitleTime === null || startTime < nextSubtitleTime)) {
+                nextSubtitleTime = startTime;
+              }
+            }
 
             const nextTimes = [
               nextClipTime,
@@ -6183,6 +6156,7 @@ export const Preview: React.FC = () => {
               nextShapeTime,
               nextMotionTime,
               nextAudioTime,
+              nextSubtitleTime,
             ].filter((t): t is number => t !== null && t < actualEndTime);
             const nextTime =
               nextTimes.length > 0 ? Math.min(...nextTimes) : null;
@@ -6222,6 +6196,7 @@ export const Preview: React.FC = () => {
             clipMasksById.has(clipA.id) || (clipB && clipMasksById.has(clipB.id)),
           );
           if (hasActiveCompound || hasActiveConformClip || maskedTransition) {
+            heldPicture = null;
             await renderFrameDirectlyRef.current(currentPlayhead);
             finishLiveFrame(currentPlayhead, liveFrame);
             return;
@@ -6435,15 +6410,10 @@ export const Preview: React.FC = () => {
           frameStage = "composite";
           const compositeAt = performance.now();
 
-          if (
-            validFrames.length > 0 ||
-            activeTextClips.length > 0 ||
-            activeShapeClips.length > 0 ||
-            hasActiveMotionInstances(currentPlayhead)
-          ) {
+          if (validFrames.length > 0 || hasGraphics) {
             fillPreviewBackground(
               ctx,
-              playheadPositionRef.current,
+              currentPlayhead,
               canvas.width,
               canvas.height,
             );
@@ -6480,9 +6450,7 @@ export const Preview: React.FC = () => {
               rendererRef.current &&
               rendererRef.current.type === "webgpu" &&
               !activeTextNeedsSubject &&
-              activeTextClips.length === 0 &&
-              activeShapeClips.length === 0 &&
-              !hasActiveMotionInstances(currentPlayhead) &&
+              !hasGraphics &&
               !validFrames.some(({ clip }) => clipMasksById.has(clip.id));
 
             if (useGPU) {
@@ -6598,50 +6566,22 @@ export const Preview: React.FC = () => {
             }
 
             if (!isActive) return;
-            const activeSubtitles = getActiveSubtitles(
-              allSubtitlesRef.current,
-              currentPlayhead,
-            );
-            for (const subtitle of activeSubtitles) {
-              renderSubtitleToCanvas(
-                ctx,
-                subtitle,
-                canvas.width,
-                canvas.height,
-                currentPlayhead,
-              );
-            }
-
+            // Keep the completed picture in its existing canvas. Timed overlays
+            // must not survive their end time when a decoder misses a frame.
+            heldPicture = !hasGraphics && !transitions.length && validFrames.length === activeClips.length
+              ? { time: currentPlayhead, clipIds: activeClipIds }
+              : null;
             mainCtx.drawImage(offscreenCanvasRef.current!, 0, 0);
-
-            try {
-              lastGoodFrameRef.current?.close();
-              lastGoodFrameRef.current = await createImageBitmap(offscreenCanvasRef.current!);
-            } catch {}
-          } else if (lastGoodFrameRef.current) {
-            ctx.drawImage(
-              lastGoodFrameRef.current,
-              0,
-              0,
-              canvas.width,
-              canvas.height,
-            );
-
-            const activeSubtitles = getActiveSubtitles(
-              allSubtitlesRef.current,
-              currentPlayhead,
-            );
-            for (const subtitle of activeSubtitles) {
-              renderSubtitleToCanvas(
-                ctx,
-                subtitle,
-                canvas.width,
-                canvas.height,
-                currentPlayhead,
-              );
-            }
-
+          } else if (!transitions.length && canHoldLayerFrame(heldPicture, currentPlayhead, activeClipIds)) {
             mainCtx.drawImage(offscreenCanvasRef.current!, 0, 0);
+          } else {
+            heldPicture = null;
+            fillPreviewBackground(mainCtx, currentPlayhead, canvas.width, canvas.height);
+          }
+
+          // Draw captions once, including over a held picture or an audio-only tail.
+          for (const subtitle of activeSubtitles) {
+            renderSubtitleToCanvas(mainCtx, subtitle, canvas.width, canvas.height, currentPlayhead);
           }
           tracePlaybackStage("frame:composite", compositeAt, currentPlayhead);
 
