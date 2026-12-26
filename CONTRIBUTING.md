@@ -19,50 +19,55 @@ Be respectful, constructive, and professional. We're building something great to
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18 or higher
-- pnpm (recommended) or npm
+- Node.js 22.13 or newer for the pinned pnpm release. CI uses Node 22.
+- pnpm 11.7.0, as specified in the root `package.json`
 - Git
 - Modern browser with WebCodecs support (Chrome 94+, Edge 94+)
 
 ### Development Setup
 
 ```bash
-# 1. Fork and clone the repository
+# 1. Clone the repository
 git clone https://github.com/Augani/openreel-video.git
 cd openreel-video
 
-# 2. Install dependencies
-pnpm install
+# 2. Install the locked dependencies and build the audio modules
+pnpm install --frozen-lockfile
+pnpm build:wasm
 
 # 3. Start development server
 pnpm dev
 
-# 4. Open browser to http://localhost:5173
+# 4. Open the local URL printed by Vite, usually http://localhost:5173
 ```
 
 ## Project Structure
 
+The pnpm workspace contains applications in `apps/` and shared packages in `packages/`.
+
 ```
-openreel/
+openreel-video/
 ├── apps/
-│   └── web/               # Main web application
-│       ├── public/        # Static assets
-│       └── src/
-│           ├── components/  # React components
-│           ├── stores/      # State management (Zustand)
-│           ├── bridges/     # Core engine bridges
-│           └── services/    # Business logic
-├── packages/
-│   └── core/              # Shared core logic
-│       ├── src/
-│       │   ├── actions/     # Action system
-│       │   ├── video/       # Video processing
-│       │   ├── audio/       # Audio processing
-│       │   ├── graphics/    # Graphics & SVG
-│       │   ├── text/        # Text & titles
-│       │   └── export/      # Export engine
-│       └── types/         # TypeScript types
+│   ├── cloud/
+│   ├── desktop/
+│   ├── image/
+│   ├── studio/
+│   └── web/
+└── packages/
+    ├── agent/
+    ├── agent-runner/
+    ├── collab/
+    ├── core/
+    ├── creation-bindings/
+    ├── creation-core/
+    ├── creation-schema/
+    ├── fxpkg/
+    ├── i18n/
+    ├── image-core/
+    └── ui/
 ```
+
+Each workspace has its own `package.json`. Use the package name from that file when running a package-specific pnpm command.
 
 ## Coding Standards
 
@@ -204,19 +209,23 @@ git rebase origin/main
 
 ### Running Tests
 
+The full suite needs `ffmpeg`, `ffprobe` and `xmllint` on your PATH for media and interchange tests. CI installs the `ffmpeg` and `libxml2-utils` packages on Ubuntu. Run the commands below from the repository root.
+
 ```bash
-# Run all tests (watch mode)
+# Run all package tests once
 pnpm test
 
-# Run tests once (CI mode)
-pnpm test:run
+# Watch packages with a test script
+pnpm test:watch
 
-# Type checking
+# Type checking across the workspace
 pnpm typecheck
 
-# Linting
+# Linting across the workspace
 pnpm lint
 ```
+
+At the root, `pnpm test` runs the `test:run` script in each package that defines one. To focus on one package, use its name as a filter. For example, `pnpm --filter @openreel/agent test:run` tests the shared agent tools once, and `pnpm --filter @openreel/agent test` watches for changes.
 
 ### Writing Tests
 
@@ -261,32 +270,7 @@ git push origin feat/your-feature-name
 
 ### 3. PR Template
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Tested locally
-- [ ] Added/updated tests
-- [ ] All tests passing
-
-## Screenshots (if applicable)
-[Add screenshots for UI changes]
-
-## Checklist
-- [ ] Code follows project style guidelines
-- [ ] Self-review completed
-- [ ] Comments added for complex code
-- [ ] Documentation updated
-- [ ] No console.log or debug code left
-- [ ] Tests pass
-```
+When you open a pull request, GitHub uses the repository's [pull request template](.github/pull_request_template.md). Follow that template and remove any sections that do not apply to your change.
 
 ### 4. Code Review Process
 
@@ -365,12 +349,11 @@ Changes to React components hot reload automatically. For core engine changes, y
 - Check browser console for errors
 
 **Issue**: Build fails
-- Clear node_modules and reinstall
-- Check Node.js version (18+)
-- Verify pnpm version
+- Check `node --version` and `pnpm --version` against the prerequisites.
+- Run `pnpm install --frozen-lockfile` and `pnpm build:wasm` from the repository root.
 
 **Issue**: Tests fail
-- Try running `pnpm test:run` for a single run
+- Run `pnpm test` for a single run, or `pnpm test:watch` to watch for changes
 - Check for console errors
 - Verify test environment setup
 - Run `pnpm typecheck` to check for type errors

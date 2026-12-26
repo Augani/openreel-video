@@ -123,8 +123,9 @@ OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：�
 git clone https://github.com/Augani/openreel-video.git
 cd openreel-video
 
-# 安装依赖（需要 Node.js 18+，推荐 22）
-pnpm install
+# 使用 Node.js 22.13+ 和 pnpm 11.7.0
+pnpm install --frozen-lockfile
+pnpm build:wasm
 
 # 启动开发服务器
 pnpm dev

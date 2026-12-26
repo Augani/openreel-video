@@ -125,17 +125,18 @@ Mở **[trình chỉnh sửa trên trình duyệt](https://openreel-3pq.pages.de
 ### Chạy trên máy
 
 ```bash
-# Clone the repository
+# Sao chép kho mã nguồn
 git clone https://github.com/Augani/openreel-video.git
 cd openreel-video
 
-# Install dependencies (requires Node.js 18+)
-pnpm install
+# Sử dụng Node.js 22.13+ và pnpm 11.7.0
+pnpm install --frozen-lockfile
+pnpm build:wasm
 
-# Start development server
+# Khởi chạy máy chủ phát triển
 pnpm dev
 
-# Open http://localhost:5173
+# Mở http://localhost:5173
 ```
 
 ### Build cho môi trường production
