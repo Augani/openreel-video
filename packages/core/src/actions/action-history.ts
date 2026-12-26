@@ -164,6 +164,7 @@ export class ActionHistory {
   private maxHistorySize: number;
   private currentGroupId: string | null = null;
   private groupDepth = 0;
+  // Rapid edits and agent commands can start multiple undo groups in one millisecond.
   private groupSequence = 0;
   private snapshots: HistorySnapshot[] = [];
   private listeners: Set<() => void> = new Set();
@@ -249,7 +250,7 @@ export class ActionHistory {
       const lastTarget = getActionTargetId(lastEntry.action);
       const currentTarget = getActionTargetId(action);
       if (lastTarget !== null && lastTarget === currentTarget) {
-        groupId = lastEntry.groupId ?? `auto-${now}`;
+        groupId = lastEntry.groupId ?? `auto-${now}-${++this.groupSequence}`;
         if (!lastEntry.groupId) {
           this.undoStack[this.undoStack.length - 1] = { ...lastEntry, groupId };
         }
