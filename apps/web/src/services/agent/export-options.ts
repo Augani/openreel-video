@@ -205,6 +205,7 @@ export interface ExtendedExportFields {
   truePeakCeilingDb?: number;
   maxBitrateKbps?: number;
   rateControl?: "quality" | "vbr" | "vbr2";
+  bitrateMode?: "cbr" | "vbr1" | "vbr2";
 }
 
 /**
@@ -235,6 +236,11 @@ export function extendedSettingsPatch(
     if (fields.maxBitrateKbps !== undefined) patch.maxBitrate = fields.maxBitrateKbps;
   } else if (fields.rateControl === "quality") {
     patch.rateControl = "quality";
+  }
+  // An equal peak can be an explicit VBR cap. Only the requested mode selects CBR.
+  if (fields.bitrateMode) patch.bitrateMode = fields.bitrateMode;
+  else if (patch.rateControl && base.bitrateMode && base.bitrateMode !== "vbr") {
+    patch.bitrateMode = patch.rateControl === "quality" ? "vbr" : patch.rateControl === "vbr2" ? "vbr2" : "vbr1";
   }
   // Two-pass has no colour-managed path: a stored vbr2 (preset) on a Rec.2020 sequence runs as one-pass VBR.
   if (project.workingColorSpace === "rec2020" && (patch.rateControl ?? base.rateControl) === "vbr2") {

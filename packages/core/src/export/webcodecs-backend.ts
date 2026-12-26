@@ -222,8 +222,8 @@ export class WebCodecsBackend implements EncoderBackend {
         bitrateMode: settings.bitrateMode === "cbr" ? "constant" : "variable",
       } as unknown as Parameters<typeof getFirstEncodableVideoCodec>[1];
       videoCodec = await getFirstEncodableVideoCodec(videoCodecCandidates, encodeOptions);
-      // getFirstEncodableVideoCodec only checks dimensions/bitrate in 1.25.
-      // Check the acceleration hint separately before committing to it.
+      // Confirm the full encoder options even with codec selectors that
+      // only check dimensions and bitrate.
       if (videoCodec && this.mediabunny.canEncodeVideo && !(await this.mediabunny.canEncodeVideo(videoCodec, encodeOptions))) videoCodec = null;
       if (videoCodec) {
         selectedHardwareAcceleration = hardwareAcceleration;

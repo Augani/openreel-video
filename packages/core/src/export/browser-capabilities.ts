@@ -84,9 +84,15 @@ export async function checkBrowserExportCapability(
     if (!format.getSupportedVideoCodecs().includes(codec)) {
       return { supported: false, reason: `${settings.codec.toUpperCase()} cannot be exported in ${settings.format.toUpperCase()}. Choose VP9 for WebM or H.264 for MP4.` };
     }
-    const video = await library.getFirstEncodableVideoCodec([codec], {
+    // Probe the same rate control as the encoder. Support can depend on the mode.
+    const options = {
       width: settings.width, height: settings.height, bitrate: settings.bitrate * 1000,
-    });
+      bitrateMode: settings.bitrateMode === "cbr" ? "constant" : "variable",
+    } as const;
+    const video = await library.getFirstEncodableVideoCodec([codec], options);
+    if (video !== codec && options.bitrateMode === "constant") {
+      return { supported: false, reason: `This browser cannot encode ${settings.codec.toUpperCase()} at a constant bitrate with these settings. Try variable bitrate or a smaller resolution.` };
+    }
     if (video !== codec) return { supported: false, reason: `This browser cannot encode ${settings.codec.toUpperCase()} at ${settings.width}×${settings.height}. Try H.264 / MP4, VP9 / WebM, or a smaller resolution.` };
     if (!includeAudio) return { supported: true, reason: null };
     const audioCodec = await browserAudioCodec(library, settings, format.getSupportedAudioCodecs());

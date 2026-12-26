@@ -15,6 +15,23 @@ describe("desktopExportRequiresNativeEncoder", () => {
     }
   });
 
+  it("uses the sidecar for explicit rate control without taking over browser exports", () => {
+    for (const rate of [
+      { rateControl: "vbr", bitrateMode: "cbr", maxBitrate: 8000 },
+      { rateControl: "vbr", maxBitrate: 12000 },
+      { rateControl: "vbr2" },
+      { bitrateMode: "vbr1" },
+      { bitrateMode: "vbr2" },
+    ] as const) {
+      const settings = { codec: "h264", format: "mp4", ...rate } as const;
+      expect(desktopExportRequiresNativeEncoder(settings)).toBe(true);
+      expect(exportSettingsRequireNativeEncoder(settings)).toBe(false);
+    }
+    for (const bitrateMode of ["cbr", "vbr"] as const) {
+      expect(desktopExportRequiresNativeEncoder({ codec: "h264", format: "mp4", bitrateMode })).toBe(false);
+    }
+  });
+
   it("leaves SDR H.264/H.265 on the fast WebCodecs path", () => {
     expect(desktopExportRequiresNativeEncoder({ codec: "h264", format: "mp4" })).toBe(false);
     expect(desktopExportRequiresNativeEncoder({ codec: "h265", format: "mp4", hdr: "none" })).toBe(false);

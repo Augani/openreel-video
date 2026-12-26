@@ -255,6 +255,17 @@ describe("export_video", () => {
     expect(jobs).toEqual([["exportVideo", { format: "mp4", targetLufs: -16 }]]);
   });
 
+  it("keeps the explicit mode for immediate and queued exports, even when VBR has the same cap", async () => {
+    const { host, jobs, queued } = exportHost();
+    for (const bitrateMode of ["cbr", "vbr1"]) {
+      const options = { codec: "h264", bitrateMode, bitrateKbps: 8000, maxBitrateKbps: 8000 };
+      expect((await executeTool("export_video", options, host)).ok).toBe(true);
+      expect((await executeTool("queue_export", options, host)).ok).toBe(true);
+      expect(jobs.at(-1)?.[1]).toMatchObject({ ...options, extended: true, rateControl: "vbr" });
+      expect(queued.at(-1)).toMatchObject({ bitrateMode, bitrate: 8000, maxBitrateKbps: 8000, rateControl: "vbr" });
+    }
+  });
+
   it("passes resolved format and codec for extended options", async () => {
     const { host, jobs } = exportHost();
     await executeTool("export_video", { hdr: "pq" }, host);

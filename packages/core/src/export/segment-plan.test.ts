@@ -124,6 +124,7 @@ describe("decideSegments", () => {
     ["vp9", { codec: "vp9" }],
     ["ProRes 4444", { codec: "prores", proresProfile: "4444" }],
     ["two-pass", { rateControl: "vbr2" }],
+    ["two-pass from a preset", { bitrateMode: "vbr2" }],
     ["10-bit", { colorDepth: 10 }],
     ["webm", { format: "webm" }],
     ["mkv", { format: "mkv" }],

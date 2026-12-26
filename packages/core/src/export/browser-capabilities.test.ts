@@ -13,9 +13,22 @@ describe("browser export preflight", () => {
   it("checks the exact selected codec and the actual output dimensions", async () => {
     const media = library();
     await expect(checkBrowserExportCapability(DEFAULT_VIDEO_SETTINGS, media)).resolves.toMatchObject({ supported: true, audioCodec: "aac" });
-    expect(media.getFirstEncodableVideoCodec).toHaveBeenCalledWith(["avc"], { width: 1920, height: 1080, bitrate: 5_000_000 });
+    expect(media.getFirstEncodableVideoCodec).toHaveBeenCalledWith(["avc"], { width: 1920, height: 1080, bitrate: 5_000_000, bitrateMode: "constant" });
     expect(media.getFirstEncodableAudioCodec).toHaveBeenCalledWith(["aac"], { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 });
   });
+  it("checks the requested mode before starting an encode and leaves VBR available", async () => {
+    const media = library();
+    const supports = vi.fn(async (_codecs: string[], config: { bitrateMode?: string }) =>
+      config.bitrateMode === "constant" ? null : "avc");
+    const lib = { ...media, getFirstEncodableVideoCodec: supports } as unknown as typeof media;
+    const cbr = await checkBrowserExportCapability({ ...DEFAULT_VIDEO_SETTINGS, bitrateMode: "cbr" }, lib);
+    expect(cbr.supported).toBe(false);
+    expect(cbr.reason).toMatch(/variable bitrate/i);
+    const vbr = await checkBrowserExportCapability({ ...DEFAULT_VIDEO_SETTINGS, bitrateMode: "vbr1" }, lib);
+    expect(vbr.supported).toBe(true);
+    expect(supports.mock.calls.map(([, options]) => options.bitrateMode)).toEqual(["constant", "variable"]);
+  });
+
   it("rejects an incompatible container before querying the encoder", async () => {
     const media = library();
     await expect(checkBrowserExportCapability({ ...DEFAULT_VIDEO_SETTINGS, format: "webm" }, media)).resolves.toMatchObject({ supported: false, reason: expect.stringContaining("VP9") });

@@ -248,6 +248,7 @@ export const EXPORT_QUEUE_TOOLS: RegisteredTool[] = [
           bitrate: extra.bitrateKbps,
           ...(extra.maxBitrateKbps !== undefined ? { maxBitrateKbps: extra.maxBitrateKbps } : {}),
           ...(extra.rateControl !== undefined ? { rateControl: extra.rateControl } : {}),
+          ...(extra.bitrateMode !== undefined ? { bitrateMode: extra.bitrateMode } : {}),
           ...(extra.bitDepth !== undefined ? { bitDepth: extra.bitDepth } : {}),
           ...(extra.hdr !== undefined ? { hdr: extra.hdr } : {}),
           ...(extra.audioChannels !== undefined ? { audioChannels: extra.audioChannels } : {}),

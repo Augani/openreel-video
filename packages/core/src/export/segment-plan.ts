@@ -1,5 +1,5 @@
 import type { Project } from "../types/project";
-import type { VideoExportSettings } from "./types";
+import { effectiveRateControl, type VideoExportSettings } from "./types";
 
 /**
  * Parallel segment export (desktop). The timeline is cut at frame boundaries into segments that separate workers
@@ -114,7 +114,7 @@ export function segmentExportBlocker(settings: VideoExportSettings): string | nu
     return `${codec.toUpperCase()} is encoded as one stream.`;
   }
   if (codec === "prores" && (settings.proresProfile === "4444" || settings.proresProfile === "4444xq")) return "ProRes 4444 is encoded as one stream.";
-  if (settings.rateControl === "vbr2") return "Two-pass VBR needs the whole timeline in one encode.";
+  if (effectiveRateControl(settings) === "vbr2") return "Two-pass VBR needs the whole timeline in one encode.";
   if (settings.hdr && settings.hdr !== "none") return "HDR output is encoded as one stream.";
   if (settings.colorDepth && settings.colorDepth > 8) return "10-bit output is encoded as one stream.";
   if (settings.upscaling?.enabled) return "AI upscaling keeps state between frames.";

@@ -357,6 +357,44 @@ describe("full export controls", () => {
     window.localStorage.removeItem("openreel.export.bwf");
   });
 
+  it("sends a browser CBR request with the edited target and no unsupported peak control", async () => {
+    vi.stubGlobal("openreel", undefined);
+    const { onExport } = mount();
+    chooseTab("Custom Settings");
+    const mode = screen.getByTestId("export-rate-control-mode");
+    expect(mode).toHaveValue("vbr");
+    fireEvent.change(mode, { target: { value: "cbr" } });
+    fireEvent.change(screen.getByLabelText("Bitrate (kbps)"), { target: { value: "8000" } });
+    expect(screen.queryByTestId("export-max-bitrate")).toBeNull();
+    const button = screen.getByRole("button", { name: "Export Video" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(checkBrowserExportCapability).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bitrateMode: "cbr", bitrate: 8000 }), undefined, expect.any(Boolean),
+    );
+    fireEvent.click(button);
+    expect(onExport).toHaveBeenCalledWith(
+      expect.objectContaining({ bitrateMode: "cbr", rateControl: "vbr", bitrate: 8000, maxBitrate: 8000 }), "download",
+    );
+  });
+
+  it("tracks the equal peak on desktop and clears the cap on returning to quality", () => {
+    const { onExport } = mount();
+    chooseTab("Custom Settings");
+    const mode = screen.getByTestId("export-rate-control-mode");
+    fireEvent.change(mode, { target: { value: "cbr" } });
+    fireEvent.change(screen.getByLabelText("Bitrate (kbps)"), { target: { value: "23000" } });
+    expect(screen.queryByTestId("export-max-bitrate")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Export Video" }));
+    expect(onExport).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bitrateMode: "cbr", rateControl: "vbr", bitrate: 23000, maxBitrate: 23000 }), "file",
+    );
+    fireEvent.change(mode, { target: { value: "quality" } });
+    fireEvent.click(screen.getByRole("button", { name: "Export Video" }));
+    const settings = onExport.mock.calls.at(-1)?.[0];
+    expect(settings).toMatchObject({ rateControl: "quality", bitrateMode: "vbr" });
+    expect(settings.maxBitrate).toBeUndefined();
+  });
+
   it("shows two-pass VBR disabled with the reason in the browser", async () => {
     vi.stubGlobal("openreel", undefined);
     mount();
