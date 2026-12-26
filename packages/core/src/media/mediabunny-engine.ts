@@ -10,6 +10,7 @@ import type {
   FrameCacheEntry,
 } from "./types";
 import { extractAudioWav } from "./extract-audio";
+import { isOpaqueCanvas } from "./canvas-opacity";
 import {
   claimNativeSource,
   isNativeContainerFile,
@@ -131,6 +132,7 @@ export class ExportFrameDecoder {
   private width?: number;
   private initialized = false;
   private reusableCanvas: OffscreenCanvas | null = null;
+  private reusableAlpha = true;
   private reusableCtx: OffscreenCanvasRenderingContext2D | null = null;
   private decodeTail: Promise<void> = Promise.resolve();
   private tick = 0;
@@ -260,16 +262,20 @@ export class ExportFrameDecoder {
 
     if (cursor.currentFrame.timestamp > timestamp + 1e-8) return null;
 
-    const w = cursor.currentFrame.canvas.width;
-    const h = cursor.currentFrame.canvas.height;
-
-    if (!this.reusableCanvas || this.reusableCanvas.width !== w || this.reusableCanvas.height !== h) {
+    const source = cursor.currentFrame.canvas;
+    const { width: w, height: h } = source;
+    // A copy with default attributes loses the sink's opacity guarantee.
+    // Never disable alpha when the source context does not report it.
+    const alpha = !isOpaqueCanvas(source);
+    if (!this.reusableCanvas || this.reusableCanvas.width !== w ||
+      this.reusableCanvas.height !== h || this.reusableAlpha !== alpha) {
       this.reusableCanvas = new OffscreenCanvas(w, h);
-      this.reusableCtx = this.reusableCanvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+      this.reusableCtx = this.reusableCanvas.getContext("2d", { alpha });
+      this.reusableAlpha = alpha;
     }
 
     this.reusableCtx!.clearRect(0, 0, w, h);
-    this.reusableCtx!.drawImage(cursor.currentFrame.canvas, 0, 0);
+    this.reusableCtx!.drawImage(source, 0, 0);
     return this.reusableCanvas;
   }
 

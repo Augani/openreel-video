@@ -101,6 +101,7 @@ import { MaskEngine, splitMasksByTarget, type Mask } from "./mask-engine";
 import { applyObjectRemovalToBitmap, consumedMaskId } from "./content-aware-fill/apply";
 import type { Transition } from "../types/timeline";
 import { getMediaEngine } from "../media/mediabunny-engine";
+import { isOpaqueCanvas } from "../media/canvas-opacity";
 import type {
   RenderedFrame,
   RenderedTransition,
@@ -338,6 +339,9 @@ export class VideoEngine {
     ImageBitmap,
     WeakMap<SegmentationResult, ImageData>
   >();
+  // Only the precise bitmap decoded from an alpha-disabled canvas is known to
+  // be opaque. An input transform or a matte may replace it before the effects.
+  private readonly opaqueExportFrames = new WeakSet<ImageBitmap>();
   exportMode: boolean = false;
   /**
    * Nested-sequence engines composite onto a transparent canvas: a nest only
@@ -513,7 +517,11 @@ export class VideoEngine {
         if (exportDecoder) {
           const canvas = await exportDecoder.getFrame(time);
           if (canvas) {
-            return createImageBitmap(canvas);
+            const bitmap = await createImageBitmap(canvas);
+            if (this.exportMode && isOpaqueCanvas(canvas)) {
+              this.opaqueExportFrames.add(bitmap);
+            }
+            return bitmap;
           }
         }
       }
@@ -3497,7 +3505,9 @@ export class VideoEngine {
 
     try {
       const effectsEngine = await this.ensureEffectsEngine(width, height);
-      const result = await effectsEngine.applyEffects(image, enabledEffects);
+      const result = this.exportMode && enabledEffects[0].type === "glow" && this.opaqueExportFrames.has(image)
+        ? await effectsEngine.applyEffects(image, enabledEffects, { opaqueExport: true })
+        : await effectsEngine.applyEffects(image, enabledEffects);
       return this.adoptProcessedBitmap(image, sourceImage, result.image);
     } catch (error) {
       console.warn(

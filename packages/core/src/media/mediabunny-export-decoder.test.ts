@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ExportFrameDecoder } from "./mediabunny-engine";
+import { isOpaqueCanvas } from "./canvas-opacity";
 
 function findFrameAtOrBefore(
   frames: Array<{ timestamp: number }>,
@@ -145,20 +146,22 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     vi.unstubAllGlobals();
   });
 
-  function setup() {
+  function setup(alphas: Array<boolean | undefined> = []) {
     const drawImage = vi.fn();
     class MockOffscreenCanvas {
       constructor(
         public width: number,
         public height: number,
+        private alpha?: boolean,
       ) {}
-      getContext() {
-        return { clearRect: vi.fn(), drawImage };
+      getContext(_type: string, settings?: { alpha?: boolean }) {
+        this.alpha ??= settings?.alpha;
+        return { clearRect: vi.fn(), drawImage, getContextAttributes: () => ({ alpha: this.alpha }) };
       }
     }
     vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
     // one frame per second for 100 s
-    const frames = Array.from({ length: 100 }, (_, i) => ({ canvas: new MockOffscreenCanvas(320, 180), timestamp: i, duration: 1 }));
+    const frames = Array.from({ length: 100 }, (_, i) => ({ canvas: new MockOffscreenCanvas(320, 180, alphas[i]), timestamp: i, duration: 1 }));
     const starts: number[] = [];
     let decoded = 0;
     let closed = 0;
@@ -189,6 +192,25 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     );
     return { decoder, starts, drawImage, decoded: () => decoded, closed: () => closed };
   }
+
+  it("treats inaccessible context attributes as unknown", () => {
+    const context = { getContextAttributes: () => { throw new Error("unavailable"); } };
+    expect(isOpaqueCanvas({ getContext: () => context } as unknown as OffscreenCanvas)).toBe(false);
+  });
+
+  it("preserves decoder opacity on the reusable copy without flattening later alpha frames", async () => {
+    const { decoder } = setup([false, false, true, undefined]);
+    await decoder.initialize();
+    const first = await decoder.getFrame(0);
+    const next = await decoder.getFrame(1);
+    expect(first && isOpaqueCanvas(first)).toBe(true);
+    expect(next).toBe(first);
+    const transparent = await decoder.getFrame(2);
+    expect(transparent).not.toBe(first);
+    expect(transparent && isOpaqueCanvas(transparent)).toBe(false);
+    expect(await decoder.getFrame(3)).toBe(transparent);
+    decoder.dispose();
+  });
 
   it("keeps one forward cursor per playhead instead of restarting at a keyframe every frame", async () => {
     const { decoder, starts, decoded } = setup();

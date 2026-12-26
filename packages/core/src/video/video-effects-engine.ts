@@ -448,7 +448,7 @@ export class VideoEffectsEngine {
   private _fxCtx: OffscreenCanvasRenderingContext2D | null = null;
   private _fxScratchCanvas: OffscreenCanvas | null = null;
   private _fxScratchCtx: OffscreenCanvasRenderingContext2D | null = null;
-  private playbackGlow: {
+  private glowSurfaces: {
     output: OffscreenCanvasRenderingContext2D;
     scratch: OffscreenCanvasRenderingContext2D;
   } | null = null;
@@ -675,7 +675,7 @@ export class VideoEffectsEngine {
   async applyEffects(
     image: ImageBitmap,
     effects: Effect[],
-    options?: { opaquePlayback?: boolean },
+    options?: { opaquePlayback?: boolean; opaqueExport?: boolean },
   ): Promise<FilterResult> {
     const startTime = performance.now();
     const enabledEffects = effects.filter((e) => e.enabled);
@@ -687,9 +687,11 @@ export class VideoEffectsEngine {
       };
     }
 
-    const glow = options?.opaquePlayback && this.useGPU &&
-      enabledEffects.length === 1 && enabledEffects[0].type === "glow"
-      ? this.renderPlaybackGlow(image, enabledEffects[0].params)
+    const [first, second] = enabledEffects;
+    const glowOnly = enabledEffects.length === 1 && (options?.opaquePlayback || options?.opaqueExport);
+    const glowThenBlur = options?.opaqueExport && enabledEffects.length === 2 && second.type === "gaussian-blur";
+    const glow = this.useGPU && first.type === "glow" && (glowOnly || glowThenBlur)
+      ? this.renderOpaqueGlow(image, first.params, second?.params)
       : null;
     const result = glow ?? await this.applyEffectsCPU(image, enabledEffects);
     return {
@@ -1502,36 +1504,47 @@ export class VideoEffectsEngine {
   }
 
   /**
-   * Opaque monitor frames only. The regular effects contexts request frequent
-   * CPU reads for pixel effects. Glow uses just filters and draws, so let the
-   * browser keep both surfaces on the GPU and transfer the finished frame.
-   * Stills, mattes, stacks, paused inspection and export keep the pixel path.
+   * Keep glow on reusable surfaces until the last draw. For opaque exports
+   * the existing Gaussian shader can read that surface directly, avoiding
+   * a round trip through a context configured for frequent CPU reads.
+   * Return null on any failure so the caller reruns the original stack.
    */
-  private renderPlaybackGlow(
+  private renderOpaqueGlow(
     image: ImageBitmap,
     params: Record<string, unknown>,
+    blur?: Record<string, unknown>,
   ): ImageBitmap | null {
     const { width, height } = image;
     try {
-      let pair = this.playbackGlow;
+      const activeBlur = blur && !isProEffectNeutral("gaussian-blur", blur) ? blur : null;
+      // A rejected shader stays disabled. Skip the first draw on later
+      // frames instead of doing glow twice on machines using the CPU path.
+      if (activeBlur && (VideoEffectsEngine._proGpuSupported === false ||
+        this._proGpuFailed.has("gaussian-blur"))) return null;
+      let pair = this.glowSurfaces;
       if (!pair || VideoEffectsEngine.needsResize(pair.output.canvas, width, height)) {
         const output = new OffscreenCanvas(width, height).getContext("2d");
         const scratch = new OffscreenCanvas(width, height).getContext("2d");
         if (!output || !scratch || !("filter" in scratch)) return null;
-        pair = this.playbackGlow = { output, scratch };
+        pair = this.glowSurfaces = { output, scratch };
       }
       const { output, scratch } = pair;
       if (output.isContextLost?.() || scratch.isContextLost?.()) {
-        this.playbackGlow = null;
+        this.glowSurfaces = null;
         return null;
       }
       output.globalCompositeOperation = "copy";
       output.drawImage(image, 0, 0);
       output.globalCompositeOperation = "source-over";
       this.applyGlowToContext(output, params, width, height, scratch);
+      if (activeBlur && !this.applyProEffectGpu(output, "gaussian-blur", activeBlur, width, height)) return null;
+      if (output.isContextLost?.() || scratch.isContextLost?.()) {
+        this.glowSurfaces = null;
+        return null;
+      }
       return output.canvas.transferToImageBitmap();
     } catch {
-      this.playbackGlow = null;
+      this.glowSurfaces = null;
       return null;
     }
   }
@@ -2202,7 +2215,7 @@ export class VideoEffectsEngine {
     this._fxCtx = null;
     this._fxScratchCanvas = null;
     this._fxScratchCtx = null;
-    this.playbackGlow = null;
+    this.glowSurfaces = null;
     this._shaderAlphaCanvas = null;
     this._shaderAlphaCtx = null;
     this.initialized = false;

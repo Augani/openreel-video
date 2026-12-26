@@ -403,7 +403,7 @@ const HEAVY_STACK = async (page: Page, clipId: string) => {
     const e = (window as unknown as { __openreelE2E: Hook }).__openreelE2E;
     const store = e.project.getState();
     await store.addVideoEffect(id, "glow", { radius: 28, intensity: 1.6, color: "#ffffff" });
-    await store.addVideoEffect(id, "gaussian-blur", { radius: 4 });
+    await store.addVideoEffect(id, "gaussian-blur", { blurX: 10, blurY: 10 });
     const size = 17;
     const data: number[] = [];
     for (let b = 0; b < size; b++)
