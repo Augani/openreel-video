@@ -30,14 +30,16 @@ import {
   RadioGroupItem,
   cn,
 } from "@openreel/ui";
-import { TEMPLATE_CATEGORIES, type TemplateCategory } from "@openreel/core";
+import { summarizeTemplate, TEMPLATE_CATEGORIES, type TemplateCategory, type TemplateSummary } from "@openreel/core";
 import { useProjectStore } from "../../stores/project-store";
 import { saveProjectTemplate } from "../../services/project-templates";
+import { OPENREEL_CLOUD_URL } from "../../config/api-endpoints";
 import { useT } from "@openreel/i18n/react";
 
 interface SaveTemplateDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  onLocalSave?: (summary: TemplateSummary) => void;
 }
 
 const inputClass =
@@ -48,6 +50,7 @@ type Phase = "idle" | "preparing" | "saving";
 export function SaveTemplateDialog({
   isOpen,
   onClose,
+  onLocalSave,
 }: SaveTemplateDialogProps) {
   const t = useT();
   const owner = useProjectStore(
@@ -62,7 +65,7 @@ export function SaveTemplateDialog({
   const [category, setCategory] = useState<TemplateCategory>("custom");
   const [tags, setTags] = useState("");
   const [author, setAuthor] = useState("");
-  const [location, setLocation] = useState<"local" | "cloud">("cloud");
+  const [location, setLocation] = useState<"local" | "cloud">(OPENREEL_CLOUD_URL ? "cloud" : "local");
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -117,7 +120,7 @@ export function SaveTemplateDialog({
     setPhase("preparing");
     setError(null);
     try {
-      await saveProjectTemplate({
+      const saved = await saveProjectTemplate({
         owner,
         signal: controller.signal,
         name,
@@ -138,6 +141,7 @@ export function SaveTemplateDialog({
       )
         return;
       setSuccess(true);
+      if (location === "local") onLocalSave?.(summarizeTemplate(saved));
       timer.current = setTimeout(() => {
         if (
           operation.current !== controller ||
@@ -338,8 +342,9 @@ export function SaveTemplateDialog({
                     className="grid grid-cols-2 gap-2"
                   >
                     {(["cloud", "local"] as const).map((value) => {
+                      const unavailable = value === "cloud" && !OPENREEL_CLOUD_URL;
                       const Icon = value === "cloud" ? Cloud : HardDrive;
-                      const title = value === "cloud" ? "Cloud" : "Local";
+                      const title = value === "cloud" ? t("Cloud") : t("Local");
                       return (
                         <Label
                           key={value}
@@ -349,11 +354,13 @@ export function SaveTemplateDialog({
                             location === value
                               ? "border-accent bg-selected shadow-[0_0_0_1px_var(--accent)]"
                               : "border-border bg-bg-1 hover:bg-bg-2",
+                            unavailable && "cursor-not-allowed opacity-50",
                           )}
                         >
                           <RadioGroupItem
                             id={`${id}-${value}`}
                             value={value}
+                            disabled={unavailable}
                             aria-label={title}
                             className="sr-only"
                           />
@@ -364,6 +371,7 @@ export function SaveTemplateDialog({
                     })}
                   </RadioGroup>
                   <p className="text-[10px] text-fg-2">
+                    {!OPENREEL_CLOUD_URL && t("Cloud templates are unavailable.") + " "}
                     {location === "cloud"
                       ? t("Saves your edits to cloud. Original media must be relinked on another device.")
                       : t("Saved on this device with the original media.")}

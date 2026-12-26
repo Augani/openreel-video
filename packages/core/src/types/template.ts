@@ -104,6 +104,18 @@ export interface TemplateSummary {
   readonly duration: number;
 }
 
+/** Keep library cards independent of the source project and its media blobs. */
+export function summarizeTemplate(template: Template): TemplateSummary {
+  return {
+    id: template.id,
+    name: template.name,
+    category: template.category,
+    thumbnailUrl: template.thumbnailUrl,
+    placeholderCount: template.placeholders.length,
+    duration: template.timeline.duration,
+  };
+}
+
 export const TEMPLATE_CATEGORIES: Array<{
   id: TemplateCategory;
   name: string;

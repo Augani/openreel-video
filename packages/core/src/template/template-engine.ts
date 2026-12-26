@@ -9,6 +9,7 @@ import type {
   TemplateReplacements,
   TemplateSummary,
 } from "../types/template";
+import { summarizeTemplate } from "../types/template";
 import type { Project, MediaItem } from "../types/project";
 import type { Clip, Subtitle } from "../types/timeline";
 import type {
@@ -2006,12 +2007,12 @@ export class TemplateEngine {
       request.onsuccess = () => {
         const cursor = request.result;
         if (cursor) {
-          customTemplates.push(this.toSummary(cursor.value as Template));
+          customTemplates.push(summarizeTemplate(cursor.value as Template));
           cursor.continue();
         }
       };
       transaction.oncomplete = () => {
-        const builtinSummaries = BUILTIN_TEMPLATES.map(this.toSummary);
+        const builtinSummaries = BUILTIN_TEMPLATES.map(summarizeTemplate);
         resolve([...builtinSummaries, ...customTemplates]);
       };
     });
@@ -2046,17 +2047,6 @@ export class TemplateEngine {
     }
 
     return result;
-  }
-
-  private toSummary(template: Template): TemplateSummary {
-    return {
-      id: template.id,
-      name: template.name,
-      category: template.category,
-      thumbnailUrl: template.thumbnailUrl,
-      placeholderCount: template.placeholders.length,
-      duration: template.timeline.duration,
-    };
   }
 
   getBuiltinTemplates(): Template[] {

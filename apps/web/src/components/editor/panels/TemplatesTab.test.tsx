@@ -68,6 +68,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("full shadcn template grid", () => {
+  it("saves from the grid and shows the new local template without reloading the library", async () => {
+    const save = vi.spyOn(engine, "saveTemplate").mockResolvedValue();
+    render(<TemplatesTab />);
+    await screen.findByRole("button", { name: "Motion template" });
+    fireEvent.change(screen.getByLabelText("Search templates"), { target: { value: "missing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Current Project as Template" }));
+    const name = await screen.findByLabelText("Template Name");
+    fireEvent.change(name, { target: { value: "Reusable edit" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Keep my work" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Local" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }));
+    await screen.findByText("Template saved successfully!");
+    expect(save).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await screen.findByRole("button", { name: "Reusable edit" });
+    expect(engine.listTemplates).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText("Search templates")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Motion template" })).toBeVisible();
+  });
+
   it("allows cancel before application and persists before hydrating a new shaded project", async () => {
     const before = useProjectStore.getState().project;
     render(<TemplatesTab />);
