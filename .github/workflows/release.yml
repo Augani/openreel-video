@@ -133,15 +133,6 @@ jobs:
       - name: Build main + preload
         run: pnpm --filter @openreel/desktop build:main
 
-      - name: Verify the AI assistant, Inspector and early MCP requests in Windows Electron
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          OPENREEL_ELECTRON_TEST: "1"
-        run: |
-          node apps/desktop/scripts/smoke-editor.mjs
-          pnpm --filter @openreel/desktop exec vitest run test/mcp-early-request.electron.test.ts
-
       # The macOS runner packages both architectures, so the Audio Unit helper is built for both.
       - name: Build plugin helper (both macOS architectures)
         if: runner.os == 'macOS'
@@ -208,7 +199,7 @@ jobs:
             echo "::warning::Unsigned mac — uploaded DMG only, no update feed."
           fi
 
-      - name: Package + upload (Windows)
+      - name: Package Windows installer
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         shell: bash
@@ -224,18 +215,28 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
           fi
           pnpm exec electron-builder --win --publish never
+
+      - name: Test the installed Windows app
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/verify-windows-installer
+        env:
+          GH_TOKEN: ""
+          AWS_ACCESS_KEY_ID: ""
+          AWS_SECRET_ACCESS_KEY: ""
+          R2_ACCOUNT_ID: ""
+          R2_BUCKET: ""
+
+      - name: Upload verified Windows installer to R2
+        if: runner.os == 'Windows' && env.R2_UPLOAD == 'true'
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          set -euo pipefail
           if [ -z "${R2_ACCOUNT_ID:-}" ]; then echo "::warning::R2 secrets are not set; installers go to the GitHub Release instead."; exit 0; fi
-          if [ "$R2_UPLOAD" != "true" ]; then exit 0; fi
           endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
           aws s3 sync release "s3://$R2_BUCKET/" --endpoint-url "$endpoint" \
             --no-progress --exclude "*" --include "OpenReel-*.exe" \
             --include "latest.yml" --include "*.blockmap"
-
-      - name: Verify packaged Windows renderer recovery
-        if: runner.os == 'Windows'
-        env:
-          OPENREEL_SMOKE_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/win-unpacked/OpenReel.exe
-        run: node apps/desktop/scripts/smoke-recovery.mjs
 
       - name: Package + upload (Linux)
         if: runner.os == 'Linux'
