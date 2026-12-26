@@ -175,26 +175,36 @@ self.addEventListener("fetch", (event) => {
   }
 
   // For navigation requests (HTML pages), use network-first strategy
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" && url.origin === self.location.origin) {
+    // The worker can outlive a deployment. Replace the same shell that install
+    // saved, or CacheStorage.match will find it before the newer dynamic copy.
+    const shell = !url.search && (url.pathname === "/" || url.pathname === "/index.html");
     event.respondWith(
       fetch(request)
         .then((response) => {
-          // Cache the response for offline use
-          const responseClone = response.clone();
-          caches.open(DYNAMIC_CACHE_NAME).then((cache) => {
-            cache.put(request, responseClone);
-          });
+          if (
+            response.status === 200 &&
+            !response.redirected &&
+            !request.headers.has("Authorization") &&
+            /^text\/html\b/i.test(response.headers.get("Content-Type") || "") &&
+            !/\b(no-store|private)\b/i.test(response.headers.get("Cache-Control") || "")
+          ) {
+            const copy = response.clone();
+            event.waitUntil(
+              caches.open(shell ? STATIC_CACHE_NAME : DYNAMIC_CACHE_NAME)
+                .then((cache) => cache.put(shell ? "/" : request, copy))
+                .catch(() => undefined)
+            );
+          }
           return response;
         })
-        .catch(() => {
-          // Fall back to cache
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-            // Fall back to index.html for SPA routing
-            return caches.match("/index.html");
-          });
+        .catch(async () => {
+          if (!shell) {
+            const saved = await caches.match(request);
+            if (saved) return saved;
+          }
+          const cache = await caches.open(STATIC_CACHE_NAME);
+          return (await cache.match("/")) || cache.match("/index.html");
         })
     );
     return;
