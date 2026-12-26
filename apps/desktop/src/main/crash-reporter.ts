@@ -1,8 +1,9 @@
 import { app } from "electron";
 import os from "node:os";
 
-const CRASH_ENDPOINT =
-  process.env.OPENREEL_CRASH_ENDPOINT ?? "https://api.openreel.video/crash";
+// Reports can include local paths and project details. Only send them to a
+// collector explicitly configured by the operator of this installation.
+const CRASH_ENDPOINT = process.env.OPENREEL_CRASH_ENDPOINT?.trim();
 const REPORT_TIMEOUT_MS = 4000;
 
 interface CrashReportInput {
@@ -43,6 +44,7 @@ function describeError(value: unknown): { message: string; stack?: string } {
 }
 
 async function send(report: CrashReportInput): Promise<void> {
+  if (!CRASH_ENDPOINT) return;
   try {
     const payload = {
       ...report,
@@ -60,6 +62,7 @@ async function send(report: CrashReportInput): Promise<void> {
     try {
       await fetch(CRASH_ENDPOINT, {
         method: "POST",
+        redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
