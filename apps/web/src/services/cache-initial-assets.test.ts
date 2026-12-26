@@ -87,6 +87,15 @@ describe("caching the first visit", () => {
     expect(waiting.postMessage).not.toHaveBeenCalled();
   });
 
+  it("does not install browser cache handlers in a desktop build before the bridge is ready", async () => {
+    const { worker } = setup();
+    vi.stubEnv("OPENREEL_DESKTOP_BUILD", "1");
+    const add = vi.spyOn(worker, "addEventListener");
+    expect(await registerServiceWorker()).toBeNull();
+    expect(worker.register).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it("matches the original module and font request modes without running the scripts", async () => {
     const { initial, fetchAsset, claim } = setup();
     vi.spyOn(DOMTokenList.prototype, "supports").mockImplementation((rel) => rel === "prefetch");

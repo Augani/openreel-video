@@ -41,6 +41,7 @@ function desktopHtmlPlugin() {
 export default defineConfig({
   base: isDesktop ? "./" : "/",
   define: {
+    "import.meta.env.OPENREEL_DESKTOP_BUILD": JSON.stringify(isDesktop),
     "import.meta.env.OPENREEL_SW_REVISION": JSON.stringify(workerRevision),
   },
   plugins: [react(), !isDesktop && startupRecovery(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
