@@ -57,9 +57,13 @@ export async function decodeAudioBufferStreaming(
     const sink = new AudioSampleSink(track);
     for await (const sample of sink.samples()) {
       try {
-        const offset = Math.max(0, Math.round(sample.timestamp * sampleRate));
+        const start = Math.round(sample.timestamp * sampleRate);
+        const offset = Math.max(0, start);
         if (offset >= length) break;
-        const frames = Math.min(sample.numberOfFrames, length - offset);
+        // Encoder delay comes before 0 and isn't part of the sound.
+        const skipped = offset - start;
+        const frames = Math.min(sample.numberOfFrames - skipped, length - offset);
+        if (frames <= 0) continue;
         for (let c = 0; c < channels; c++) {
           const plane = Math.min(c, sample.numberOfChannels - 1);
           if (frames === sample.numberOfFrames) {
@@ -67,7 +71,7 @@ export async function decodeAudioBufferStreaming(
           } else {
             const tmp = new Float32Array(sample.numberOfFrames);
             sample.copyTo(tmp, { planeIndex: plane, format: "f32-planar" });
-            channelData[c].set(tmp.subarray(0, frames), offset);
+            channelData[c].set(tmp.subarray(skipped, skipped + frames), offset);
           }
         }
         written = Math.max(written, offset + frames);
