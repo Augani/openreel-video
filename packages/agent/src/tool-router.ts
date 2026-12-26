@@ -10,6 +10,7 @@ const ALWAYS_AVAILABLE = new Set([
   "list_media",
   "list_tracks",
   "list_clips",
+  "list_overlays",
   "get_clip",
   "get_capabilities",
   "create_project",

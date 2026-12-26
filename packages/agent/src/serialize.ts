@@ -21,6 +21,7 @@ export interface EditorStateView {
   readonly clipCount: number;
   readonly mediaCount: number;
   readonly overlayCount: number;
+  readonly subtitleCount: number;
   /** Present once the project has sequences. Every figure above describes the ACTIVE sequence. */
   readonly sequences?: {
     readonly count: number;
@@ -122,16 +123,6 @@ function tracks(project: Project): RawTrack[] {
   return project.timeline.tracks as unknown as RawTrack[];
 }
 
-function overlayCount(project: Project): number {
-  const p = project as unknown as Record<string, unknown[] | undefined>;
-  return (
-    (p.textClips?.length ?? 0) +
-    (p.shapeClips?.length ?? 0) +
-    (p.svgClips?.length ?? 0) +
-    (p.stickerClips?.length ?? 0)
-  );
-}
-
 export function serializeEditorState(project: Project): EditorStateView {
   const ts = tracks(project);
   const creation = project.creation;
@@ -149,7 +140,13 @@ export function serializeEditorState(project: Project): EditorStateView {
     trackCount: ts.length,
     clipCount: ts.reduce((sum, t) => sum + t.clips.length, 0),
     mediaCount: project.mediaLibrary.items.length,
-    overlayCount: overlayCount(project),
+    overlayCount:
+      (project.textClips?.length ?? 0) +
+      (project.shapeClips?.length ?? 0) +
+      (project.svgClips?.length ?? 0) +
+      (project.stickerClips?.length ?? 0) +
+      (project.motionInstances?.length ?? 0),
+    subtitleCount: project.timeline.subtitles?.length ?? 0,
     sequences: project.sequences
       ? {
           count: project.sequences.length,

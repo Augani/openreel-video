@@ -23,13 +23,16 @@ test("a compatible model sees source and draft pixels, then the whole edit undoe
     api.aiConnection.getState().configure({ provider: "compatible", model: "fixture", baseUrl: "https://fixture.invalid/v1" });
     return api.project.getState().project.mediaLibrary.items[0].id as string;
   });
-  const calls = [
+  const calls: [string, Record<string, unknown>][] = [
     ["inspect_frames", { mediaId, frames: [90, 0] }],
     ["add_media_overlay", { mediaId, startTime: 2, duration: 2, scale: 0.35, position: "top-right" }],
     ["create_text_clip", { clip: { text: "DRAFT", startTime: 2, duration: 2 } }],
     ["create_custom_effect", { clipId, name: "Mono", steps: [{ type: "saturation", params: { value: 0 } }] }],
     ["inspect_frames", { times: [3], compareEffects: true }],
     ["inspect_frames", { times: [0], includeImage: false }],
+    ["list_overlays", { timeSec: 3, visibleOnly: true }],
+    ["update_text_clip", { updates: { text: "FINAL" } }],
+    ["list_overlays", { kind: "text" }],
   ];
   let i = 0;
   let receivedImages = 0;
@@ -38,6 +41,11 @@ test("a compatible model sees source and draft pixels, then the whole edit undoe
     receivedImages = messages.flatMap((m: any) => Array.isArray(m.content) ? m.content : [])
       .filter((b: any) => b.image_url?.url?.startsWith("data:image/jpeg;base64,")).length;
     const call = calls[i++];
+    if (call?.[0] === "update_text_clip") {
+      // Edit the ID returned to the compatible model, without accessing the store.
+      const listed = JSON.parse(messages.at(-1).content);
+      call[1] = { ...call[1], clipId: listed.data.textClips[0].id };
+    }
     const message = call ? { role: "assistant", content: null, tool_calls: [{
       id: "call" + i, type: "function", function: { name: call[0], arguments: JSON.stringify(call[1]) },
     }] } : { role: "assistant", content: "Checked." };
@@ -66,12 +74,16 @@ test("a compatible model sees source and draft pixels, then the whole edit undoe
     return {
       committed: state.lastTurnCommitted, error: state.error, pixels,
       errors: results.filter((r: any) => !r?.ok).map((r: any) => r?.error),
+      draftTitles: results[6]?.data?.textClips, revisedTitles: results[8]?.data?.textClips,
       samples: results[4]?.data?.samples, presets: api.project.getState().project.effectPresets?.length,
     };
   });
   expect(outcome, JSON.stringify(outcome)).toMatchObject({ committed: true, errors: [], presets: 1 });
   expect(receivedImages).toBe(2);
   expect(outcome.samples[1].overlayIds).toHaveLength(1);
+  const id = outcome.samples[1].overlayIds[0];
+  expect(outcome.draftTitles).toMatchObject([{ id, text: "DRAFT", startSec: 2, endSec: 4 }]);
+  expect(outcome.revisedTitles).toMatchObject([{ id, text: "FINAL", startSec: 2, endSec: 4 }]);
   expect(outcome.samples[1].clipIds).toHaveLength(2);
   expect(outcome.samples[1].meanRgbChange).toBeGreaterThan(30);
   for (const [red, green] of [outcome.pixels[0][0], outcome.pixels[1][0]]) {

@@ -10808,7 +10808,7 @@ function overlayRemoveTool(
 const HEAD_TOOLS: RegisteredTool[] = [
   // read
   readTool("get_editor_state", "Editor state", "Project settings, durations, and counts.", obj({}), (_a, h) =>
-    serializeEditorState(h.getProject()),
+    serializeEditorState(h.getFullProject?.() ?? h.getProject()),
   ),
   readTool("list_media", "List media", "Media library items (blob-free).", obj({}), (_a, h) =>
     listMedia(h.getProject()),

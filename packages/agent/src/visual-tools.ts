@@ -1,3 +1,4 @@
+import { listOverlays, OVERLAY_KINDS, type OverlayFilter } from "./list-overlays";
 import { reviewTimeline } from "./timeline-review";
 import { editSnapshot } from "@openreel/core/actions/handlers/edit-snapshot";
 import { createMediaClip } from "@openreel/core/editing/premiere-edits";
@@ -36,6 +37,10 @@ const positions = ["top-left", "top-right", "bottom-left", "bottom-right", "cent
 
 export const visualSchemas = {
   review_timeline: obj({ shortFrames: num(1, 120), offset: num(0, 10000000) }),
+  list_overlays: obj({
+    kind: en(OVERLAY_KINDS), trackId: id, overlayId: id, visibleOnly: bool,
+    timeSec: time, fromSec: time, toSec: time, offset: num(0, 10_000_000), limit: num(1, 100),
+  }),
   inspect_frames: obj({
     times: arr(time, 9), frames: arr(num(0, 100_000_000), 9), mediaId: id,
     maxSize: num(96, 1280), includeImage: bool, compareEffects: bool,
@@ -169,6 +174,12 @@ export const visualTools = [
       if (!Number.isInteger(threshold) || !Number.isInteger(offset)) throw new Error("Use whole frames and a whole offset");
       const data = reviewTimeline(fullProject(host), threshold, offset);
       return { ok: true, summary: `Found ${data.total} timeline item(s) to review`, data };
+    }),
+  tool("list_overlays", "read", "List overlays",
+    "Read text, shape, SVG, sticker, Motion and subtitle IDs and timings in the active sequence. Use timeSec for one frame or fromSec/toSec for a range (end excluded). visibleOnly skips hidden layers. Optional kind, trackId or overlayId. Returns up to 50 entries by default (limit 1–100). Pass nextOffset as offset for the next page. Use overlayId to read the full text when textTruncated is true. Media overlays are in list_clips.",
+    (args, host) => {
+      const data = listOverlays(fullProject(host), args as OverlayFilter);
+      return { ok: true, summary: "Listed overlays", data };
     }),
   tool("inspect_frames", "read", "Inspect frames",
     "See the composited timeline including pending edits or pass mediaId for original footage. Supply times in seconds OR zero-based integer frames (1-9), default playhead or source start. Returns an ordered contact sheet and per-frame IDs and luma. compareEffects shows pairs with clip effects and grading bypassed then enabled (up to 4 times). maxSize is the longest tile edge, 96-1280. Set includeImage=false for text-only models. No seek or file export.",

@@ -2,7 +2,7 @@
 
 # OpenReel Agent — Capability Reference
 
-The agent exposes **499 tools** spanning read/observe, project, track, clip, transform, effect, color, speed, audio, subtitle, keyframe, transition, marker, text and graphics domains — plus `execute_action` and `batch_actions` escape hatches for any capability without a dedicated tool.
+The agent exposes **500 tools** spanning read/observe, project, track, clip, transform, effect, color, speed, audio, subtitle, keyframe, transition, marker, text and graphics domains — plus `execute_action` and `batch_actions` escape hatches for any capability without a dedicated tool.
 
 ## Tools
 
@@ -51,6 +51,7 @@ The agent exposes **499 tools** spanning read/observe, project, track, clip, tra
 - **get_clip_time_interpolation** (read-only) — Read the Time Interpolation mode and Optical Flow quality of a clip.
 - **get_vr_properties** (read-only) — Read immersive video properties: the active sequence's VR properties, and for clipId / mediaId the effective, overridden and detected (spherical metadata or 2:1 hint) properties of the source.
 - **review_timeline** (read-only) — Check the active sequence for potential gaps across visible picture tracks, clips of at most shortFrames frames (default 3), missing source references and overlapping captions. Returns up to 50 findings with IDs and inspectAt seconds for inspect_frames. Use offset to page. These are structural hints, not proof of an error.
+- **list_overlays** (read-only) — Read text, shape, SVG, sticker, Motion and subtitle IDs and timings in the active sequence. Use timeSec for one frame or fromSec/toSec for a range (end excluded). visibleOnly skips hidden layers. Optional kind, trackId or overlayId. Returns up to 50 entries by default (limit 1–100). Pass nextOffset as offset for the next page. Use overlayId to read the full text when textTruncated is true. Media overlays are in list_clips.
 - **inspect_frames** (read-only) — See the composited timeline including pending edits or pass mediaId for original footage. Supply times in seconds OR zero-based integer frames (1-9), default playhead or source start. Returns an ordered contact sheet and per-frame IDs and luma. compareEffects shows pairs with clip effects and grading bypassed then enabled (up to 4 times). maxSize is the longest tile edge, 96-1280. Set includeImage=false for text-only models. No seek or file export.
 - **describe_video_effects** (read-only) — List effect types for create_custom_effect, or pass up to 12 types to get exact parameter keys, ranges and animatable properties. Values for recipes are normalized.
 
