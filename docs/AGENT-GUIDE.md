@@ -119,6 +119,37 @@ After the turn commits, check **Custom Settings**. Change any field, cancel, or 
 
 A bitrate alone selects `vbr1` for one-pass variable bitrate. Peak caps and two-pass `vbr2` require a compatible desktop encoder. Actual output bitrate depends on the footage and encoder. Desktop MCP clients can separately use `queue_export` or `export_video` with the configured permissions.
 
+### Auto Zoom for screen recordings
+
+Select a video clip and open **Inspector → AI → Auto Zoom**. Choose **Find zoom points** to look
+for a cursor coming to rest or a small interface change. The scan runs locally on the source
+video, including imported recordings. It has no access to mouse or keyboard events. Scrolling
+and status messages can produce missed or extra suggestions, especially on longer clips.
+
+Select a timestamp to review the shot. Click the picture to move the target or use the arrow
+keys for small adjustments. Hold Shift for larger steps. The outline shows what fits in the
+frame. Use **Add at playhead** to include a missed action. Remove a point with its × button.
+Choose the magnification, duration and easing, then select **Apply zooms**. Nearby points share
+one camera move. **Remove Auto Zoom** clears the generated position and scale keyframes.
+Undo restores the previous framing. If the clip already has motion keyframes, use a separate shot.
+Save the OpenReel project to keep the focus points editable. Portable edits carry the generated
+position and scale keyframes. They omit the picker settings.
+
+In-app chat scans and frames the current draft. Its changes reach the timeline together when
+the turn succeeds. Desktop MCP edits the open project. In both cases, review the suggestions
+before applying them. A scan samples up to 1,800 frames and suggests up to 64 focus points.
+For long tutorials, split out the section you want to focus on. Frame images requested by
+an in-app model follow your image sharing setting.
+
+1. Call `suggest_auto_zooms` with the clip ID. Each point gives a clip-local time in seconds and
+   normalized coordinates on the original picture, with the origin at the top left.
+2. Check the timeline with `inspect_frames` at `clipStart + time`. Review the moments just
+   before and after the proposed moves too.
+3. Call `apply_auto_zoom` with `clipId`, the returned `analysisId` and the reviewed `points`.
+   For manual placement, provide points directly and omit `analysisId`. Optionally set `zoom`
+   from 1.1 to 4 and `duration` from 0.6 to 10 seconds. A new plan replaces the previous one.
+4. Check the result with `inspect_frames`. Use `remove_auto_zoom` to restore the original framing.
+
 ### Troubleshooting
 
 - **“No API key configured”** — enter a key for the provider currently selected in

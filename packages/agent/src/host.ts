@@ -6,6 +6,7 @@ import type { GraphicTemplate } from "@openreel/core/graphic-templates/types";
 import type { LutLibraryEntry, SavedLook } from "@openreel/core/color/looks";
 import type { TransitionType } from "@openreel/core/types/effects";
 import type { TransitionPreset } from "@openreel/core/video/transition-presets";
+import type { AutoZoomPlan, ZoomPoint } from "@openreel/core/video/auto-zoom";
 import type { TimelineToolPlan } from "@openreel/core/editing/timeline-tool-edit";
 import type { CapabilityManifest } from "@openreel/core/capabilities/manifest";
 import type {
@@ -772,6 +773,8 @@ export interface EditingHost {
   proxies?: ProxyBridge;
   /** Motion tracking (live editor only). */
   motionTracking?: MotionTrackBridge;
+  /** Editable zooms based on local screen recording activity or explicit focus points. */
+  autoZoom?: AutoZoomBridge;
   /** Desktop-only DCC backend discovery for character rigging/retarget jobs. */
   probeRiggingBackend?(): Promise<RiggingBackendProbe>;
   /** Inspect a GLB/glTF model so agents can choose animation, rigging, and cleanup tools. */
@@ -1092,6 +1095,17 @@ export interface MotionTrackBridge {
   attach(request: MotionTrackAttachRequest): Promise<{ keyframes: number }>;
   correct(clipId: string, frame: number, position: { x: number; y: number }): Promise<MotionTrackSummary>;
   summary(clipId: string): MotionTrackSummary | null;
+}
+
+export interface AutoZoomBridge {
+  suggest(clipId: string): Promise<{
+    analysisId: string;
+    points: ZoomPoint[];
+    samples: number;
+    clipStart: number;
+    applied: AutoZoomPlan | null;
+  }>;
+  apply(clipId: string, plan: AutoZoomPlan | null, analysisId?: string): Promise<{ points: number; keyframes: number }>;
 }
 
 export type OverlayKind = "text" | "shape" | "sticker" | "svg";
