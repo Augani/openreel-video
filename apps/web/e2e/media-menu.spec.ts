@@ -23,3 +23,29 @@ test("a closing media menu cannot delete the source on the next timeline click",
   await expect(clipLocator(page, clip.id)).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("tab", { name: "Color", exact: true })).toBeVisible();
 });
+
+test("pressing a preview submenu item keeps focus until the selection is made", async ({ page }) => {
+  await openEditor(page);
+  const canvas = page.getByLabel("Preview canvas", { exact: true });
+  await page.locator('canvas[aria-label^="Program frame"]').first().click();
+  await expect(canvas).toBeFocused();
+
+  const openChoices = async () => {
+    await page.getByRole("button", { name: "Preview options" }).click();
+    await page.getByTestId("sequence-color-space-trigger").click();
+  };
+  await openChoices();
+  const option = page.getByTestId("sequence-color-space-rec2020");
+  await option.hover();
+  await page.mouse.down();
+  try {
+    // A portaled menu still bubbles through the preview in React. The canvas
+    // used to steal focus here and unmount the option before pointerup.
+    await expect(option).toBeFocused();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(option).toBeHidden();
+  await openChoices();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+});
