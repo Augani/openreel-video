@@ -4,6 +4,7 @@ import { createPortableEdit, VIDEO_EDIT_PARAM_SCHEMAS } from "@openreel/core/edi
 import type { Project } from "@openreel/core";
 import type { EditSchema } from "@openreel/core/editing/safe-json";
 import { useProjectStore } from "../../stores/project-store";
+import { useUIStore } from "../../stores/ui-store";
 import { EditingSession } from "./editing-session";
 import { editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } from "./editing-tools";
 import { renderCacheService } from "../render-cache-service";
@@ -32,6 +33,121 @@ describe("browser AI media and effect tools", () => {
       fileHandle: null, thumbnailUrl: null, waveformData: null,
       metadata: { duration: 10, width: 640, height: 360, frameRate: 24, codec: "avc", sampleRate: 48000, channels: 2, fileSize: 7 },
     }] } } });
+  });
+
+  describe("agent export review", () => {
+    beforeEach(() => {
+      useUIStore.getState().closeModal();
+      useUIStore.getState().setExportState({ isExporting: false, progress: 0, phase: "idle" });
+    });
+    it.each(["openai", "anthropic"] as const)("lists safe export options to %s without file access", async (provider) => {
+      type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
+      const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);
+      const tool = tools.find((entry) => entry.name === "open_export")!;
+      const schema = (tool.parameters ?? tool.input_schema)!;
+      expect(schema.properties?.bitrateMode?.enum).toContain("vbr2");
+      expect(schema.properties).not.toHaveProperty("outputPath");
+      expect(schema.properties).not.toHaveProperty("overwrite");
+      expect(editingToolReadOnly("get_export_options")).toBe(true);
+      expect(editingToolReadOnly("open_export")).toBe(false);
+      const session = new EditingSession();
+      session.beginTransaction();
+      const catalog = data(await executeEditingTool("get_export_options", {}, session));
+      expect(catalog.platform).toBe("web");
+      const presets = catalog.presets as Array<{ kind: string; id: string }>;
+      expect(presets.length).toBeGreaterThan(0);
+      expect(presets.length).toBeLessThanOrEqual(12);
+      expect(presets.every((preset) => preset.kind === "video")).toBe(true);
+      expect((await executeEditingTool("get_export_options", { offset: 0.25 }, session)).ok).toBe(false);
+      expect(useUIStore.getState().activeModal).toBeNull();
+    });
+
+    it("applies edits and presents exactly the prepared export after commit", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      await addFixtureClip(session);
+      const settings = { format: "mp4", width: 1280, height: 720, frameRate: 24, bitrateKbps: 5400, bitrateMode: "cbr" };
+      const result = data(await executeEditingTool("open_export", settings, session));
+      expect(result).toMatchObject({ ...settings, codec: "h264" });
+      expect(useUIStore.getState().activeModal).toBeNull();
+      await session.commitTransaction(txn, "Set up preview export");
+      expect(useUIStore.getState()).toMatchObject({
+        activeModal: "export", exportState: { isExporting: false },
+        modalData: { exportSettings: { width: 1280, height: 720, frameRate: 24, bitrate: 5400, bitrateMode: "cbr", maxBitrate: 5400 } },
+      });
+      expect(useProjectStore.getState().project.timeline.duration).toBeGreaterThan(0);
+      useUIStore.getState().closeModal();
+      expect(useUIStore.getState().modalData).toBeNull();
+    });
+
+    it("resolves the encoder from the requested container and discards a rolled-back request", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      await addFixtureClip(session);
+      expect(data(await executeEditingTool("open_export", { format: "webm" }, session))).toMatchObject({ format: "webm", codec: "vp9" });
+      await session.rollbackTransaction();
+      await session.commitTransaction(txn, "No export");
+      expect(useUIStore.getState().activeModal).toBeNull();
+    });
+
+    it("rejects unsupported encoders, invalid sizes and paths before showing the dialog", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      await addFixtureClip(session);
+      for (const args of [{ outputPath: "/tmp/movie.mp4" }, { overwrite: true }, { format: "mp4", codec: "vp9" },
+        { width: 47.5 }, { presetId: "not-a-real-preset" }, { presetId: "wav" }, { maxBitrateKbps: 16000 },
+        { bitrateKbps: 5000, codec: "av1" }, { bitrateMode: "vbr2" }, { maxBitrateKbps: 4000, bitrateKbps: 8000 }]) {
+        expect((await executeEditingTool("open_export", args, session)).ok, JSON.stringify(args)).toBe(false);
+      }
+      await session.commitTransaction(txn, "Only timeline changes");
+      expect(useUIStore.getState().activeModal).toBeNull();
+    });
+
+    it("uses the requested average even when a preset supplied the other settings", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      await addFixtureClip(session);
+      const request = { presetId: "1080p-60", bitrateKbps: 8400 };
+      expect(data(await executeEditingTool("open_export", request, session))).toMatchObject({
+        width: 1920, height: 1080, frameRate: 60, bitrateKbps: 8400, bitrateMode: "vbr1",
+      });
+      await session.commitTransaction(txn, "Prepare a preset");
+      expect(useUIStore.getState().modalData?.exportSettings?.rateControl).toBe("vbr");
+      useUIStore.getState().closeModal();
+    });
+
+    it("discards a stopped export request without changing the project", async () => {
+      const controller = new AbortController();
+      const session = new EditingSession(controller.signal);
+      const txn = session.beginTransaction();
+      const original = useProjectStore.getState().project;
+      await addFixtureClip(session);
+      expect((await executeEditingTool("open_export", { presetId: "mp4" }, session)).ok).toBe(true);
+      controller.abort();
+      await expect(session.commitTransaction(txn, "Stop")).rejects.toThrow(/cancelled/i);
+      await session.rollbackTransaction();
+      expect(useProjectStore.getState().project).toBe(original);
+      expect(useUIStore.getState().activeModal).toBeNull();
+    });
+
+    it("refuses to replace an export that started during approval", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      expect((await executeEditingTool("open_export", {}, session)).ok).toBe(true);
+      useUIStore.getState().setExportState({ isExporting: true, progress: 11, phase: "encoding" });
+      await expect(session.commitTransaction(txn, "Busy")).rejects.toThrow(/export/i);
+      expect(useUIStore.getState().activeModal).toBeNull();
+      useUIStore.getState().setExportState({ isExporting: false, progress: 0, phase: "idle" });
+    });
+
+    it("keeps a no-argument request on the manual dialog", async () => {
+      const session = new EditingSession();
+      const txn = session.beginTransaction();
+      expect((await executeEditingTool("open_export", {}, session)).ok).toBe(true);
+      await session.commitTransaction(txn, "Manual review");
+      expect(useUIStore.getState()).toMatchObject({ activeModal: "export", modalData: null });
+      useUIStore.getState().closeModal();
+    });
   });
 
   it.each(["openai", "anthropic"] as const)("publishes volume and pan lanes to %s", (provider) => {

@@ -83,6 +83,10 @@ export default defineConfig({
         // chunk of their own by the lazy dialogs. Fold chunks under this size into their neighbours.
         ...(isDesktop ? { experimentalMinChunkSize: 70_000 } : {}),
         manualChunks: (id) => {
+          // The web registry awaits the export tools at module load. If Rollup moves
+          // their shared request parser into that registry, both wait for each other
+          // and the first chat request never starts. Desktop loads the groups statically.
+          if (!isDesktop && id.endsWith("/packages/agent/src/export-options.ts")) return "agent-export-options";
           // Full dictionaries are lazy. Without a boundary the desktop chunk merger can put a
           // different language in each of the native export, recovery and editor chunks.
           if (isDesktop) {

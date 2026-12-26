@@ -82,6 +82,43 @@ In-app chat and desktop MCP share the following tools. A model must support tool
 5. Reuse the returned `presetId` with `apply_effect_preset` on another clip. Relative keyframes stretch to fit each shot. Save the project to preserve the preset library.
 6. Check the result with `inspect_frames` and `{"times":[0.25,1.5],"compareEffects":true}`. Each row shows bypass on the left and the edited result on the right. Compare up to four times. Luma is an approximate 0–255 value averaged over a 32 × 18 grid. `meanRgbChange` describes the difference from the previous sample, or the paired bypass image. Avoid interpreting it as a quality score.
 
+### Audio changes you can check
+
+Ask the assistant to pan a shot from left to right over its first two seconds and keep the volume curve. The assistant can call `add_audio_automation` with the clip ID and clip-local seconds.
+
+```json
+{
+  "clipId": "YOUR_CLIP_ID",
+  "lane": "pan",
+  "mode": "replace",
+  "points": [{"time": 0, "value": -1}, {"time": 2, "value": 1}]
+}
+```
+
+`replace` affects only the chosen lane. Use `merge` to keep points at other times. To verify the change, call `sample_keyframes` for the clip with `"times": [0, 1, 2]` and `"includeAudio": true`. A linear sweep passes through the center at one second. Compare the sampled volume to its values before the edit.
+
+### Prepare an export for review
+
+In chat, try “Set up an MP4 at 1280 × 720, 24 fps, 5 Mbps constant bitrate. Show me the settings before exporting.”
+
+The assistant uses `get_export_options` to check formats, codecs and presets available on this machine. For more video presets, pass the returned `nextOffset` as `offset`. It can then call `open_export` with settings like these.
+
+```json
+{
+  "format": "mp4",
+  "codec": "h264",
+  "width": 1280,
+  "height": 720,
+  "frameRate": 24,
+  "bitrateMode": "cbr",
+  "bitrateKbps": 5000
+}
+```
+
+After the turn commits, check **Custom Settings**. Change any field, cancel, or choose **Export Video**. The assistant cannot set a path or overwrite a file with `open_export`. An empty request opens manual setup. Discarding a draft also discards the request.
+
+A bitrate alone selects `vbr1` for one-pass variable bitrate. Peak caps and two-pass `vbr2` require a compatible desktop encoder. Actual output bitrate depends on the footage and encoder. Desktop MCP clients can separately use `queue_export` or `export_video` with the configured permissions.
+
 ### Troubleshooting
 
 - **“No API key configured”** — enter a key for the provider currently selected in
