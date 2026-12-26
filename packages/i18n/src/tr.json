@@ -7237,5 +7237,10 @@
   "Voice ID": "Ses kimliği",
   "Model and key are optional. The key stays in memory.": "Model ve anahtar isteğe bağlıdır. Anahtar bellekte kalır.",
   "Load voices": "Sesleri yükle",
-  "Cannot list voices. Enter a voice ID manually.": "Sesler listelenemiyor. Ses kimliğini elle girin."
+  "Cannot list voices. Enter a voice ID manually.": "Sesler listelenemiyor. Ses kimliğini elle girin.",
+  "Local": "Yerel",
+  "Cloud templates are unavailable.": "Bulut şablonları şu anda kullanılamıyor.",
+  "Ask the host for a new invite with a valid server address.": "Oturumu başlatan kişiden geçerli bir sunucu adresi içeren yeni bir davet isteyin.",
+  "Only join if you trust it. Your edits will be sent there.": "Yalnızca bu sunucuya güveniyorsanız katılın. Düzenlemeleriniz bu sunucuya gönderilecek.",
+  "Enter your collaboration server to start a session.": "Oturum başlatmak için iş birliği sunucunuzun adresini girin."
 }

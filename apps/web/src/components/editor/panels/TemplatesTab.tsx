@@ -1,6 +1,6 @@
 import { TemplateThumb } from "../../welcome/TemplateThumb";
-import { useState, useEffect, useMemo, useRef } from "react";
-import { Search, Clock, Loader2 } from "@/icons/lucide-compat";
+import { Suspense, useState, useEffect, useMemo, useRef } from "react";
+import { Search, Clock, Loader2, Save } from "@/icons/lucide-compat";
 import {
   Button,
   Input,
@@ -27,6 +27,11 @@ import {
   templateEditorOwner,
 } from "../../../services/project-templates";
 import { useT } from "@openreel/i18n/react";
+import { lazyWithRetry } from "../inspector/lazy-retry";
+
+const SaveTemplateDialog = lazyWithRetry(() =>
+  import("../SaveTemplateDialog").then((m) => ({ default: m.SaveTemplateDialog })),
+);
 
 export function TemplatesTab() {
   const t = useT();
@@ -40,6 +45,8 @@ export function TemplatesTab() {
   const [selected, setSelected] = useState<Template | null>(null);
   const [values, setValues] = useState<TemplateReplacements>({});
   const [applying, setApplying] = useState(false);
+  const [saveSession, setSaveSession] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selection = useRef(0);
   const application = useRef<AbortController | null>(null);
@@ -134,20 +141,53 @@ export function TemplatesTab() {
 
   return (
     <div className="flex-1 min-h-0 h-full space-y-3 overflow-y-auto bg-bg-1 px-5 py-4">
-      <div className="relative">
-        <Search
-          size={14}
-          aria-hidden
-          className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3"
-        />
-        <Input
-          aria-label={t("Search templates")}
-          placeholder={t("Search templates...")}
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          className="h-9 w-full rounded-lg border-border bg-bg-2 pl-8 pr-3 text-xs text-fg"
-        />
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={14}
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-3"
+          />
+          <Input
+            aria-label={t("Search templates")}
+            placeholder={t("Search templates...")}
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            className="h-9 w-full rounded-lg border-border bg-bg-2 pl-8 pr-3 text-xs text-fg"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-9 shrink-0 gap-1.5 px-2.5 text-xs"
+          aria-label={t("Save Current Project as Template")}
+          title={t("Save Current Project as Template")}
+          disabled={loading || applying || saving}
+          onClick={() => {
+            selection.current++;
+            setSaveSession((value) => value + 1);
+            setSaving(true);
+          }}
+        >
+          <Save size={14} aria-hidden />
+          {t("Save")}
+        </Button>
       </div>
+      {saveSession > 0 && (
+        <Suspense fallback={null}>
+          <SaveTemplateDialog
+            key={saveSession}
+            isOpen={saving}
+            onClose={() => setSaving(false)}
+            onLocalSave={(summary) => {
+              setError(null);
+              setSelectedCategory("all");
+              setSearchQuery("");
+              setTemplates((items) => [summary, ...items.filter((item) => item.id !== summary.id)]);
+            }}
+          />
+        </Suspense>
+      )}
       <ToggleGroup
         type="single"
         aria-label={t("Template category")}

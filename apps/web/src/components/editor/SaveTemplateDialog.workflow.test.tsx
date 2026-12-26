@@ -25,6 +25,9 @@ import { templateCloudService } from "../../services/template-cloud-service";
 import { templateEditorOwner } from "../../services/project-templates";
 import { trackEditorDraftWrite } from "../../services/editor-field-drafts";
 
+const cloud = vi.hoisted(() => ({ OPENREEL_CLOUD_URL: "https://cloud.example.test" }));
+vi.mock("../../config/api-endpoints", () => cloud);
+
 vi.mock("../../services/template-cloud-service", () => ({
   templateCloudService: {
     uploadTemplate: vi.fn(async () => ({ success: true })),
@@ -46,6 +49,7 @@ let save: MockInstance<
   ReturnType<TemplateEngine["saveTemplate"]>
 >;
 beforeEach(() => {
+  cloud.OPENREEL_CLOUD_URL = "https://cloud.example.test";
   vi.clearAllMocks();
   useEngineStore.setState({
     titleEngine: new TitleEngine(),
@@ -90,6 +94,19 @@ function fill() {
 }
 
 describe("full shadcn template form and owned saves", () => {
+  it("starts on Local and saves without a cloud request when no server is configured", async () => {
+    cloud.OPENREEL_CLOUD_URL = "";
+    render(<SaveTemplateDialog isOpen onClose={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Local" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cloud" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Template Name"), { target: { value: "Offline" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Local project" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }));
+    await screen.findByText("Template saved successfully!");
+    expect(save).toHaveBeenCalledOnce();
+    expect(templateCloudService.uploadTemplate).not.toHaveBeenCalled();
+  });
+
   it("keeps the complete saved shade and metadata in a local template", async () => {
     render(<SaveTemplateDialog isOpen onClose={() => {}} />);
     fill();

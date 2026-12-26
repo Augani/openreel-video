@@ -1237,7 +1237,7 @@
   "Close scopes (Shift+S)": "Zavřít oblasti (Shift+S)",
   "Close sequence {name}": "Zavřít sekvenci {name}",
   "Close tab": "Blízký tab",
-  "Cloud": "Obloha",
+  "Cloud": "Cloud",
   "Cloudy": "Mlhavé",
   "Codec": "Kodek",
   "Codec profile": "Kodekový profil",
@@ -7237,5 +7237,10 @@
   "Voice ID": "ID hlasu",
   "Model and key are optional. The key stays in memory.": "Model a klíč jsou volitelné. Klíč zůstává v paměti.",
   "Load voices": "Načíst hlasy",
-  "Cannot list voices. Enter a voice ID manually.": "Nelze načíst seznam hlasů. Zadejte ID hlasu ručně."
+  "Cannot list voices. Enter a voice ID manually.": "Nelze načíst seznam hlasů. Zadejte ID hlasu ručně.",
+  "Local": "Místní",
+  "Cloud templates are unavailable.": "Cloudové šablony nejsou dostupné.",
+  "Ask the host for a new invite with a valid server address.": "Požádejte hostitele o novou pozvánku s platnou adresou serveru.",
+  "Only join if you trust it. Your edits will be sent there.": "Připojte se jen v případě, že tomuto serveru důvěřujete. Budou se na něj odesílat vaše úpravy.",
+  "Enter your collaboration server to start a session.": "Pro zahájení relace zadejte adresu serveru pro spolupráci."
 }

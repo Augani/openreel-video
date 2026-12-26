@@ -22,11 +22,6 @@ type FFmpegInstance = {
   terminate(): void;
 };
 
-const VIDSTAB_CORE_CDN = {
-  mt: "https://mediashares.openreel.video/ffmpeg-vidstab/mt",
-  st: "https://mediashares.openreel.video/ffmpeg-vidstab/st",
-};
-
 export type VidstabProgress = {
   stage: "downloading" | "detecting" | "stabilizing";
   progress: number;
@@ -36,55 +31,49 @@ class VidstabEngine {
   private ffmpeg: FFmpegInstance | null = null;
   private loaded = false;
   private loading: Promise<void> | null = null;
+  private generation = 0;
   private stabilizedBlobs: Map<string, Blob> = new Map();
 
   async load(onProgress?: (progress: VidstabProgress) => void): Promise<void> {
     if (this.loaded) return;
     if (this.loading) return this.loading;
 
-    this.loading = this.doLoad(onProgress);
-    await this.loading;
+    const loading = this.doLoad(onProgress);
+    this.loading = loading;
+    try {
+      await loading;
+    } finally {
+      if (this.loading === loading) this.loading = null;
+    }
   }
 
   private async doLoad(onProgress?: (progress: VidstabProgress) => void): Promise<void> {
+    const generation = this.generation;
     try {
       const { FFmpeg } = await import("@ffmpeg/ffmpeg");
-      const { toBlobURL } = await import("@ffmpeg/util");
-
-      this.ffmpeg = new FFmpeg() as unknown as FFmpegInstance;
-
+      if (generation !== this.generation) throw new Error("Stabilizer disposed");
+      // The editor uses Warp. Hosts that still need the optional FFmpeg
+      // filters can serve the ESM core alongside the editor on their origin.
+      const multi = globalThis.crossOriginIsolated === true;
+      const directory = multi ? "mt" : "st";
+      const root = new URL(`/ffmpeg-vidstab/${directory}/`, globalThis.location.href);
+      const worker = new FFmpeg() as unknown as FFmpegInstance;
+      this.ffmpeg = worker;
       onProgress?.({ stage: "downloading", progress: 0 });
-
-      const useMultiThread =
-        typeof crossOriginIsolated !== "undefined" && crossOriginIsolated;
-
-      const baseURL = useMultiThread ? VIDSTAB_CORE_CDN.mt : VIDSTAB_CORE_CDN.st;
-
-      if (useMultiThread) {
-        const [coreURL, wasmURL, workerURL] = await Promise.all([
-          toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
-          toBlobURL(`${baseURL}/ffmpeg-core.wasm`, "application/wasm"),
-          toBlobURL(`${baseURL}/ffmpeg-core.worker.js`, "text/javascript"),
-        ]);
-
-        onProgress?.({ stage: "downloading", progress: 0.9 });
-
-        await this.ffmpeg.load({ coreURL, wasmURL, workerURL });
-      } else {
-        const [coreURL, wasmURL] = await Promise.all([
-          toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
-          toBlobURL(`${baseURL}/ffmpeg-core.wasm`, "application/wasm"),
-        ]);
-
-        onProgress?.({ stage: "downloading", progress: 0.9 });
-
-        await this.ffmpeg.load({ coreURL, wasmURL });
-      }
-
+      if (generation !== this.generation) throw new Error("Stabilizer disposed");
+      await worker.load({
+        coreURL: new URL("ffmpeg-core.js", root).href,
+        wasmURL: new URL("ffmpeg-core.wasm", root).href,
+        ...(multi ? { workerURL: new URL("ffmpeg-core.worker.js", root).href } : {}),
+      });
+      if (generation !== this.generation) throw new Error("Stabilizer disposed");
       onProgress?.({ stage: "downloading", progress: 1 });
-      this.loaded = true;
+      if (generation === this.generation) this.loaded = true;
     } catch (error) {
-      this.loading = null;
+      if (generation === this.generation) {
+        this.ffmpeg?.terminate();
+        this.ffmpeg = null;
+      }
       throw new Error(
         `Failed to load FFmpeg vidstab core: ${error instanceof Error ? error.message : "Unknown error"}`,
       );
@@ -246,6 +235,7 @@ class VidstabEngine {
   }
 
   dispose(): void {
+    this.generation++;
     this.stabilizedBlobs.clear();
     if (this.ffmpeg) {
       this.ffmpeg.terminate();

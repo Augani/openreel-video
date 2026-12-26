@@ -5,20 +5,28 @@
  * swapped for different environments or self-hosted instances.
  */
 
+export const PUBLIC_EDITOR_ORIGIN = "https://openreel-3pq.pages.dev";
 const isDev = import.meta.env.DEV;
+const localCloud = "http://localhost:8787";
 
-/** OpenReel cloud services */
-export const OPENREEL_CLOUD_URL = isDev
-  ? "http://localhost:8787"
-  : "https://api.openreel.video";
+// The former cloud domain is unavailable. Public builds keep projects local
+// unless the distributor supplies a server. Playwright intercepts its own
+// test origin for the room and template fixtures.
+function cloudOrigin(configured: string | undefined): string {
+  if (configured == null) {
+    if (isDev) return localCloud;
+    return import.meta.env.VITE_OPENREEL_E2E === "1" ? "https://cloud.openreel.test" : "";
+  }
+  try {
+    const url = new URL(configured.trim());
+    if (url.pathname !== "/" || url.search || url.hash || url.username || url.password) return "";
+    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : "";
+  } catch {
+    return "";
+  }
+}
+
+export const OPENREEL_CLOUD_URL = cloudOrigin(import.meta.env.VITE_OPENREEL_CLOUD_URL);
 
 /** Media shares use a public Pages route while the API domain is being restored. */
-export const SHARE_API_URL = isDev ? OPENREEL_CLOUD_URL : "https://openreel-3pq.pages.dev/api";
-
-/**
- * Third-party API base URLs.
- * These are used by the api-proxy service in dev mode (direct calls)
- * and by the Cloudflare Pages Function proxy in production.
- * Application code should use apiFetch() from services/api-proxy.ts
- * instead of importing these directly.
- */
+export const SHARE_API_URL = isDev ? localCloud : `${PUBLIC_EDITOR_ORIGIN}/api`;

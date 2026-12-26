@@ -6,7 +6,7 @@ import type {
 
 import { OPENREEL_CLOUD_URL } from "../config/api-endpoints";
 
-const CLOUD_API_URL = OPENREEL_CLOUD_URL;
+const unavailable = "Cloud templates are unavailable. Save templates locally on this device.";
 
 interface CloudTemplate extends TemplateSummary {
   author?: string;
@@ -15,11 +15,12 @@ interface CloudTemplate extends TemplateSummary {
 export class TemplateCloudService {
   private apiUrl: string;
 
-  constructor(apiUrl: string = CLOUD_API_URL) {
+  constructor(apiUrl: string = OPENREEL_CLOUD_URL) {
     this.apiUrl = apiUrl;
   }
 
   async listTemplates(): Promise<CloudTemplate[]> {
+    if (!this.apiUrl) return [];
     try {
       const response = await fetch(`${this.apiUrl}/templates`);
       if (!response.ok) {
@@ -34,6 +35,7 @@ export class TemplateCloudService {
   }
 
   async getTemplate(id: string): Promise<Template | null> {
+    if (!this.apiUrl) return null;
     try {
       const response = await fetch(`${this.apiUrl}/templates/${id}`);
       if (!response.ok) {
@@ -51,6 +53,7 @@ export class TemplateCloudService {
     template: Template,
     options: { signal?: AbortSignal } = {},
   ): Promise<{ success: boolean; error?: string }> {
+    if (!this.apiUrl) return { success: false, error: unavailable };
     try {
       // Cloud templates carry edits and relinkable references; original bytes stay local.
       const content = template.projectContent;
@@ -101,6 +104,7 @@ export class TemplateCloudService {
   async deleteTemplate(
     id: string,
   ): Promise<{ success: boolean; error?: string }> {
+    if (!this.apiUrl) return { success: false, error: unavailable };
     try {
       const response = await fetch(`${this.apiUrl}/templates/${id}`, {
         method: "DELETE",
@@ -123,6 +127,7 @@ export class TemplateCloudService {
   }
 
   async checkHealth(): Promise<boolean> {
+    if (!this.apiUrl) return false;
     try {
       const response = await fetch(`${this.apiUrl}/health`);
       return response.ok;
@@ -134,6 +139,7 @@ export class TemplateCloudService {
   async listScriptableTemplates(
     options: { signal?: AbortSignal } = {},
   ): Promise<ScriptableTemplate[]> {
+    if (!this.apiUrl) return [];
     try {
       const response = await fetch(`${this.apiUrl}/templates/scriptable`, {
         signal: options.signal,
@@ -151,6 +157,7 @@ export class TemplateCloudService {
   }
 
   async getScriptableTemplate(id: string): Promise<ScriptableTemplate | null> {
+    if (!this.apiUrl) return null;
     try {
       const response = await fetch(`${this.apiUrl}/templates/scriptable/${id}`);
       if (!response.ok) {

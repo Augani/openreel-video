@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@openreel/ui";
 import { toast } from "../../stores/notification-store";
 import { useProjectStore } from "../../stores/project-store";
-import { connectionOf, parseInviteLink, useCollabStore, type CollabInvite } from "../../services/collab/collab-store";
+import { connectionOf, normalizeServer, parseInviteLink, useCollabStore, type CollabInvite } from "../../services/collab/collab-store";
 import { OPENREEL_CLOUD_URL } from "../../config/api-endpoints";
 import { CollaboratorAvatars } from "./CollaboratorAvatars";
 import { useT } from "@openreel/i18n/react";
@@ -94,6 +94,18 @@ export function CollaborationDialog() {
   const resolvedName = displayName ?? name;
   const connection = connectionOf(snapshot);
   const invite: CollabInvite | null = pendingInvite ?? parseInviteLink(link);
+  const inviteServer = invite && normalizeServer(invite.server || OPENREEL_CLOUD_URL);
+  const inviteNotice = invite && !inviteServer ? (
+    <p className="text-xs text-status-warning" role="alert">
+      {t("Ask the host for a new invite with a valid server address.")}
+    </p>
+  ) : inviteServer && inviteServer !== OPENREEL_CLOUD_URL ? (
+    <p className="rounded-md border border-border bg-status-warning/10 px-3 py-2 text-xs" data-testid="collab-invite-server">
+      {t("Collaboration server")}
+      <strong className="my-1 block break-all">{inviteServer}</strong>
+      {t("Only join if you trust it. Your edits will be sent there.")}
+    </p>
+  ) : null;
 
   const ensureName = async () => resolvedName.trim() || "Guest";
 
@@ -111,7 +123,7 @@ export function CollaborationDialog() {
   };
 
   const join = async () => {
-    if (!invite) return;
+    if (!invite || !inviteServer) return;
     setBusy(true);
     try {
       const mod = await session();
@@ -173,14 +185,10 @@ export function CollaborationDialog() {
             {pendingInvite ? (
               <section className="space-y-2" aria-label={t("Join session")}>
                 <p className="text-sm">{t("You were invited to a shared project. Joining replaces the project you have open (it is saved first).")}</p>
-                {pendingInvite.server && pendingInvite.server !== OPENREEL_CLOUD_URL && (
-                  <p className="rounded-md border border-border bg-status-warning/10 px-3 py-2 text-xs" data-testid="collab-invite-server">
-                    {t("This invite connects to a different server:")} <strong>{pendingInvite.server}</strong>. Only join if you trust it; everything you edit is sent there.
-                  </p>
-                )}
+                {inviteNotice}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="secondary" onClick={() => useCollabStore.getState().setPendingInvite(null)}>{t("Not now")}</Button>
-                  <Button type="button" disabled={busy} onClick={() => void join()}>{t("Join session")}</Button>
+                  <Button type="button" disabled={busy || !inviteServer} onClick={() => void join()}>{t("Join session")}</Button>
                 </div>
               </section>
             ) : (
@@ -189,16 +197,21 @@ export function CollaborationDialog() {
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-2">{t("Share this project")}</h3>
                   <p className="text-xs text-fg-muted">{t("Starts a room from the open project. You get an editor link and a view-only link.")}</p>
                   <div className="flex items-center justify-between gap-2">
-                    <button type="button" className="text-xs text-fg-2 underline" onClick={() => setAdvanced((v) => !v)}>{advanced ? t("Hide server") : t("Server…")}</button>
-                    <Button type="button" disabled={busy} onClick={() => void start()}>{t("Start session")}</Button>
+                    {OPENREEL_CLOUD_URL ? (
+                      <button type="button" className="text-xs text-fg-2 underline" onClick={() => setAdvanced((v) => !v)}>{advanced ? t("Hide server") : t("Server…")}</button>
+                    ) : (
+                      <span className="text-xs text-fg-2">{t("Enter your collaboration server to start a session.")}</span>
+                    )}
+                    <Button type="button" disabled={busy || !normalizeServer(server || OPENREEL_CLOUD_URL)} onClick={() => void start()}>{t("Start session")}</Button>
                   </div>
-                  {advanced && <Input aria-label={t("Collaboration server")} placeholder={OPENREEL_CLOUD_URL} value={server} onChange={(event) => setServer(event.target.value)} />}
+                  {(advanced || !OPENREEL_CLOUD_URL) && <Input aria-label={t("Collaboration server")} placeholder={OPENREEL_CLOUD_URL || "https://…"} value={server} onChange={(event) => setServer(event.target.value)} />}
                 </section>
                 <section className="space-y-2" aria-label={t("Join session")}>
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-2">{t("Join with an invite link")}</h3>
                   <Input aria-label={t("Invite link")} placeholder={t("Paste an invite link")} value={link} onChange={(event) => setLink(event.target.value)} />
+                  {inviteNotice}
                   <div className="flex justify-end">
-                    <Button type="button" variant="secondary" disabled={busy || !invite} onClick={() => void join()}>{t("Join session")}</Button>
+                    <Button type="button" variant="secondary" disabled={busy || !inviteServer} onClick={() => void join()}>{t("Join session")}</Button>
                   </div>
                 </section>
               </>

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CollabSnapshot } from "@openreel/collab";
+import { PUBLIC_EDITOR_ORIGIN } from "../../config/api-endpoints";
 
 /**
  * UI-facing collaboration state. Deliberately free of runtime imports from the
@@ -58,6 +59,21 @@ export function connectionOf(snapshot: CollabSnapshot | null): CollabConnection 
   return "connecting";
 }
 
+/** Resolve the same origin for the dialog warning, room creation and WebSocket. */
+export function normalizeServer(input: string): string | null {
+  if (!input) return null;
+  try {
+    const url = new URL(input);
+    if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return null;
+    if (url.username || url.password || url.search || url.hash || url.pathname !== "/") return null;
+    if (url.protocol === "ws:") url.protocol = "http:";
+    if (url.protocol === "wss:") url.protocol = "https:";
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Parse `#/editor?collab=…&ck=…&cs=…` (the invite fragment). Never sent to a server. */
 export function parseInviteHash(hash: string): CollabInvite | null {
   const query = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
@@ -77,6 +93,9 @@ export function parseInviteLink(text: string): CollabInvite | null {
 
 export function buildInviteLink(base: string, invite: CollabInvite, defaultServer: string): string {
   const params = new URLSearchParams({ collab: invite.roomId, ck: invite.key });
-  if (invite.server && invite.server !== defaultServer) params.set("cs", invite.server);
-  return `${base.split("#")[0]}#/editor?${params.toString()}`;
+  // A recipient's browser cannot open Electron's internal app:// origin.
+  const desktop = base.startsWith("app://");
+  if (invite.server && (desktop || invite.server !== defaultServer)) params.set("cs", invite.server);
+  const editor = desktop ? PUBLIC_EDITOR_ORIGIN + "/" : base.split("#")[0];
+  return `${editor}#/editor?${params.toString()}`;
 }
