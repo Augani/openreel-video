@@ -34,6 +34,16 @@ describe("browser AI media and effect tools", () => {
     }] } } });
   });
 
+  it.each(["openai", "anthropic"] as const)("offers read-only overlay inspection to %s", (provider) => {
+    type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
+    const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);
+    const overlay = tools.find(tool => tool.name === "list_overlays")!;
+    expect(editingToolReadOnly(overlay.name)).toBe(true);
+    const properties = (overlay.parameters ?? overlay.input_schema)?.properties;
+    expect(properties?.timeSec.minimum).toBe(0);
+    expect(properties?.limit.maximum).toBe(100);
+  });
+
   it.each(["openai", "anthropic"] as const)("offers read-only render status to %s without exposing cache mutations", (provider) => {
     type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
     const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);
