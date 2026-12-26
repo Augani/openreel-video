@@ -48,9 +48,7 @@ function MobileAIComposer({ draft, onDraftChange, open }: { draft: string; onDra
   const submit = () => {
     const text = draft.trim();
     if (!text || busy) return;
-    const before = useChatStore.getState().messages;
-    onDraftChange(""); void send(text);
-    if (useChatStore.getState().messages === before) onDraftChange(current => current || text);
+    void send(text, () => onDraftChange(current => current === draft ? "" : current));
   };
   return <div className="mobile-ai-composer">
     <div className="mobile-ai-suggestions">{["Add music", "Make it vertical", "Fix the audio", "Add B-roll"].map(text => <Button key={text} variant="secondary" disabled={busy} onClick={() => onDraftChange(text)}>{text}</Button>)}</div>

@@ -116,6 +116,16 @@ jobs:
       - name: Bundle size budgets (entry / initial JS / editor / agent chunk)
         run: pnpm --filter @openreel/web bundle:budget
 
+      # App code outside the Desktop Readiness path filter can change the
+      # renderer's startup imports. Check the shipping build without E2E hooks.
+      - name: Check desktop startup bundle
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          OPENREEL_DESKTOP: '1'
+        run: |
+          pnpm --filter @openreel/web exec vite build --outDir "$RUNNER_TEMP/desktop-renderer"
+          pnpm --filter @openreel/desktop bundle:budget --dist "$RUNNER_TEMP/desktop-renderer"
+
       - name: Render-count smoke (select / playhead / move on a 400-clip timeline)
         run: pnpm --filter @openreel/web perf:gate
 

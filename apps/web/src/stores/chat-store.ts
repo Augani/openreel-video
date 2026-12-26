@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { translateNow } from "@openreel/i18n/translate";
+import { pendingMediaBatch } from "../services/import-batch-queue";
 import type {
   AgentEvent,
   ConfirmDecision,
@@ -69,6 +71,7 @@ export interface TokenUsage {
 interface ChatState {
   messages: ChatMessage[];
   status: ChatStatus;
+  preparing?: "media" | "runtime";
   conversation: LoopMessage[];
   pendingConfirm: PendingConfirm | null;
   error: string | null;
@@ -81,7 +84,8 @@ interface ChatState {
   currentConversationId: string | null;
   conversationStartedAt: number | null;
 
-  send: (text: string) => Promise<void>;
+  /** The composer releases its draft only when the turn enters the conversation. */
+  send: (text: string, onAccepted?: () => void) => Promise<void>;
   resolveConfirm: (decision: ConfirmDecision) => void;
   stop: () => void;
   undoLastTurn: () => Promise<void>;
@@ -164,39 +168,61 @@ export const useChatStore = create<ChatState>((set, get) => ({
   currentConversationId: null,
   conversationStartedAt: null,
 
-  send: async (text: string) => {
-    // First, so the guards and the state they protect below still run in one synchronous stretch.
-    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = await loadChatRuntime();
+  send: async (text, onAccepted) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
     const current = get();
-    if (current.status === "running" || current.status === "awaiting_confirm") {
-      return;
-    }
-    if (!useProjectStore.getState().hasOpenProject) {
+    if (!trimmed || current.status === "running" || current.status === "awaiting_confirm") return;
+    const projectState = useProjectStore.getState();
+    if (!projectState.hasOpenProject) {
       set({ error: "Open or create a project before chatting." });
       return;
     }
-
-    const projectState = useProjectStore.getState();
-    const currentProjectId = projectState.project?.id ?? null;
-    const beforeDuration = projectState.project?.timeline?.duration;
-    if (current.projectId && currentProjectId && current.projectId !== currentProjectId) {
-      get().setProjectContext(currentProjectId);
-    }
+    const currentProjectId = projectState.project.id;
+    const executor = projectState.actionExecutor;
+    if (current.projectId !== currentProjectId) get().setProjectContext(currentProjectId);
 
     const { provider, model, baseUrl: inputBaseUrl, apiKey } = useAIConnectionStore.getState();
     if (!["openai", "anthropic", "compatible"].includes(provider)) { set({ error: "Choose an API format in Settings → AI Editor." }); return; }
     if (!model.trim()) { set({ error: "Enter a model ID in Settings → AI Editor." }); return; }
-    let baseUrl: string;
-    try { baseUrl = validateAIEndpoint(inputBaseUrl); } catch { set({ error: "Enter a valid HTTPS endpoint, or HTTP on localhost." }); return; }
     if (provider !== "compatible" && !apiKey) {
-      set({
-        error: "Add your session API key in Settings → AI Editor before sending an edit request.",
-      });
+      set({ error: "Add your session API key in Settings → AI Editor before sending an edit request." });
       return;
     }
 
+    // Claim this turn synchronously. Stop, a project switch or a second Enter
+    // can happen while the tool registry downloads or the picker imports files.
+    const controller = new AbortController();
+    const seq = ++activeSeq;
+    const media = pendingMediaBatch(executor);
+    set({ status: "running", preparing: media ? "media" : "runtime", abortController: controller, error: null });
+    const cancel = (error: string | null = null) => {
+      if (activeSeq === seq) set({ status: "idle", preparing: undefined, abortController: null, error });
+    };
+    let runtime: Awaited<ReturnType<typeof loadChatRuntime>>;
+    try {
+      const stopped = new Promise<null>((resolve) => {
+        if (controller.signal.aborted) resolve(null);
+        else controller.signal.onabort = () => resolve(null);
+      });
+      const ready = await Promise.race([Promise.all([loadChatRuntime(), media ?? true]), stopped]);
+      if (activeSeq !== seq || !ready || controller.signal.aborted) return cancel();
+      if (!ready[1]) return cancel(translateNow("Media import did not finish. Check the files and send your edit again."));
+      runtime = ready[0];
+    } catch {
+      return cancel(translateNow("Could not load the AI editor. Check your connection and try again."));
+    } finally {
+      controller.signal.onabort = null;
+    }
+    const live = useProjectStore.getState();
+    if (!live.hasOpenProject || live.project.id !== currentProjectId || live.actionExecutor !== executor) return cancel();
+    const connection = useAIConnectionStore.getState();
+    if (connection.provider !== provider || connection.baseUrl !== inputBaseUrl || connection.model !== model || connection.apiKey !== apiKey) {
+      return cancel(translateNow("The AI connection changed. Check the model and send your edit again."));
+    }
+    const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = runtime;
+    let baseUrl: string;
+    try { baseUrl = validateAIEndpoint(inputBaseUrl); } catch { return cancel("Enter a valid HTTPS endpoint, or HTTP on localhost."); }
+    const beforeDuration = live.project.timeline?.duration;
     const active = get();
     const conversationId = active.currentConversationId ?? genId();
     const conversationStartedAt = active.conversationStartedAt ?? Date.now();
@@ -216,20 +242,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
       toolCalls: [],
     };
     const assistantId = assistantMessage.id;
-    const controller = new AbortController();
-    const seq = ++activeSeq;
 
     set((state) => ({
       messages: [...state.messages, userMessage, assistantMessage],
       conversation: [...state.conversation, { role: "user", content: trimmed }],
-      status: "running",
-      error: null,
-      abortController: controller,
+      preparing: undefined,
       pendingConfirm: null,
       projectId: currentProjectId,
       currentConversationId: conversationId,
       conversationStartedAt,
     }));
+
+    onAccepted?.();
 
     const updateAssistant = (fn: (m: ChatMessage) => ChatMessage): void => {
       if (activeSeq !== seq) return;
@@ -477,6 +501,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
+      preparing: undefined,
       pendingConfirm: null,
       error: null,
       abortController: null,
@@ -498,6 +523,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
+      preparing: undefined,
       pendingConfirm: null,
       error: null,
       abortController: null,
@@ -524,6 +550,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: saved.messages,
       conversation: conversationFromMessages(saved.messages),
       status: "idle",
+      preparing: undefined,
       pendingConfirm: null,
       error: saved.error ?? null,
       abortController: null,
@@ -545,6 +572,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
+      preparing: undefined,
       pendingConfirm: null,
       error: null,
       abortController: null,
@@ -565,6 +593,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       conversation: [],
       status: "idle",
+      preparing: undefined,
       pendingConfirm: null,
       error: null,
       abortController: null,

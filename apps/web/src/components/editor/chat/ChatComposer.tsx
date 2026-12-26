@@ -20,10 +20,7 @@ export function ChatComposer({ text, onTextChange: setText }: { text: string; on
   const submit = useCallback(() => {
     const value = text.trim();
     if (!value || busy || !connected) return;
-    const before = useChatStore.getState().messages;
-    setText("");
-    void send(value);
-    if (useChatStore.getState().messages === before) setText(current => current || value);
+    void send(value, () => setText(current => current === text ? "" : current));
   }, [text, busy, connected, send, setText]);
 
   const onKeyDown = useCallback(

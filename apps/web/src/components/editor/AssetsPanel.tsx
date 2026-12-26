@@ -31,7 +31,7 @@ import { useTimelineStore } from "../../stores/timeline-store";
 import { isPremiereProjectFile, openTimelineFileForImport } from "../../services/timeline-interchange";
 import { isCaptionFileName } from "../../services/caption-file-names";
 import { MEDIA_COLUMNS, RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize, type MediaItem } from "@openreel/core";
-import { enqueueImportBatch, takeNextImportBatch, type PendingImportBatch } from "../../services/import-batch-queue";
+import { beginMediaBatch, enqueueImportBatch, takeNextImportBatch, type PendingImportBatch } from "../../services/import-batch-queue";
 import { importCinemaDngSequence, looksLikeCinemaDngFrame } from "../../services/cinemadng-sequence";
 import { AspectRatioMatchDialog } from "./dialogs/AspectRatioMatchDialog";
 import { VersionsPanel } from "./VersionsPanel";
@@ -925,17 +925,20 @@ export const AssetsPanel: React.FC = () => {
       }
       mediaImportRequest.current = owner;
       const owns = () => mediaImportRequest.current === owner && ownsMediaSession(owner);
-      // Numbered .dng frames are a CinemaDNG sequence: baked into one video clip. Everything else imports one by one.
-      const grouped = groupCinemaDng(picked);
-      const sequences: typeof grouped.sequences = [];
-      const fileArray = [...grouped.stills, ...grouped.others];
-      // Numbered stills from a stills camera (IMG_0001.dng...) are not video: only frames that carry CinemaDNG tags bake.
-      for (const sequence of grouped.sequences) {
-        if (await looksLikeCinemaDngFrame(sequence.frames[0])) sequences.push(sequence);
-        else fileArray.push(...sequence.frames);
-      }
+      const finishBatch = beginMediaBatch(owner.executor);
+      let allImported = true;
+      let completed = false;
       setIsImporting(true);
       try {
+        // Numbered .dng frames are a CinemaDNG sequence: baked into one video clip. Everything else imports one by one.
+        const grouped = groupCinemaDng(picked);
+        const sequences: typeof grouped.sequences = [];
+        const fileArray = [...grouped.stills, ...grouped.others];
+        // Numbered stills from a stills camera (IMG_0001.dng...) are not video: only frames that carry CinemaDNG tags bake.
+        for (const sequence of grouped.sequences) {
+          if (await looksLikeCinemaDngFrame(sequence.frames[0])) sequences.push(sequence);
+          else fileArray.push(...sequence.frames);
+        }
         for (const sequence of sequences) {
           if (!owns()) return;
           const result = await importCinemaDngSequence(sequence.frames, sequence.prefix, {
@@ -943,7 +946,10 @@ export const AssetsPanel: React.FC = () => {
               if (owns()) setImportProgress(`CinemaDNG ${sequence.prefix}: ${p.stage} frame ${Math.min(p.frame + 1, p.total)}/${p.total}`);
             },
           });
-          if (!result.success) toast.error(translateNow("CinemaDNG sequence not imported"), result.error);
+          if (!result.success) {
+            allImported = false;
+            toast.error(translateNow("CinemaDNG sequence not imported"), result.error);
+          }
         }
         for (let i = 0; i < fileArray.length; i++) {
           if (!owns()) return;
@@ -952,9 +958,11 @@ export const AssetsPanel: React.FC = () => {
           const imported = await importMedia(file, stage => {
             if (owns()) setImportProgress(`${stage} · ${file.name} (${i + 1}/${fileArray.length})`);
           });
+          if (!imported?.success) allImported = false;
           if (imported?.success && imported.actionId && owns()) void import("../../services/xmp-import").then((m) => m.applyImportedXmp(imported.actionId!, file));
           if (!owns()) return;
         }
+        completed = allImported && owns();
       } catch (error) {
         console.error("Import failed:", error);
       } finally {
@@ -965,6 +973,7 @@ export const AssetsPanel: React.FC = () => {
           const next = takeNextImportBatch(pendingImportBatches.current, ownsMediaSession);
           if (next) void handleFileImport(next.files, next.owner);
         }
+        finishBatch(completed);
       }
     },
     [importMedia],
