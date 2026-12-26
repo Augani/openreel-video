@@ -8,8 +8,8 @@ import { jumpToAIEdit } from "../../../services/agent/edit-navigation";
 import { useChatStore, type ChatMessage } from "../../../stores/chat-store";
 import { useProjectStore } from "../../../stores/project-store";
 import { useUIStore } from "../../../stores/ui-store";
-import { useTimelineStore } from "../../../stores/timeline-store";
 import { useSettingsStore } from "../../../stores/settings-store";
+import { useTimelineStore } from "../../../stores/timeline-store";
 import { formatFrameTimecode } from "../../../utils/frame-timecode";
 import { getTrackBadge } from "../timeline/track-badge";
 import { useAIUndoAvailability } from "./useAIUndoAvailability";
@@ -71,20 +71,23 @@ export function ChangesPanel() {
                 const track = fullProject.timeline.tracks.find(track => track.id === target?.trackId);
                 const badge = track ? getTrackBadge(fullProject.timeline.tracks, track.id) : "";
                 const range = target ? `${badge ? `${badge} · ` : ""}${formatFrameTimecode(target.startTime, project.settings.frameRate)}${typeof target.duration === "number" && Number.isFinite(target.duration) && target.duration > 0 ? ` → ${formatFrameTimecode(target.startTime + target.duration, project.settings.frameRate)}` : ""}` : "";
-                const state = turn.editSummary?.undone ? "Undone" : call.status === "done" && dryRun ? "Preview only" : call.status;
+                const stage = call.status === "done" ? turn.editState : undefined;
+                const state = turn.editSummary?.undone ? t("Undone") : stage === "draft" ? t("Draft")
+                  : stage === "discarded" ? t("Discarded") : stage === "preview" ? t("Preview only") : call.status;
                 const detail = range ? `${range}${state === "done" ? "" : ` · ${state}`}` : state;
-                const summary = call.result?.summary || call.name.replaceAll("_", " ");
+                const action = call.name.replaceAll("_", " ").replace(/^\w/, letter => letter.toUpperCase());
+                const summary = stage || call.result?.summary === `${call.name} applied` ? action : call.result?.summary || action;
                 const isUndone = Boolean(turn.editSummary?.undone);
                 return (
                   <div key={call.id} className={`workspace-change ${call.status === "running" ? "is-running" : ""}`}>
-                    <Button variant="ghost" className="workspace-change-jump" disabled={isUndone || exporting || locked || !target}
-                      onClick={() => jumpToAIEdit(call)} title={target ? t("Go to this edit") : t("No timeline position for this edit")}>
-                      <span className={`workspace-change-dot ${isUndone ? "undone" : call.status}`}
+                    <Button variant="ghost" className="workspace-change-jump" disabled={!!turn.editState || isUndone || exporting || locked || !target}
+                      onClick={() => jumpToAIEdit(call)} title={turn.editState ? state : target ? t("Go to this edit") : t("No timeline position for this edit")}>
+                      <span className={`workspace-change-dot ${isUndone || stage === "discarded" ? "undone" : call.status}`}
                         data-kind={target?.kind} data-media-type={item?.kind === "media" ? item.mediaItem?.type : undefined} data-track-badge={badge} />
                       <span><strong>{summary}</strong><small>{detail}</small></span>
                     </Button>
                     <Button variant="ghost" size="icon" className="workspace-change-undo"
-                      disabled={turn.id !== latest || !undoAvailable || isUndone}
+                      disabled={!!turn.editState || turn.id !== latest || !undoAvailable || isUndone}
                       aria-label={t("Undo all edits from this AI turn")} aria-describedby={undoHintId}
                       title={t("Undo every edit in this AI turn")} onClick={() => void undo()}><RevertIcon /></Button>
                   </div>

@@ -21,6 +21,21 @@ describe("ChatMessage", () => {
     });
   });
 
+  it.each([
+    ["draft", "Draft"], ["discarded", "Discarded"], ["preview", "Preview only"],
+  ] as const)("marks a %s edit separately from a successful inspection", (editState, label) => {
+    render(<ChatMessage message={{
+      ...assistantMessage(""), editState,
+      toolCalls: [
+        { id: "write", name: "add_marker", args: {}, status: "done", result: { ok: true, summary: "add_marker applied" } },
+        { id: "read", name: "list_tracks", args: {}, status: "done", result: { ok: true, summary: "Listed tracks" } },
+      ],
+    }} />);
+    expect(screen.getByRole("button", { name: `Add marker ${label}` })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Listed tracks Done" })).toBeVisible();
+    expect(screen.queryByText(/marker applied/)).toBeNull();
+  });
+
   it("renders assistant responses as safe GitHub-flavored Markdown", () => {
     const { container } = render(
       <ChatMessage

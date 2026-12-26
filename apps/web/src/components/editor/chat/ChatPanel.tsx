@@ -32,7 +32,7 @@ import { ChatMessage } from "./ChatMessage";
 import { ChatComposer } from "./ChatComposer";
 import { useAIUndoAvailability } from "./useAIUndoAvailability";
 import { observeAIHistory } from "../../../services/agent/observe-ai-history";
-import { InlineConfirmCard } from "./InlineConfirmCard";
+import { InlineConfirmCard, StepReviewCard } from "./InlineConfirmCard";
 import { ChatErrorCard } from "./ChatErrorCard";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
 import { EditSharingPanel } from "./EditSharingPanel";
@@ -233,7 +233,8 @@ export function ChatPanel({ onClose }: { onClose?: () => void }): JSX.Element {
     </p>}
     {keepGoing && <ShadcnButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void useChatStore.getState().send("Continue where you left off.")}
       className="mt-2 h-7 rounded-[7px] border border-border bg-bg-2 px-2.5 text-[12px] font-semibold text-fg-2 hover:bg-bg-3 hover:text-fg">{t("Keep going")}</ShadcnButton>}
-    {pendingConfirm && <InlineConfirmCard call={pendingConfirm.call}/>}
+    {pendingConfirm?.kind === "tool" && <InlineConfirmCard call={pendingConfirm.call}/>}
+    {pendingConfirm?.kind === "steps" && <StepReviewCard review={pendingConfirm.review}/>}
     {error && <ChatErrorCard error={error} onDismiss={clearError} onOpenSettings={openSettings} onNewChat={() => { newChat(); setDraft(""); setHistoryOpen(false); }}/>}
   </>;
   const auxiliary = <>

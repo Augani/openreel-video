@@ -53,7 +53,9 @@ export const ChatMessage = memo(function ChatMessage({
         {message.toolCalls.length > 0 && (
           <div className="workspace-tool-results">
             {message.toolCalls.map((call) => (
-              <ToolCallCard key={call.id} call={call} undone={message.editSummary?.undone && !editingToolReadOnly(call.name)} />
+              <ToolCallCard key={call.id} call={call}
+                editState={message.editState && !editingToolReadOnly(call.name) ? message.editState : undefined}
+                undone={message.editSummary?.undone && !editingToolReadOnly(call.name)} />
             ))}
           </div>
         )}

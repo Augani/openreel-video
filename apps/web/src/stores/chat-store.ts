@@ -4,6 +4,7 @@ import { pendingMediaBatch } from "../services/import-batch-queue";
 import type {
   AgentEvent,
   ConfirmDecision,
+  StepReview,
   ToolCall,
   ToolResult,
   LoopMessage,
@@ -50,6 +51,8 @@ export interface ChatMessage {
   readonly text: string;
   readonly toolCalls: ToolCallView[];
   readonly notice?: string;
+  /** Uncommitted edits must never look like applied timeline actions. */
+  readonly editState?: "draft" | "discarded" | "preview";
   readonly editSummary?: {
     readonly beforeDuration: number;
     readonly afterDuration: number;
@@ -58,10 +61,9 @@ export interface ChatMessage {
   };
 }
 
-interface PendingConfirm {
-  readonly call: ToolCall;
-  readonly resolve: (decision: ConfirmDecision) => void;
-}
+type PendingConfirm =
+  | { readonly kind: "tool"; readonly call: ToolCall; readonly resolve: (decision: ConfirmDecision) => void }
+  | { readonly kind: "steps"; readonly review: StepReview; readonly resolve: (decision: "continue" | "reject") => void };
 
 export interface TokenUsage {
   readonly inputTokens: number;
@@ -86,7 +88,7 @@ interface ChatState {
 
   /** The composer releases its draft only when the turn enters the conversation. */
   send: (text: string, onAccepted?: () => void) => Promise<void>;
-  resolveConfirm: (decision: ConfirmDecision) => void;
+  resolveConfirm: (decision: ConfirmDecision | "continue") => void;
   stop: () => void;
   undoLastTurn: () => Promise<void>;
   syncHistory: () => void;
@@ -215,8 +217,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     const live = useProjectStore.getState();
     if (!live.hasOpenProject || live.project.id !== currentProjectId || live.actionExecutor !== executor) return cancel();
-    const connection = useAIConnectionStore.getState();
-    if (connection.provider !== provider || connection.baseUrl !== inputBaseUrl || connection.model !== model || connection.apiKey !== apiKey) {
+    const sameConnection = () => {
+      const connection = useAIConnectionStore.getState();
+      return connection.provider === provider && connection.baseUrl === inputBaseUrl && connection.model === model && connection.apiKey === apiKey;
+    };
+    if (!sameConnection()) {
       return cancel(translateNow("The AI connection changed. Check the model and send your edit again."));
     }
     const { runTurn, runExclusive, makeDirectBYOKClient, validateAIEndpoint, EditingSession, editingToolDefs, editingToolReadOnly, executeEditingTool, EDITING_SYSTEM } = runtime;
@@ -238,6 +243,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       id: genId(),
       createdAt,
       role: "assistant",
+      editState: "draft",
       text: "",
       toolCalls: [],
     };
@@ -324,20 +330,52 @@ export const useChatStore = create<ChatState>((set, get) => ({
       apiKey,
       signal: controller.signal,
     }); } catch (error) {
+      updateAssistant(m => ({ ...m, editState: "discarded" }));
       set({ status: "error", error: error instanceof Error ? error.message : "Invalid connection settings", abortController: null });
       return;
     }
     const tools = editingToolDefs(provider === "anthropic" ? "anthropic" : "openai");
-    const autoConfirm = useSettingsStore.getState().agentAutoConfirm;
-    const dryRun = useSettingsStore.getState().agentDryRun;
+    const { agentAutoConfirm: autoConfirm, agentDryRun: dryRun, agentFrameImages } = useSettingsStore.getState();
 
+    // A draft can wait while the user edits elsewhere. Recheck it before asking
+    // and after approval, before sending another prompt or any frame images.
+    const checkDraft = () => {
+      host.assertCurrentProject();
+      if (!sameConnection()) throw new Error(translateNow("The AI connection changed. Check the model and send your edit again."));
+      const settings = useSettingsStore.getState();
+      if (settings.agentFrameImages !== agentFrameImages || settings.agentAutoConfirm !== autoConfirm || settings.agentDryRun !== dryRun) {
+        throw new Error(translateNow("AI settings changed. Review your settings and send the edit again."));
+      }
+    };
+    const reviewSteps = async (review: StepReview) => {
+      if (controller.signal.aborted || activeSeq !== seq) return false;
+      checkDraft();
+      const approved = await new Promise<boolean>((resolve) => {
+        set({
+          status: "awaiting_confirm",
+          pendingConfirm: { kind: "steps", review, resolve: decision => resolve(decision === "continue") },
+        });
+      });
+      if (!approved || controller.signal.aborted || activeSeq !== seq) return false;
+      checkDraft();
+      return true;
+    };
+
+    // The chat panel may be closed while the assistant waits. A project can
+    // also reopen with the same ID but a different executor and undo history.
+    const unsubscribe = useProjectStore.subscribe(
+      state => state.hasOpenProject && state.project.id === currentProjectId && state.actionExecutor === executor,
+      current => {
+        if (!current && activeSeq === seq) get().stop();
+      },
+    );
     let result;
     try { result = await runExclusive(() =>
       runTurn({
         host,
         llm,
         tools,
-        system: useSettingsStore.getState().agentFrameImages === false
+        system: agentFrameImages === false
           ? EDITING_SYSTEM + " Images are disabled. Use numerical inspection results and never claim to see the frames."
           : EDITING_SYSTEM,
         messages: get().conversation,
@@ -346,12 +384,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         atomic: true,
         signal: controller.signal,
         dryRun,
+        // Auto-approval only covers editing tools. Extra model steps always
+        // require a separate decision and keep the original tool-call ceiling.
+        limits: { maxSteps: 48 },
+        stepReview: { interval: 12, confirm: reviewSteps },
         confirmGate: autoConfirm
           ? () => "approve_for_turn"
           : (call) =>
               new Promise<ConfirmDecision>((resolve) => {
                 if (controller.signal.aborted) { resolve("reject"); return; }
-                set({ status: "awaiting_confirm", pendingConfirm: { call, resolve } });
+                set({ status: "awaiting_confirm", pendingConfirm: { kind: "tool", call, resolve } });
               }),
         onEvent,
         turnLabel: "AI edit",
@@ -359,8 +401,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     } catch (error) {
       if (activeSeq !== seq) return;
+      updateAssistant(m => ({ ...m, editState: "discarded" }));
       set({ status: controller.signal.aborted ? "idle" : "error", error: controller.signal.aborted ? null : error instanceof Error ? error.message : "The AI turn failed.", abortController: null, pendingConfirm: null, conversation: [] });
       saveConversationSnapshot(get()); return;
+    } finally {
+      unsubscribe();
     }
 
     // A reset() (or a newer turn) during the run supersedes this completion.
@@ -388,6 +433,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return {
           ...message,
           text: finalText,
+          editState: !result.committed ? "discarded" : dryRun ? "preview" : undefined,
           notice: stopNotice ?? emptyNotice,
           ...(result.committed && host.committed && Number.isFinite(beforeDuration) && Number.isFinite(useProjectStore.getState().project.timeline?.duration)
             ? { editSummary: { beforeDuration, afterDuration: useProjectStore.getState().project.timeline.duration,
@@ -419,11 +465,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
     saveConversationSnapshot(get());
   },
 
-  resolveConfirm: (decision: ConfirmDecision) => {
+  resolveConfirm: (decision) => {
     const pending = get().pendingConfirm;
     if (!pending) return;
+    if (pending.kind === "steps") {
+      if (decision !== "continue") return;
+      pending.resolve(decision);
+    } else {
+      if (decision === "continue") return;
+      pending.resolve(decision);
+    }
     set({ pendingConfirm: null, status: "running" });
-    pending.resolve(decision);
   },
 
   stop: () => {
@@ -567,6 +619,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   deleteConversation: (conversationId: string) => {
     useChatHistoryStore.getState().deleteConversation(conversationId);
     if (get().currentConversationId !== conversationId) return;
+    get().stop();
     activeSeq++;
     set({
       messages: [],

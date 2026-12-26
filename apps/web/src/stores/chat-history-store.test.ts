@@ -75,6 +75,19 @@ describe("chat history store", () => {
 
     expect(useChatHistoryStore.getState().conversations).toEqual([]);
   });
+  it("never persists inspection pictures or restores an interrupted draft as a completed edit", () => {
+    useChatHistoryStore.getState().saveConversation({
+      id: "paused", projectId: "project-a", title: "Review", createdAt: 1, updatedAt: 2,
+      messages: [{ id: "assistant", role: "assistant", text: "", editState: "draft", toolCalls: [{
+        id: "image", name: "inspect_frames", status: "done", args: {},
+        result: { ok: true, summary: "Inspected frame", image: { dataUrl: "data:image/jpeg;base64,AA==", mimeType: "image/jpeg" } },
+      }] }], usage: { inputTokens: 10, outputTokens: 1 },
+    });
+    const saved = useChatHistoryStore.getState().conversations[0].messages[0];
+    expect(saved.editState).toBe("discarded");
+    expect(saved.toolCalls[0].result?.image).toBeUndefined();
+  });
+
   it("keeps compact navigation metadata while removing large result data", () => {
     const timelineTarget = { projectId: "project-a", id: "title-1", trackId: "titles", kind: "text" as const, startTime: 4, duration: 3 };
     useChatHistoryStore.getState().saveConversation({ id: "saved-target", projectId: "project-a", title: "Title edit", createdAt: 1, updatedAt: 2,

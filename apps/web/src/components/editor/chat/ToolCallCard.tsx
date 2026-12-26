@@ -12,10 +12,11 @@ import {
   Check,
   X,
   Ban,
+  Clock,
   Wrench,
   Undo2,
 } from "@/icons/lucide-compat";
-import type { ToolCallView } from "../../../stores/chat-store";
+import type { ChatMessage, ToolCallView } from "../../../stores/chat-store";
 import { useT } from "@openreel/i18n/react";
 
 const STATUS_META: Record<
@@ -54,7 +55,7 @@ const STATUS_META: Record<
   },
 };
 
-function ToolCallDetails({ call }: { call: ToolCallView }): JSX.Element {
+function ToolCallDetails({ call, resultLabel }: { call: ToolCallView; resultLabel?: string }): JSX.Element {
   const t = useT();
   return <>
     <div className="font-mono text-fg-muted">{call.name}</div>
@@ -70,7 +71,7 @@ function ToolCallDetails({ call }: { call: ToolCallView }): JSX.Element {
       <div>
         <div className="mb-0.5 text-[9px] uppercase tracking-wide text-fg-muted">{t("Result")}</div>
         <div className={call.result.ok || call.status === "corrected" ? "text-fg-2" : call.status === "retrying" ? "text-status-warning" : "text-status-error"}>
-          {call.result.summary}
+          {resultLabel ?? call.result.summary}
           {call.result.error && !call.result.ok ? ` — ${call.result.error.message}` : ""}
         </div>
         {call.result.image && (
@@ -86,15 +87,24 @@ function ToolCallDetails({ call }: { call: ToolCallView }): JSX.Element {
   </>;
 }
 
-export const ToolCallCard = memo(function ToolCallCard({ call, undone = false }: { call: ToolCallView; undone?: boolean }): JSX.Element {
+export const ToolCallCard = memo(function ToolCallCard({ call, undone = false, editState }: {
+  call: ToolCallView;
+  undone?: boolean;
+  editState?: ChatMessage["editState"];
+}): JSX.Element {
+  const t = useT();
+  const stage = call.status === "done" ? editState : undefined;
   const [open, setOpen] = useState(false);
-  const meta = undone ? { icon: <Undo2 size={12}/>, tint: "text-fg-muted", label: "Undone" } : STATUS_META[call.status];
+  const meta = undone ? { icon: <Undo2 size={12}/>, tint: "text-fg-muted", label: t("Undone") }
+    : stage === "discarded" ? { icon: <Ban size={12}/>, tint: "text-fg-muted", label: t("Discarded") }
+    : stage ? { icon: <Clock size={12}/>, tint: "text-fg-2", label: stage === "draft" ? t("Draft") : t("Preview only") }
+    : STATUS_META[call.status];
   const hasDetail =
     Object.keys(call.args ?? {}).length > 0 || call.result !== undefined;
   const readableName = call.name
     .replaceAll("_", " ")
     .replace(/^\w/, (letter) => letter.toUpperCase());
-  const label = call.result?.summary || readableName;
+  const label = stage || call.result?.summary === `${call.name} applied` ? readableName : call.result?.summary || readableName;
 
   return (
     <Collapsible
@@ -114,7 +124,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, undone = false }:
             {meta.icon}
           </span>
           <span className="min-w-0 truncate text-fg">{label}</span>
-          {(undone || call.status !== "done") && (
+          {(stage || undone || call.status !== "done") && (
             <span className={`ml-auto text-[10px] ${meta.tint}`}>
               {meta.label}
             </span>
@@ -131,7 +141,7 @@ export const ToolCallCard = memo(function ToolCallCard({ call, undone = false }:
 
       {hasDetail && (
         <CollapsibleContent className="space-y-1.5 border-t border-border px-2 py-1.5">
-          <ToolCallDetails call={call} />
+          <ToolCallDetails call={call} resultLabel={stage ? meta.label : undefined} />
         </CollapsibleContent>
       )}
 

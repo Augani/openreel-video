@@ -266,3 +266,62 @@ describe("runTurn", () => {
     expect(host.getProject().timeline.tracks[0].clips[0].speed ?? 1).toBe(1);
   });
 });
+
+describe("reviewing longer edits", () => {
+  function edit(steps: number) {
+    const host = new HeadlessHost(makeProjectWithClip());
+    const llm = new MockLLMClient(Array.from({ length: steps }, (_, i) => ({
+      text: "",
+      stopReason: "tool_use",
+      toolUses: [{ id: "m" + i, name: "add_marker", input: { time: 1, label: "Mark " + i, color: "#fff" } }],
+      usage: { inputTokens: 3, outputTokens: 1 },
+    })));
+    vi.spyOn(llm, "complete");
+    return { host, llm, messages: userMsg("mark the cut"), tools, atomic: true };
+  }
+
+  it("still stops after twelve steps by default", async () => {
+    const input = edit(12);
+    const result = await runTurn(input);
+    expect(result.committed).toBe(false);
+    expect(input.llm.complete).toHaveBeenCalledTimes(12);
+    expect(input.host.getProject().timeline.markers).toHaveLength(0);
+  });
+
+  it("retains the draft, transcript, usage and single commit across approvals", async () => {
+    const input = edit(4);
+    const commit = vi.spyOn(input.host, "commitTransaction");
+    const confirm = vi.fn(() => {
+      expect(commit).not.toHaveBeenCalled();
+      return true;
+    });
+    const result = await runTurn({ ...input, limits: { maxSteps: 5 }, stepReview: { interval: 2, confirm } });
+    expect(confirm.mock.calls).toEqual([
+      [{ completed: 2, additional: 2, finalBatch: false }],
+      [{ completed: 4, additional: 1, finalBatch: true }],
+    ]);
+    expect(result).toMatchObject({ committed: true, toolCalls: 4, stoppedReason: "end_turn", usage: { inputTokens: 12, outputTokens: 4 } });
+    expect(result.messages).toHaveLength(10);
+    expect(input.host.getProject().timeline.markers).toHaveLength(4);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["reject", "abort", "throw", "limit", "tokens", "tools"])("rolls back without another completion at %s", async reason => {
+    const input = edit(5);
+    const controller = new AbortController();
+    const confirm = vi.fn(async () => {
+      if (reason === "throw") throw new Error("review failed");
+      if (reason === "abort") controller.abort();
+      return reason !== "reject";
+    });
+    const result = await runTurn({
+      ...input, signal: controller.signal,
+      limits: { maxSteps: reason === "limit" ? 2 : 4, maxTokens: reason === "tokens" ? 8 : undefined, maxToolCalls: reason === "tools" ? 1 : undefined },
+      stepReview: { interval: 2, confirm },
+    });
+    expect(confirm).toHaveBeenCalledTimes(["limit", "tokens", "tools"].includes(reason) ? 0 : 1);
+    expect(result.committed).toBe(false);
+    expect(input.llm.complete).toHaveBeenCalledTimes(2);
+    expect(input.host.getProject().timeline.markers).toHaveLength(0);
+  });
+});

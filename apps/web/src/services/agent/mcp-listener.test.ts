@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
     { name: "list_clips", description: "List", inputSchema: { type: "object" } },
   ]),
   autoAllow: false,
+  chatStatus: "idle",
   motionState: {
     activeCompositionId: "starter",
     setActiveCompositionId: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("./host-singleton", () => ({
   runExclusive: (fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("../../stores/chat-store", () => ({ useChatStore: { getState: () => ({ status: h.chatStatus }) } }));
 vi.mock("../../stores/settings-store", () => ({
   useSettingsStore: {
     getState: () => ({ mcpAutoAllowTrustedLocal: h.autoAllow }),
@@ -61,11 +63,22 @@ describe("handleMcpBridgeRequest", () => {
       { name: "list_clips", description: "List", inputSchema: { type: "object" } },
     ]);
     h.autoAllow = false;
+    h.chatStatus = "idle";
     h.motionState.activeCompositionId = "starter";
     h.motionState.setActiveCompositionId.mockClear();
     h.motionState.setPlayhead.mockClear();
     h.motionState.selectLayer.mockClear();
     h.setDesktopPage.mockClear();
+  });
+
+  it("does not queue MCP edits behind a user decision", async () => {
+    h.chatStatus = "awaiting_confirm";
+    h.autoAllow = true;
+    const list = await handleMcpBridgeRequest({ callId: "list", kind: "listTools" });
+    expect(list.ok).toBe(true);
+    const res = await handleMcpBridgeRequest({ callId: "cut", kind: "callTool", name: "split_clip" });
+    expect(res).toMatchObject({ ok: true, result: { ok: false, error: { code: "EDITOR_BUSY" } } });
+    expect(h.executeTool).not.toHaveBeenCalled();
   });
 
   it("returns the registry for listTools", async () => {

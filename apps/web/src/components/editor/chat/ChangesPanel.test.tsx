@@ -44,6 +44,21 @@ describe("AI change navigation and history affordances", () => {
     expect(footer.textContent).not.toMatch(/[✓?]/);
     expect(footer.querySelectorAll("p > svg").length).toBe(3);
   });
+  it.each([["draft", "Draft"], ["discarded", "Discarded"], ["preview", "Preview only"]] as const)(
+    "does not navigate to a %s change or report it as applied", (editState, label) => {
+      appliedTitle();
+      useChatStore.setState(state => ({
+        lastTurnCommitted: false,
+        messages: state.messages.map(m => m.role === "assistant" ? { ...m, editState, editSummary: undefined } : m),
+      }));
+      render(<ChangesPanel />);
+      expect(screen.getByRole("button", { name: new RegExp("Create text clip.*" + label) })).toBeDisabled();
+      expect(screen.queryByText("Added Actual title")).toBeNull();
+      expect(screen.getByRole("button", { name: "Undo all edits from this AI turn" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Keep all" })).toBeDisabled();
+    },
+  );
+
   it("disables turn Undo after a later manual edit", () => {
     appliedTitle(); render(<ChangesPanel />);
     act(() => { const store = useProjectStore.getState(); store.createTextClip(store.project.timeline.tracks[0].id, 8, "Manual title", 2); });
