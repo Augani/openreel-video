@@ -23,6 +23,41 @@ beforeEach(() => {
 });
 
 describe("tracking source ownership and timeline mapping", () => {
+  it("does not search thousands of other clips on every sample and rechecks moves and locks", async () => {
+    const project = state().project;
+    const original = project.timeline.tracks.find(track => track.id === sourceClip.trackId)!;
+    const media = project.mediaLibrary.items[0];
+    let checks = 0;
+    const clips = Array.from({ length: 5999 }, (_, i) => ({
+      ...sourceClip, get id() { checks++; return "clip-" + i; },
+    }));
+    const items = Array.from({ length: 999 }, (_, i) => ({
+      ...media, get id() { checks++; return "asset-" + i; },
+    }));
+    const layout = (front: boolean, locked = false) => ({
+      ...project,
+      timeline: { ...project.timeline, tracks: [
+        { ...original, locked, clips: front ? [sourceClip, ...clips] : [...clips, sourceClip] },
+      ] },
+      mediaLibrary: { ...project.mediaLibrary, items: front ? [media, ...items] : [...items, media] },
+    });
+    let current = layout(false);
+    const source = createMotionTrackingSource("source", { x: 0, y: 0, width: 100, height: 100 },
+      new AbortController().signal, undefined, 0.5, () => current);
+    try {
+      checks = 0;
+      for (let i = 0; i < 24; i++) await source.readFrame(i);
+      expect(checks).toBe(0);
+      current = layout(true);
+      await source.readFrame(24);
+      current = layout(true, true);
+      await expect(source.readFrame(25)).rejects.toThrow("Unlock");
+      expect(mocks.frame).toHaveBeenCalledTimes(25);
+    } finally {
+      source.dispose();
+    }
+  });
+
   it("uses the complete clip range at project fps and an isolated bounded decoder", async () => {
     const source = createMotionTrackingSource("source", { x: 100, y: 100, width: 400, height: 300 }, new AbortController().signal);
     expect(source.frameRate).toBe(24); expect(source.startFrame).toBe(0); expect(source.endFrame).toBe(35);
@@ -37,6 +72,14 @@ describe("tracking source ownership and timeline mapping", () => {
     expect(createTrackingTimeMapper({ ...sourceClip, freezeFrames: [{ id: "freeze", clipId: "source", sourceTime: 1, startTime: .5, duration: .5 }] })(.75)).toBe(3);
     const ramped = createTrackingTimeMapper({ ...sourceClip, speedKeyframes: [{ id: "speed", time: 0, speed: 2, easing: "linear" }] });
     expect(ramped(1)).toBeCloseTo(4, 3); expect(createTrackingTimeMapper(sourceClip)(100)).toBeLessThan(8);
+  });
+  it("distinguishes empty video intervals from tracking failures", async () => {
+    const source = createMotionTrackingSource("source", { x: 0, y: 0, width: 400, height: 400 }, new AbortController().signal);
+    mocks.frame.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(source.readOptionalFrame(0)).resolves.toBeNull();
+    await expect(source.readFrame(0)).rejects.toThrow("Could not read tracking pixels");
+    await expect(source.readOptionalFrame(1)).resolves.toMatchObject({ width: 480 });
+    source.dispose();
   });
   it("bounds portrait analysis by its longest edge", async () => {
     const project = state().project; useProjectStore.setState({ project: { ...project, mediaLibrary: { items: project.mediaLibrary.items.map(media => ({ ...media, metadata: { ...media.metadata, width: 1080, height: 1920 } })) } } });
