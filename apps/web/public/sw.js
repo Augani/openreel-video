@@ -210,9 +210,8 @@ self.addEventListener("fetch", (event) => {
             fetch(request)
               .then((networkResponse) => {
                 if (networkResponse.ok) {
-                  caches.open(DYNAMIC_CACHE_NAME).then((cache) => {
-                    cache.put(request, networkResponse);
-                  });
+                  return caches.open(DYNAMIC_CACHE_NAME)
+                    .then((cache) => cache.put(request, networkResponse));
                 }
               })
               .catch(() => {
@@ -223,14 +222,45 @@ self.addEventListener("fetch", (event) => {
         }
 
         // Not in cache, fetch from network
-        return fetch(request).then((networkResponse) => {
+        // The worker may receive a prefetch after the page loaded a hashed
+        // module. Try the HTTP cache first. Changing the request can change its
+        // Origin, so retry misses with the unmodified request for Vary: Origin.
+        const replayedBuildFile =
+          request.destination === "" &&
+          request.cache === "default" &&
+          url.origin === self.location.origin &&
+          !url.search &&
+          !request.headers.has("Authorization") &&
+          /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname);
+        const response = replayedBuildFile
+          ? fetch(request, { mode: "same-origin", cache: "only-if-cached" })
+              .then((hit) => hit.ok ? hit : fetch(request), () => fetch(request))
+          : fetch(request);
+        return response.then((networkResponse) => {
           if (networkResponse.ok) {
             const responseClone = networkResponse.clone();
-            caches.open(DYNAMIC_CACHE_NAME).then((cache) => {
-              cache.put(request, responseClone);
-            });
+            // The first client may navigate away before the write finishes.
+            // Keep the worker alive without delaying the response on disk I/O.
+            event.waitUntil(
+              caches.open(DYNAMIC_CACHE_NAME)
+                .then((cache) => cache.put(request, responseClone))
+                .catch(() => undefined)
+            );
           }
           return networkResponse;
+        }, async (error) => {
+          // A first-visit fetch has no Origin header. Module and font requests
+          // send the page origin, so Vary: Origin can hide that cached copy.
+          // Only retry the public, same-origin asset after a network failure.
+          if (url.origin === self.location.origin &&
+              request.headers.get("Origin") === url.origin &&
+              !url.search &&
+              /^\/(?:assets\/[\w.-]+\.(?:js|css)|fonts\/[\w.-]+\.(?:css|woff2?))$/.test(url.pathname)) {
+            const cache = await caches.open(DYNAMIC_CACHE_NAME);
+            const saved = await cache.match(request.url);
+            if (saved?.headers.get("Vary")?.trim().toLowerCase() === "origin") return saved;
+          }
+          throw error;
         });
       })
     );
