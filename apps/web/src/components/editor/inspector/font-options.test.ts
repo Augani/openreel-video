@@ -75,6 +75,22 @@ describe("embedded font registration", () => {
     expect(findMissingProjectFonts(projectUsing("Print Only"), availability())).toEqual([]);
   });
 
+  it("keeps a late download from overriding a read-only project face", async () => {
+    await registerEmbeddedFont("Project View", bytes(2, 1), { readOnly: true });
+    await expect(registerEmbeddedFont("project view", bytes(8), { newOnly: true })).rejects.toThrow("already registered");
+    expect(Array.from(faces).map(face => face.family)).toEqual(["Project View"]);
+    expect(await compareRegisteredFont("Project View", bytes(2, 1))).toBe("same");
+  });
+
+  it("checks cancellation again after the font has been decoded", async () => {
+    const controller = new AbortController();
+    const task = registerEmbeddedFont("Cancelled", bytes(1, 2), { newOnly: true, signal: controller.signal });
+    controller.abort();
+    await expect(task).rejects.toMatchObject({ name: "AbortError" });
+    expect(faces.size).toBe(0);
+    expect(isCustomFontRegistered("Cancelled")).toBe(false);
+  });
+
   it("detects a different font file registered under the same family name", async () => {
     await registerEmbeddedFont("Same Name", bytes(1, 2), { readOnly: true });
     expect(isCustomFontRegistered("Same Name")).toBe(true);

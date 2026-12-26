@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { FONT_CATEGORIES } from "../src/components/editor/inspector/font-options";
+import { GOOGLE_FONT_SPECS } from "../src/services/font-catalog";
+import samples from "../src/components/editor/inspector/font-previews.json";
 import { pruneFontsCss } from "./prune-fonts";
 
 const SAMPLE = `@font-face {
@@ -31,6 +33,8 @@ describe("prune-fonts", () => {
     const families = new Set([...out.matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map(match => match[1]));
     const offered = Object.entries(FONT_CATEGORIES).filter(([category]) => category !== "System")
       .flatMap(([, values]) => [...values]);
+    expect([...families].sort()).toEqual(Object.keys(GOOGLE_FONT_SPECS).sort());
+    expect(samples.families).toEqual([...families].sort());
     expect(offered.filter(family => !families.has(family))).toEqual([]);
   });
 

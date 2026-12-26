@@ -22,6 +22,13 @@ export function loadEditorModule(): Promise<EditorModule> {
       loadEngineModules(),
     ]).then(([module]) => {
       EditorComponent = module.EditorInterface;
+      // The welcome screen can load even if the timeline chunk is missing.
+      // Only promote a web update once both the editor and engines are usable.
+      if (import.meta.env.PROD && !import.meta.env.OPENREEL_DESKTOP_BUILD) {
+        try {
+          navigator.serviceWorker?.controller?.postMessage({ type: "EDITOR_READY" });
+        } catch { /* An unavailable worker must never prevent editing. */ }
+      }
       return module;
     });
     editorLoad.catch(() => {

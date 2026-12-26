@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { cacheInitialAssets } from "./cache-initial-assets";
+import { watchInitialAssets } from "./cache-initial-assets";
 
 interface ServiceWorkerStatus {
   supported: boolean;
@@ -62,27 +62,21 @@ class ServiceWorkerManager {
       return null;
     }
 
+    let stopWatching: (() => void) | undefined;
     try {
-      if (!navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener("controllerchange", cacheInitialAssets, {
-          once: true,
-        });
-      }
       // A browser can defer rechecking an unchanged script URL until after
       // the user goes offline. Keep the scope and change the URL only when
       // the worker itself changes, so the new worker can cache this visit.
       const revision = import.meta.env.OPENREEL_SW_REVISION;
       const script = revision ? `/sw.js?v=${revision}` : "/sw.js";
+      stopWatching = watchInitialAssets(script);
       const registration = await navigator.serviceWorker.register(script, {
         scope: "/",
       });
 
       this.registration = registration;
 
-      // Set up update handlers
-      registration.addEventListener("updatefound", () => {
-        this.handleUpdateFound(registration);
-      });
+      this.watchUpdates(registration, script);
 
       // Check for updates periodically (every hour)
       setInterval(
@@ -97,7 +91,7 @@ class ServiceWorkerManager {
 
       return registration;
     } catch (error) {
-      navigator.serviceWorker.removeEventListener("controllerchange", cacheInitialAssets);
+      stopWatching?.();
       console.error("[SW Manager] Registration failed:", error);
       this.emit("error", { error });
       return null;
@@ -137,17 +131,6 @@ class ServiceWorkerManager {
     } catch (error) {
       console.error("[SW Manager] Update check failed:", error);
     }
-  }
-
-  /**
-   * Skip waiting and activate new service worker
-   */
-  async skipWaiting(): Promise<void> {
-    if (!this.registration?.waiting) {
-      return;
-    }
-
-    this.sendMessage({ type: "SKIP_WAITING" });
   }
 
   /**
@@ -210,16 +193,6 @@ class ServiceWorkerManager {
   }
 
   /**
-   * Send message to service worker
-   */
-  private sendMessage(message: { type: string; payload?: unknown }): void {
-    if (!this.registration?.active) {
-      return;
-    }
-    this.registration.active.postMessage(message);
-  }
-
-  /**
    * Send message and wait for response
    */
   private sendMessageWithResponse<T>(message: {
@@ -244,23 +217,29 @@ class ServiceWorkerManager {
     });
   }
 
-  /**
-   * Handle update found
-   */
-  private handleUpdateFound(registration: ServiceWorkerRegistration): void {
-    const newWorker = registration.installing;
-    if (!newWorker) {
-      return;
-    }
+  // Registration can resolve after updatefound or even after installation.
+  // Watch a worker already in flight as well as later checks. Ask only the
+  // waiting revision requested by this page to claim the existing scope.
+  private watchUpdates(registration: ServiceWorkerRegistration, script: string): void {
+    const expected = new URL(script, location.origin).href;
+    let observed: ServiceWorker | null = null;
+    const watch = () => {
+      const worker = registration.installing ?? registration.waiting;
+      if (!worker || worker === observed) return;
+      observed = worker;
 
-    newWorker.addEventListener("statechange", () => {
-      if (
-        newWorker.state === "installed" &&
-        navigator.serviceWorker.controller
-      ) {
+      const installed = () => {
+        if (worker.state !== "installed" || !navigator.serviceWorker.controller) return;
+        if (registration.waiting === worker && worker.scriptURL === expected) {
+          worker.postMessage({ type: "SKIP_WAITING" });
+        }
         this.emit("updated", { registration });
-      }
-    });
+      };
+      worker.addEventListener("statechange", installed);
+      installed();
+    };
+    registration.addEventListener("updatefound", watch);
+    watch();
   }
 
   /**
@@ -304,14 +283,15 @@ class ServiceWorkerManager {
   }
 }
 
-// Singleton instance
-const serviceWorkerManager = new ServiceWorkerManager();
+// Defer browser listeners until registration. The build flag lets Rollup
+// remove the manager and initial cache replay from the desktop entry.
+let serviceWorkerManager: ServiceWorkerManager | undefined;
 
 /**
  * Register service worker on app startup
  */
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window !== "undefined" && window.openreel?.platform === "desktop") {
+  if (import.meta.env.OPENREEL_DESKTOP_BUILD || (typeof window !== "undefined" && window.openreel?.platform === "desktop")) {
     return null;
   }
   // Only register in production or if explicitly enabled
@@ -319,5 +299,6 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
     return null;
   }
 
+  serviceWorkerManager ??= new ServiceWorkerManager();
   return serviceWorkerManager.register();
 }

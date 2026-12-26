@@ -29,6 +29,15 @@ test("one online visit can open an editable timeline offline", async ({ page, co
     localStorage.setItem("openreel-onboarding-complete", "true");
     localStorage.setItem("openreel-mograph-tour-complete", "true");
   });
+  // Resource Timing stops recording when its buffer fills. Include late
+  // chunks such as the editor itself even when many assets were preloaded.
+  const modules = new Set<string>();
+  page.on("response", response => {
+    const url = new URL(response.url());
+    if (url.origin === new URL(page.url()).origin && /^\/assets\/.*\.(js|css)$/.test(url.pathname)) {
+      modules.add(url.href);
+    }
+  });
   // Routing disables Chromium's HTTP cache. Only the application's own cache
   // should keep the second navigation working.
   await page.route("**/*", (route) => route.continue());
@@ -41,10 +50,8 @@ test("one online visit can open an editable timeline offline", async ({ page, co
   // Include modules still downloading when the ruler first appeared.
   await page.waitForLoadState("networkidle");
 
-  const missingAssets = () => page.evaluate(async () => {
-    const urls = performance.getEntriesByType("resource")
-      .map((entry) => entry.name)
-      .filter((url) => url.startsWith(location.origin + "/assets/") && /\.(js|css)$/.test(url));
+  expect([...modules].some(url => url.includes("/EditorInterface-"))).toBe(true);
+  const missingAssets = () => page.evaluate(async (urls) => {
     const keys = await caches.keys();
     const entries = await Promise.all(keys.map(async (key) => {
       const cache = await caches.open(key);
@@ -52,7 +59,7 @@ test("one online visit can open an editable timeline offline", async ({ page, co
     }));
     const stored = new Set(entries.flat());
     return urls.filter((url) => !stored.has(url));
-  });
+  }, [...modules]);
   await expect.poll(missingAssets, { timeout: 20_000 }).toEqual([]);
 
   await context.setOffline(true);
@@ -70,4 +77,53 @@ test("one online visit can open an editable timeline offline", async ({ page, co
   await expect(marker).not.toBeAttached();
   await redo(page);
   await expect(marker).toHaveAttribute("data-marker-id", id!);
+});
+
+test("the first visit after a worker handoff restores a missed timeline module", async ({ page, context }) => {
+  const dist = process.env.OPENREEL_E2E_DIST;
+  test.skip(!dist, "Only a production build installs the service worker.");
+  await page.goto("/manifest.json");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+  await page.addInitScript(() => {
+    localStorage.setItem("openreel-onboarding-complete", "true");
+    localStorage.setItem("openreel-mograph-tour-complete", "true");
+    if (navigator.serviceWorker.controller?.scriptURL !== location.origin + "/sw.js") return;
+    const worker = navigator.serviceWorker;
+    const register = worker.register.bind(worker);
+    const ready = new Promise<void>(resolve => window.addEventListener("finish-update", () => resolve(), { once: true }));
+    worker.register = async (url, options) => {
+      await ready;
+      return register(url, options);
+    };
+  });
+  await page.route("**/*", route => route.continue());
+  const editor = page.waitForResponse(r => /\/assets\/EditorInterface-[\w-]+\.js$/.test(r.url()));
+  await page.goto("/");
+  const create = page.getByRole("button", { name: "Create Horizontal project" });
+  const ruler = page.locator("[data-timeline-ruler]").first();
+  await create.click();
+  await expect(ruler).toBeVisible();
+  const moduleURL = (await editor).url();
+  const stored = () => page.evaluate(async url => !!(await caches.match(url, { ignoreVary: true })), moduleURL);
+  await expect.poll(stored).toBe(true);
+  // Simulate a response that reached the page but whose write was lost
+  // when the old worker stopped. The next online visit must not be required.
+  await page.evaluate(async url => {
+    for (const key of await caches.keys()) {
+      await (await caches.open(key)).delete(url, { ignoreVary: true });
+    }
+  }, moduleURL);
+  expect(await stored()).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-update")));
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.includes("/sw.js?v="));
+  await expect.poll(stored, { timeout: 10_000 }).toBe(true);
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.goto("/");
+  await create.click();
+  await expect(ruler).toBeVisible();
 });

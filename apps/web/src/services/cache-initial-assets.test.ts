@@ -49,6 +49,56 @@ describe("caching the first visit", () => {
     vi.unstubAllEnvs();
   });
 
+  it.each(["waiting", "installing"] as const)("activates the expected upgrade when registration is already %s", async stage => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const active = { scriptURL: location.origin + "/sw.js", postMessage: vi.fn() };
+    const next = Object.assign(new EventTarget(), {
+      scriptURL: location.origin + "/sw.js?v=81e4f07af2351234",
+      state: stage === "waiting" ? "installed" : "installing",
+      postMessage: vi.fn(),
+    });
+    const registration = Object.assign(new EventTarget(), {
+      active,
+      waiting: stage === "waiting" ? next : null,
+      installing: stage === "installing" ? next : null,
+    });
+    worker.controller = active;
+    worker.register.mockResolvedValueOnce(registration);
+    await registerServiceWorker();
+    if (stage === "installing") {
+      expect(next.postMessage).not.toHaveBeenCalled();
+      registration.installing = null;
+      registration.waiting = next;
+      next.state = "installed";
+      next.dispatchEvent(new Event("statechange"));
+    }
+    expect(next.postMessage).toHaveBeenCalledOnce();
+    expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(active.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves a different release's waiting worker alone", async () => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const waiting = Object.assign(new EventTarget(), {
+      scriptURL: location.origin + "/sw.js?v=another", state: "installed", postMessage: vi.fn(),
+    });
+    const registration = Object.assign(new EventTarget(), { waiting });
+    worker.register.mockResolvedValueOnce(registration);
+    await expect(registerServiceWorker()).resolves.toBe(registration);
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not install browser cache handlers in a desktop build before the bridge is ready", async () => {
+    const { worker } = setup();
+    vi.stubEnv("OPENREEL_DESKTOP_BUILD", "1");
+    const add = vi.spyOn(worker, "addEventListener");
+    expect(await registerServiceWorker()).toBeNull();
+    expect(worker.register).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it("matches the original module and font request modes without running the scripts", async () => {
     const { initial, fetchAsset, claim } = setup();
     vi.spyOn(DOMTokenList.prototype, "supports").mockImplementation((rel) => rel === "prefetch");
@@ -139,6 +189,51 @@ describe("caching the first visit", () => {
     await registerServiceWorker();
     expect(worker.register).toHaveBeenCalledWith("/sw.js?v=81e4f07af2351234", { scope: "/" });
     claim();
+    expect(fetchAsset).not.toHaveBeenCalled();
+  });
+
+  it("repairs only public modules missing after a controlled worker handoff", async () => {
+    const { worker, initial, fetchAsset, finish } = setup(true);
+    const before = location.origin + "/sw.js";
+    const after = before + "?v=81e4f07af2351234";
+    const script = "/assets/EditorInterface-1ab23cd4.js";
+    const css = "/assets/Styles-bab3cf41.css";
+    const kept = "/assets/kept-aabbccdd.js";
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const keys = vi.fn().mockResolvedValue([{ url: location.origin + kept }]);
+    vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue({ keys }) });
+    worker.controller = { scriptURL: before };
+    initial.push(resource(script, 4, 5), resource(kept, 7, 9), resource("/private/data.json", 12, 14));
+    await registerServiceWorker();
+    expect(fetchAsset).not.toHaveBeenCalled();
+    worker.controller = { scriptURL: after };
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fetchAsset).toHaveBeenCalledWith(location.origin + script, { mode: "same-origin", cache: "force-cache", priority: "low" });
+    finish(resource(css, 32, 34), resource(script, 4, 5), resource("/assets/new.js", 51, 52), resource("/assets/no.js?secret=1", 23, 24));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(keys).toHaveBeenCalledOnce();
+    expect(fetchAsset.mock.calls.map(r => r[0])).toEqual([location.origin + script, location.origin + css]);
+  });
+
+  it("leaves ordinary controlled starts alone and tolerates unavailable cache storage", async () => {
+    const { worker, initial, fetchAsset } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const open = vi.fn().mockRejectedValue(new Error("Private storage unavailable"));
+    vi.stubGlobal("caches", { open });
+    const expected = { scriptURL: location.origin + "/sw.js?v=81e4f07af2351234" };
+    worker.controller = expected;
+    initial.push(resource("/assets/editor.js", 3, 4));
+    await registerServiceWorker();
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(open).not.toHaveBeenCalled();
+    worker.controller = { scriptURL: location.origin + "/sw.js" };
+    await registerServiceWorker();
+    worker.controller = expected;
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(open).toHaveBeenCalledOnce();
     expect(fetchAsset).not.toHaveBeenCalled();
   });
 

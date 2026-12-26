@@ -278,13 +278,19 @@ export async function compareRegisteredFont(family: string, data: ArrayBuffer): 
 export async function registerEmbeddedFont(
   family: string,
   data: ArrayBuffer,
-  options: { readOnly?: boolean } = {},
+  options: { readOnly?: boolean; newOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<void> {
   if (typeof FontFace === "undefined" || typeof document === "undefined") {
     throw new Error("Fonts cannot be registered in this environment.");
   }
   const face = new FontFace(family, data);
   await face.load();
+  options.signal?.throwIfAborted();
+  // A download may finish after a project package, upload or another download
+  // registered this name. Preserve the existing face and any read-only rights.
+  if (options.newOnly && [...customFonts, ...readOnlyFonts.keys()].some(name => name.toLowerCase() === family.toLowerCase())) {
+    throw new Error("Font already registered");
+  }
   document.fonts.add(face);
   if (options.readOnly) {
     readOnlyFonts.set(family, data);

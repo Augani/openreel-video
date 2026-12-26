@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type SoundItem } from "@openreel/core";
+import { useFavoritesStore } from "../../../stores/favorites-store";
 import { MusicLibraryPanel } from "./MusicLibraryPanel";
 import { useTimelineStore } from "../../../stores/timeline-store";
 
@@ -54,6 +55,7 @@ const sound: SoundItem = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  useFavoritesStore.setState({ favorites: {}, recents: {} });
   store.project = { id: "qa", timeline: { tracks: [] }, mediaLibrary: { items: [] } };
   store.actionExecutor = {};
   store.importMedia.mockResolvedValue({ success: true, actionId: "imported" });
@@ -99,6 +101,46 @@ describe("sound library loading", () => {
 });
 
 describe("sound library workflow", () => {
+  it("toggles favorites from the sound menu without previewing the clip", async () => {
+    render(<MusicLibraryPanel source="music" />);
+    const preview = await screen.findByRole("button", { name: "Preview Cinematic Bed" });
+    fireEvent.contextMenu(preview);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to favorites" }));
+    expect(screen.getByRole("button", { name: "Unpin Cinematic Bed" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.contextMenu(preview);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from favorites" }));
+    expect(screen.getByRole("button", { name: "Pin Cinematic Bed" })).toHaveAttribute("aria-pressed", "false");
+    expect(engine.previewSound).not.toHaveBeenCalled();
+  });
+
+  it("pins sounds without playing them and combines favorites with search", async () => {
+    engine.getMusic.mockReturnValue([sound, { ...sound, id: "second", name: "Second Bed" }]);
+    render(<MusicLibraryPanel source="music" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pin Second Bed" }));
+    expect(engine.previewSound).not.toHaveBeenCalled();
+    expect(store.placeMediaClip).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Favorites" }));
+    expect(screen.queryByRole("button", { name: "Preview Cinematic Bed" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search sounds"), { target: { value: "cinematic bed" } });
+    expect(screen.queryByRole("button", { name: "Preview Second Bed" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByRole("button", { name: "Preview Cinematic Bed" })).toBeVisible();
+  });
+
+  it("only adds successful timeline placements to recents", async () => {
+    engine.getSoundBlob.mockReturnValue(new Blob(["fixture"]));
+    store.placeMediaClip.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: true });
+    render(<MusicLibraryPanel source="music" />);
+    const add = await screen.findByRole("button", { name: "Add Cinematic Bed to timeline" });
+    fireEvent.click(add);
+    await waitFor(() => expect(store.placeMediaClip).toHaveBeenCalledOnce());
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(useFavoritesStore.getState().recents.music).toBeUndefined();
+    fireEvent.click(add);
+    await waitFor(() => expect(useFavoritesStore.getState().recents.music).toEqual(["bed"]));
+    expect(useFavoritesStore.getState().recents.sfx).toBeUndefined();
+  });
+
   it("imports source identity once and disables repeated placement while the import is pending", async () => {
     engine.getSoundBlob.mockReturnValue(new Blob(["sound"], { type: "audio/wav" }));
     let finish!: (value: { success: boolean; actionId: string }) => void;

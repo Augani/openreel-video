@@ -7,7 +7,7 @@ import React, {
   useEffect,
   useRef,
 } from "react";
-import { AudioLines, Volume2, Loader2 } from "lucide-react";
+import { AudioLines, Volume2, Loader2, Star } from "lucide-react";
 import { wavPreviewEnvelope } from "../../../services/wav-preview-peaks";
 import {
   Button,
@@ -42,8 +42,10 @@ import { WorkspaceTabs, workspaceTabPanel } from "../WorkspacePrimitives";
 import { AudioLibraryIcon } from "@/icons/audio-library";
 import { formatSoundDuration } from "./sound-library-format";
 import { translateNow } from "@openreel/i18n/translate";
+import { pinFavorites, useFavorites, useFavoritesStore, useRecents } from "../../../stores/favorites-store";
 
 type TabType = "music" | "sfx";
+type SoundFilter = "all" | "favorites" | "recent";
 type PreviewStatus = "loading" | "playing" | "paused" | "resuming";
 
 interface SoundCardProps {
@@ -53,6 +55,8 @@ interface SoundCardProps {
   isLoading: boolean;
   isUsed: boolean;
   isAdding: boolean;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   readProgress: (soundId: string) => number;
   onPlay: () => void;
   onStop: () => void;
@@ -67,6 +71,8 @@ function SoundCard({
   isLoading,
   isUsed,
   isAdding,
+  isFavorite,
+  onToggleFavorite,
   readProgress,
   onPlay,
   onPause,
@@ -200,6 +206,17 @@ function SoundCard({
           <Button
             variant="ghost"
             size="icon-sm"
+            className={`workspace-sound-favorite${isFavorite ? " is-favorite" : ""}`}
+            aria-pressed={isFavorite}
+            aria-label={isFavorite ? t("Unpin {name}", { name: sound.name }) : t("Pin {name}", { name: sound.name })}
+            title={isFavorite ? t("Unpin {name}", { name: sound.name }) : t("Pin {name}", { name: sound.name })}
+            onClick={onToggleFavorite}
+          >
+            <Star size={12} fill={isFavorite ? "currentColor" : "none"} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             className="workspace-sound-add"
             disabled={isAdding}
             aria-label={t("Add {name} to timeline", { name: sound.name })}
@@ -224,6 +241,9 @@ function SoundCard({
           onSelect={onStop}
         >
           {t("Stop preview")}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={onToggleFavorite}>
+          {isFavorite ? t("Remove from favorites") : t("Add to favorites")}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -250,6 +270,13 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
   >("all");
   const [selectedMoods, setSelectedMoods] = useState<MoodTag[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<Record<TabType, SoundFilter>>({ music: "all", sfx: "all" });
+  const pinnedView = filters[activeTab];
+  const setPinnedView = (next: SoundFilter) => setFilters(previous => ({ ...previous, [activeTab]: next }));
+  const favoriteIds = useFavorites(activeTab);
+  const recentIds = useRecents(activeTab);
+  const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
+  const pushRecent = useFavoritesStore((state) => state.pushRecent);
   const allFiltersButton = useRef<HTMLButtonElement>(null);
   const keyboardFilters = useRef(false);
   const [preview, setPreview] = useState<{
@@ -376,6 +403,14 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
     let results = activeTab === "music" ? allMusic : allSfx;
     if (results.length === 0) return [];
 
+    if (pinnedView === "favorites") {
+      const pinned = new Set(favoriteIds);
+      results = results.filter((s) => pinned.has(s.id));
+    } else if (pinnedView === "recent") {
+      const byId = new Map(results.map((s) => [s.id, s]));
+      results = recentIds.map((id) => byId.get(id)).filter((s): s is SoundItem => Boolean(s));
+    }
+
     if (activeTab === "music" && selectedGenre !== "all") {
       results = results.filter(
         (s) =>
@@ -407,11 +442,14 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
       );
     }
 
-    return results;
+    return pinnedView === "all" ? pinFavorites(results, (s) => s.id, favoriteIds) : results;
   }, [
     allMusic,
     allSfx,
     activeTab,
+    pinnedView,
+    favoriteIds,
+    recentIds,
     selectedGenre,
     selectedSfxCategory,
     selectedMoods,
@@ -426,6 +464,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
     selectedSfxCategory,
     selectedMoods,
     activeTab,
+    pinnedView,
   ]);
   useEffect(() => {
     let cancelled = false;
@@ -563,8 +602,10 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
           target?.id,
           useTimelineStore.getState().playheadPosition,
         );
+        if (!isCurrent()) return;
         if (!placed.success)
           toast.error(translateNow("Could not add sound"), placed.error?.message);
+        else pushRecent(sound.category === "sfx" ? "sfx" : "music", sound.id);
       } catch (error) {
         if (isCurrent())
           toast.error(
@@ -582,7 +623,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
         }
       }
     },
-    [getSoundLibraryEngine],
+    [getSoundLibraryEngine, pushRecent],
   );
 
   const toggleMood = useCallback((mood: MoodTag) => {
@@ -640,9 +681,10 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                     (activeTab === "music"
                       ? selectedGenre
                       : selectedSfxCategory) === "all" &&
-                    selectedMoods.length === 0
+                    selectedMoods.length === 0 && pinnedView === "all"
                   }
                   onClick={() => {
+                    setPinnedView("all");
                     if (activeTab === "music") setSelectedGenre("all");
                     else setSelectedSfxCategory("all");
                     setSelectedMoods([]);
@@ -650,6 +692,24 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                 >
                   {t("All")}
                 </Button>
+                <Button
+                  variant="ghost"
+                  aria-pressed={pinnedView === "favorites"}
+                  aria-label={t("Favorites")} title={t("Favorites")}
+                  onClick={() => setPinnedView(pinnedView === "favorites" ? "all" : "favorites")}
+                >
+                  <Star size={11} fill={pinnedView === "favorites" ? "currentColor" : "none"} aria-hidden="true" />
+                  {favoriteIds.length ? ` ${favoriteIds.length}` : ""}
+                </Button>
+                {recentIds.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    aria-pressed={pinnedView === "recent"}
+                    onClick={() => setPinnedView(pinnedView === "recent" ? "all" : "recent")}
+                  >
+                    {t("Recent")}
+                  </Button>
+                )}
                 {activeTab === "music" ? (
                   <>
                     {presentMusicGenres.slice(0, 4).map((genre) => (
@@ -763,6 +823,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onSelect={() => {
+                  setPinnedView("all");
                   setSelectedGenre("all");
                   setSelectedSfxCategory("all");
                   setSelectedMoods([]);
@@ -829,6 +890,8 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                 onPause={() => handlePause(sound.id)}
                 isUsed={usedSoundIds.has(sound.id)}
                 isAdding={addingIds.has(sound.id)}
+                isFavorite={favoriteIds.includes(sound.id)}
+                onToggleFavorite={() => toggleFavorite(activeTab, sound.id)}
                 readProgress={readProgress}
                 onPlay={() => {
                   void handlePlay(sound);
