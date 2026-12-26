@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Project } from "@openreel/core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clickClip, openEditor, readState, seek, settle } from "./helpers";
@@ -61,8 +62,10 @@ export function registerVrVideo2Tests(): void {
       await expect(card, `${fx.label} card in Effects > Immersive`).toBeVisible();
     }
     const effectsOf = () => page.evaluate(() => {
-      const project = (window as unknown as { __openreelE2E: Hook }).__openreelE2E.project.getState().project;
-      return project.timeline.tracks.flatMap((t: any) => t.clips).flatMap((c: any) => (c.effects ?? []).map((e: any) => ({ id: e.id as string, type: e.type as string, params: { ...e.params } as Record<string, any> })));
+      const project: Project = (window as unknown as { __openreelE2E: Hook }).__openreelE2E.project.getState().project;
+      return project.timeline.tracks
+        .flatMap((track) => track.clips)
+        .flatMap((clip) => (clip.effects ?? []).map(({ id, type, params }) => ({ id, type, layout: params?.layout })));
     });
     for (const fx of NEW_EFFECTS) {
       const card = page.locator(`button[aria-label^="${fx.label}. Drag"]`).first();
@@ -71,7 +74,7 @@ export function registerVrVideo2Tests(): void {
       await expect.poll(async () => (await effectsOf()).some((e) => e.type === fx.type), { timeout: 15_000 }).toBe(true);
     }
     const effects = await effectsOf();
-    for (const e of effects) expect(e.params.layout, `${e.type} takes the sequence layout`).toBe("mono");
+    for (const e of effects) expect(e.layout, `${e.type} takes the sequence layout`).toBe("mono");
     // Tune them to clearly visible values (the card defaults are conservative).
     for (const fx of NEW_EFFECTS) {
       const e = effects.find((x) => x.type === fx.type)!;
