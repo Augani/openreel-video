@@ -58,6 +58,8 @@
   " · {value}f live": " · {value}f en direct",
   " • Inverted": " • Inversé",
   "AI settings changed. Review your settings and send the edit again.": "Les paramètres de l’IA ont changé. Vérifiez-les et renvoyez votre demande.",
+  "Edit this curve in the Audio inspector.": "Modifiez cette courbe dans l’inspecteur audio.",
+  "Use Surround pan for this 5.1 project.": "Utilisez le panoramique surround pour ce projet 5.1.",
   "Add pan keyframe": "Ajouter une image clé de panoramique",
   "Check the family name and your connection, or import a font file.": "Vérifiez le nom de la famille et votre connexion ou importez un fichier de police.",
   "Continue editing": "Poursuivre le montage",

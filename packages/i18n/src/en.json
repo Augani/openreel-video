@@ -58,6 +58,8 @@
   " · {value}f live": " · {value}f live",
   " • Inverted": " • Inverted",
   "AI settings changed. Review your settings and send the edit again.": "AI settings changed. Review your settings and send the edit again.",
+  "Edit this curve in the Audio inspector.": "Edit this curve in the Audio inspector.",
+  "Use Surround pan for this 5.1 project.": "Use Surround pan for this 5.1 project.",
   "Add pan keyframe": "Add pan keyframe",
   "Check the family name and your connection, or import a font file.": "Check the family name and your connection, or import a font file.",
   "Continue editing": "Continue editing",

@@ -58,6 +58,8 @@
   " · {value}f live": " · živě: {value} sn.",
   " • Inverted": " • Zrcadleno",
   "AI settings changed. Review your settings and send the edit again.": "Nastavení AI se změnilo. Zkontrolujte je a odešlete požadavek znovu.",
+  "Edit this curve in the Audio inspector.": "Tuto křivku upravte v inspektoru zvuku.",
+  "Use Surround pan for this 5.1 project.": "V tomto projektu 5.1 použijte prostorové pánování.",
   "Add pan keyframe": "Přidat klíčový snímek panoramy",
   "Check the family name and your connection, or import a font file.": "Zkontrolujte název rodiny a připojení nebo importujte soubor písma.",
   "Continue editing": "Pokračovat v úpravách",

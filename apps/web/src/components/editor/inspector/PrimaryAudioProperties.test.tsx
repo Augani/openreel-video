@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Clip } from "@openreel/core";
+import { clipGainPoints, commitClipGainPoints, gainAtLocalTime } from "../../../services/clip-gain-edit";
 import { PrimaryAudioProperties } from "./PrimaryAudioProperties";
 import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
@@ -113,6 +114,37 @@ describe("primary audio properties", () => {
     expect(current()).toEqual(original);
     await act(async () => { await store.redo(); });
     expect(current()).toEqual(changed);
+  });
+
+  it("shows and edits graph keys, preserving their easing, other keys and undo", async () => {
+    const store = useProjectStore.getState();
+    const keys: Clip["keyframes"] = [
+      { id: "p0", property: "audio.pan", time: 0, value: -1, easing: "ease-in" },
+      { id: "p4", property: "audio.pan", time: 4, value: 1, easing: "linear" },
+      { id: "v0", property: "volume", time: 0, value: 1, easing: "hold" },
+      { id: "v4", property: "volume", time: 4, value: 0.25, easing: "linear" },
+    ];
+    store.updateClipKeyframes(clip.id, keys);
+    render(<PrimaryAudioProperties clipId="music" />);
+    expect(screen.getByLabelText("Pan value")).toHaveValue(-0.5);
+    fireEvent.click(screen.getByRole("button", { name: "Add pan keyframe" }));
+    await waitFor(() => expect(current().keyframes).toHaveLength(5));
+    expect(current().keyframes).toContainEqual(expect.objectContaining({ property: "audio.pan", time: 2, value: -0.5 }));
+    expect(current().keyframes).toEqual(expect.arrayContaining(keys));
+    expect(current().automation).toBeUndefined();
+    await act(async () => { await store.undo(); });
+    expect(current().keyframes).toEqual(keys);
+    expect(clipGainPoints(current()).map(point => point.time)).toEqual([0, 4]);
+    expect(gainAtLocalTime(current(), 2)).toBe(1);
+    await act(async () => {
+      expect(await commitClipGainPoints(clip.id, [{ time: 0, value: 0.5 }, { time: 3, value: 0.25 }])).toBe(true);
+    });
+    expect(current().automation).toBeUndefined();
+    expect(current().keyframes).toEqual(expect.arrayContaining([
+      keys[0], keys[1], { ...keys[2], value: 0.5 }, { ...keys[3], time: 3 },
+    ]));
+    await act(async () => { await store.undo(); });
+    expect(current().keyframes).toEqual(keys);
   });
 
   it("scrubs and edits stereo pan in clip time without changing the volume lane or base effect", async () => {

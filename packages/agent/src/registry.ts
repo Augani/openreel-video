@@ -341,7 +341,7 @@ import type {
   MotionRenderQueueAddFormat,
   MotionRenderQueueAddInput,
 } from "./host";
-import { clipAutomationSchema, planClipAutomation } from "./clip-automation";
+import { clipAutomationSchema, planClipAutomation, validateAudioGraphEdits } from "./clip-automation";
 import type { JSONSchema, ToolDef, ToolDomain, ToolResult } from "./types";
 import { loadLazyToolGroups } from "./lazy-tool-groups";
 import {
@@ -416,9 +416,9 @@ const obj = (
 
 const timelineKeyframePropertySchema: JSONSchema = {
   type: "string",
-  pattern: `^(?:opacity|position\\.x|position\\.y|scale\\.x|scale\\.y|rotation|${EFFECT_KEYFRAME_INPUT_ALTERNATIVES})$`,
+  pattern: `^(?:opacity|position\\.x|position\\.y|scale\\.x|scale\\.y|rotation|volume|pan|audio\\.volume|audio\\.pan|${EFFECT_KEYFRAME_INPUT_ALTERNATIVES})$`,
   description:
-    "Transform property (opacity, position.x/y, scale.x/y, rotation) or an effect parameter keyed by effect INSTANCE: fx:<effectId>:<param> (preferred; see list_effect_params). Legacy type-keyed ids (effect.brightness/contrast/saturation/temperature/blur, effect.<proEffectType>.<param>) are still accepted and are mapped onto the first effect of that type on the clip.",
+    "A clip transform, volume (0 to 4), stereo pan (-1 to 1) or an effect parameter keyed by effect INSTANCE: fx:<effectId>:<param> (preferred; see list_effect_params). Legacy type-keyed ids (effect.brightness/contrast/saturation/temperature/blur, effect.<proEffectType>.<param>) are still accepted and are mapped onto the first effect of that type on the clip.",
 };
 
 /**
@@ -15788,7 +15788,7 @@ const HEAD_TOOLS: RegisteredTool[] = [
     domain: "audio",
     actionType: "audio/addAutomation",
     title: "Audio automation",
-    description: "Edit one clip audio lane using linear ramps in clip-local seconds (0 to clip duration). Volume (default) is linear gain from 0 to 4, with 1 unchanged. Stereo pan runs from -1 left through 0 center to 1 right. Use mode merge to add or update points at exact times while keeping other points. Default replace overwrites only this lane, and [] clears it. Check get_clip.automation before and after editing.",
+    description: "Edit one clip audio lane using linear ramps in clip-local seconds (0 to clip duration). Volume (default) is linear gain from 0 to 4, with 1 unchanged. Stereo pan runs from -1 left through 0 center to 1 right. Use mode merge to add or update points at exact times while keeping other points. Default replace overwrites only this lane, and [] clears it. Check get_clip.automation before and after editing. An explicit lane overrides the corresponding graph keys until cleared. Use add_keyframe to edit an existing graph.",
     inputSchema: { ...clipAutomationSchema },
     mapParams: planClipAutomation,
   }),
@@ -15830,7 +15830,10 @@ const HEAD_TOOLS: RegisteredTool[] = [
   actionTool({ name: "set_subtitle_style", domain: "subtitle", actionType: "subtitle/setStyle", title: "Subtitle style", description: "Set the global subtitle style.", inputSchema: obj({ style: { type: "object" } }, ["style"]) }),
 
   // keyframe
-  actionTool({ name: "add_keyframe", domain: "keyframe", actionType: "keyframe/add", title: "Add keyframe", description: "Animate an existing main-timeline clip by adding a property keyframe at clip-local time in seconds. Supported transform properties are opacity, position.x/y, scale.x/y, and rotation; effect parameters are keyed by effect INSTANCE as fx:<effectId>:<param> (effectId from get_clip / list_effect_params; two copies of an effect animate independently). Legacy type-keyed ids (effect.brightness/contrast/saturation/temperature/blur, effect.<proEffectType>.<param>) are still accepted only when the clip has exactly one effect of that type (it is rewritten onto that instance); no such effect, or several instances, is rejected, so prefer the fx id. Add at least two keyframes for interpolation.", inputSchema: obj({ clipId: str, property: timelineKeyframePropertySchema, time: num, value: {}, easing: easingSchema }, ["clipId", "property", "time", "value"]), mapParams: (args, project) => ({ ...args, property: canonicalKeyframeProperty(project, args.clipId, args.property, true) }) }),
+  actionTool({ name: "add_keyframe", domain: "keyframe", actionType: "keyframe/add", title: "Add keyframe", description: "Animate an existing main-timeline clip by adding a property keyframe at clip-local time in seconds. Use volume (0 to 4 linear gain) or pan (-1 left to 1 right) for eased audio. Use add_audio_automation for an active automation lane. Supported transform properties are opacity, position.x/y, scale.x/y, and rotation; effect parameters are keyed by effect INSTANCE as fx:<effectId>:<param> (effectId from get_clip / list_effect_params; two copies of an effect animate independently). Legacy type-keyed ids (effect.brightness/contrast/saturation/temperature/blur, effect.<proEffectType>.<param>) are still accepted only when the clip has exactly one effect of that type (it is rewritten onto that instance); no such effect, or several instances, is rejected, so prefer the fx id. Add at least two keyframes for interpolation.", inputSchema: obj({ clipId: str, property: timelineKeyframePropertySchema, time: num, value: {}, easing: easingSchema }, ["clipId", "property", "time", "value"]), mapParams: (args, project) => {
+    validateAudioGraphEdits(project, args.clipId, [args], true);
+    return { ...args, property: canonicalKeyframeProperty(project, args.clipId, args.property, true) };
+  } }),
   actionTool({ name: "remove_keyframe", domain: "keyframe", actionType: "keyframe/remove", title: "Remove keyframe", description: "Remove a keyframe. Effect keyframes are keyed fx:<effectId>:<param>; legacy type-keyed ids resolve to the single matching effect and are rejected when the clip has several of that type (use the fx id).", inputSchema: obj({ clipId: str, property: str, time: num }, ["clipId", "property", "time"]), mapParams: (args, project) => ({ ...args, property: canonicalKeyframeProperty(project, args.clipId, args.property, false) }) }),
   actionTool({
     name: "set_clip_keyframes",
@@ -15839,20 +15842,20 @@ const HEAD_TOOLS: RegisteredTool[] = [
     title: "Set keyframes",
     description: "Replace all animation keyframes on an existing main-timeline clip. Times are clip-local seconds. Each item needs property, time, and value; id and easing default automatically.",
     inputSchema: obj({ clipId: str, keyframes: { type: "array", items: timelineKeyframeInputSchema } }, ["clipId", "keyframes"]),
-    mapParams: (args, project) => ({
-      clipId: args.clipId,
-      keyframes: Array.isArray(args.keyframes)
-        ? args.keyframes.map((value) => {
-            const keyframe = asRecord(value) ?? {};
-            return {
-              ...keyframe,
-              property: canonicalKeyframeProperty(project, args.clipId, keyframe.property, true),
-              id: optionalString(keyframe.id) ?? genId(),
-              easing: optionalString(keyframe.easing) ?? "linear",
-            };
-          })
-        : args.keyframes,
-    }),
+    mapParams: (args, project) => {
+      if (!Array.isArray(args.keyframes)) throw new Error("keyframes must be an array");
+      const keyframes = args.keyframes.map((value) => {
+        const keyframe = asRecord(value) ?? {};
+        return {
+          ...keyframe,
+          property: canonicalKeyframeProperty(project, args.clipId, keyframe.property, true),
+          id: optionalString(keyframe.id) ?? genId(),
+          easing: optionalString(keyframe.easing) ?? "linear",
+        };
+      });
+      validateAudioGraphEdits(project, args.clipId, keyframes, false);
+      return { clipId: args.clipId, keyframes };
+    },
   }),
 
   // transition

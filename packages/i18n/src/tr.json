@@ -58,6 +58,8 @@
   " · {value}f live": " · {value}f canlı",
   " • Inverted": " • Ters",
   "AI settings changed. Review your settings and send the edit again.": "Yapay zekâ ayarları değişti. Ayarlarınızı kontrol edin ve isteği yeniden gönderin.",
+  "Edit this curve in the Audio inspector.": "Bu eğriyi Ses denetçisinde düzenleyin.",
+  "Use Surround pan for this 5.1 project.": "Bu 5.1 projesinde surround pan kontrolünü kullanın.",
   "Add pan keyframe": "Pan anahtar karesi ekle",
   "Check the family name and your connection, or import a font file.": "Aile adını ve bağlantınızı kontrol edin veya bir yazı tipi dosyası içe aktarın.",
   "Continue editing": "Düzenlemeye devam et",

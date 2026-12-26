@@ -7,9 +7,8 @@ import type {
 } from "../types";
 import { getPanFromAudioEffects } from "../audio/audio-effect-routing";
 import {
-  resolveClipBaseVolumeAutomation,
+  resolveFragmentAutomation,
   resolveClipEffectSource,
-  resolveClipPanAutomation,
 } from "../audio/clip-audio-resolution";
 import { SPEED_MIN, SPEED_MAX } from "../video/speed-engine";
 import type {
@@ -166,8 +165,8 @@ export function createClipFragment(
   const first = sample(offset),
     last = sample(end),
     sameId = id === clip.id;
-  const volumePoints = resolveClipBaseVolumeAutomation(clip, project.timeline);
-  const panPoints = resolveClipPanAutomation(clip, project.timeline);
+  const volumePoints = resolveFragmentAutomation(clip, project.timeline, "volume");
+  const panPoints = resolveFragmentAutomation(clip, project.timeline, "pan");
   const automation =
     clip.automation || volumePoints.length || panPoints.length
       ? {

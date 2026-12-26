@@ -1,3 +1,4 @@
+import { resolveClipPanAutomation, resolveClipVolumeAutomation } from "../audio/clip-audio-resolution";
 import { describe, expect, it } from "vitest";
 import { ActionExecutor } from "../actions/action-executor";
 import { ActionHistory } from "../actions/action-history";
@@ -287,6 +288,26 @@ describe("source-preserving Split", () => {
 });
 
 describe("fragment clocks and attached data", () => {
+  it("keeps sliced audio graph keys editable without a baked lane hiding later edits", () => {
+    const project = fixture({
+      automation: undefined,
+      keyframes: [
+        { id: "v0", property: "volume", time: 0, value: 0, easing: "ease-in" },
+        { id: "v4", property: "volume", time: 4, value: 1, easing: "linear" },
+        { id: "p0", property: "pan", time: 0, value: -1, easing: "linear" },
+        { id: "p4", property: "pan", time: 4, value: 1, easing: "linear" },
+      ],
+    });
+    const right = createClipFragment(pieces(project)[0], {
+      startTime: 12, duration: 2, fromTime: 12, inserted: false,
+    }, "right", project);
+    expect(right.automation).toBeUndefined();
+    expect(resolveClipVolumeAutomation(right, project.timeline)[0]).toEqual({ time: 0, value: 0.25 });
+    expect(resolveClipPanAutomation(right, project.timeline)[0]).toEqual({ time: 0, value: 0 });
+    const edited = { ...right, keyframes: right.keyframes.map(k => k.property === "pan" ? { ...k, value: 1 } : k) };
+    expect(resolveClipPanAutomation(edited, project.timeline)[0].value).toBe(1);
+  });
+
   it("retains aligned pan when a cut separates a clip from its linked audio", () => {
     const project = fixture();
     const main = project.timeline.tracks[0], source = main.clips[0];

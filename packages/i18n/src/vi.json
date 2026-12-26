@@ -58,6 +58,8 @@
   " · {value}f live": " · {value} live",
   " • Inverted": " • Ngược",
   "AI settings changed. Review your settings and send the edit again.": "Cài đặt AI đã thay đổi. Hãy kiểm tra cài đặt và gửi lại yêu cầu chỉnh sửa.",
+  "Edit this curve in the Audio inspector.": "Chỉnh sửa đường cong này trong bảng kiểm tra Âm thanh.",
+  "Use Surround pan for this 5.1 project.": "Hãy dùng chức năng định vị âm thanh vòm cho dự án 5.1 này.",
   "Add pan keyframe": "Thêm khung hình chính cho vị trí âm thanh",
   "Check the family name and your connection, or import a font file.": "Hãy kiểm tra tên họ phông chữ và kết nối hoặc nhập tệp phông chữ.",
   "Continue editing": "Tiếp tục chỉnh sửa",

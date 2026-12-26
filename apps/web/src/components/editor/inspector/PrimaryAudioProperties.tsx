@@ -1,3 +1,4 @@
+import { audioGraphControls, editAudioGraph } from "../../../services/clip-audio-graph";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Select,
@@ -9,6 +10,7 @@ import {
   Switch,
 } from "@openreel/ui";
 import {
+  getClipAudioGraph,
   getPanFromAudioEffects,
   isSurroundLayout,
   sampleClipAutomation,
@@ -154,14 +156,15 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
   const [loudnessTarget, setLoudnessTarget] = useState<string>("-14");
   const [customLufs, setCustomLufs] = useState(-14);
   const [normalizeStatus, setNormalizeStatus] = useState<string | null>(null);
-  // Reuse sorted lanes when only the playhead moves.
+  // Keep the authored handles separate from the sampled ramps. Moving the
+  // playhead should neither normalize a long lane again nor create new keys.
   const volumePoints = useMemo(
-    () => sanitizeVolumeAutomationPoints(clip?.automation?.volume),
-    [clip?.automation?.volume],
+    () => (clip && audioGraphControls(clip, "volume")) ?? sanitizeVolumeAutomationPoints(clip?.automation?.volume),
+    [clip],
   );
   const panPoints = useMemo(
-    () => sanitizePanAutomationPoints(clip?.automation?.pan),
-    [clip?.automation?.pan],
+    () => (clip && audioGraphControls(clip, "pan")) ?? sanitizePanAutomationPoints(clip?.automation?.pan),
+    [clip],
   );
   if (!clip) return null;
   const audioTarget = resolveAudibleAudioTarget(clip, project.timeline) ?? clip;
@@ -301,7 +304,10 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
   // Two adjacent frames in a 120 fps project are less than 10 ms apart.
   const tolerance = Math.min(0.01, 0.49 / project.settings.frameRate);
   const control = (lane: "volume" | "pan", points: AutomationPoint[], base: number) => {
-    const { value, nextIndex } = sampleClipAutomation(points, localTime, base);
+    const graph = getClipAudioGraph(clip, lane);
+    const sample = sampleClipAutomation(points, localTime, base);
+    const { nextIndex } = sample;
+    const value = graph ? sampleClipAutomation(graph.points, localTime, base).value : sample.value;
     const before = points[nextIndex - 1], after = points[nextIndex];
     const nearest = !before || (after && after.time - localTime < localTime - before.time)
       ? after : before;
@@ -317,13 +323,15 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       } else {
         next.splice(nextIndex, 0, { time: localTime, value: newValue });
       }
-      update("audio/addAutomation", { lane, points: next });
+      if (graph) update("keyframe/setAll", { keyframes: editAudioGraph(clip, lane, next) });
+      else update("audio/addAutomation", { lane, points: next });
     };
     return {
       value,
       write,
       keyed: !!current,
-      disabled: outside && points.length > 0,
+      animated: !!graph || points.length > 0,
+      disabled: outside && (!!graph || points.length > 0),
       toggle: () => write(current ? undefined : value),
       label: lane === "pan"
         ? current ? t("Remove pan keyframe") : t("Add pan keyframe")
@@ -351,7 +359,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       control: volume,
       onChange: (value: number) => {
         const level = value <= -60 ? 0 : Math.pow(10, value / 20);
-        if (volumePoints.length) volume.write(level);
+        if (volume.animated) volume.write(level);
         else update("audio/setVolume", { volume: level });
       },
     },
@@ -363,7 +371,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       max: 1,
       step: 0.01,
       unit: "",
-      onChange: (value: number) => panPoints.length ? pan.write(value) : effect("pan", { value }),
+      onChange: (value: number) => pan.animated ? pan.write(value) : effect("pan", { value }),
     },
     {
       label: "Fade in",

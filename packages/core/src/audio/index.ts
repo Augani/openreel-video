@@ -1,3 +1,4 @@
+export { audioKeyframeLane, getClipAudioGraph, type ClipAudioGraph, type ClipAudioLane } from "./clip-audio-keyframes";
 export * from "./types";
 export * from "./clip-volume-automation";
 export { sanitizePanAutomationPoints } from "./clip-pan-automation";

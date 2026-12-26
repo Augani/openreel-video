@@ -4,6 +4,7 @@ import {
   GAIN_DB_MIN,
   dbToVolume,
   deleteAutomationPoint,
+  getClipAudioGraph,
   getVolumeAutomationPointsForRange,
   insertAutomationPoint,
   moveAutomationPoint,
@@ -12,6 +13,7 @@ import {
   type AutomationPoint,
   type Clip,
 } from "@openreel/core";
+import { editAudioGraph } from "../../../services/clip-audio-graph";
 import { commitClipGainPoints, clipGainPoints } from "../../../services/clip-gain-edit";
 import { dbToFraction, formatGainDb, fractionToDb } from "./clip-gain-geometry";
 import { useT } from "@openreel/i18n/react";
@@ -110,7 +112,11 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
   useEffect(() => () => cleanup.current?.(), []);
 
   const shown = draft ?? stored;
-  const vertices = curveVertices(shown, clip);
+  const graph = getClipAudioGraph(clip, "volume");
+  const ramps = graph && draft
+    ? getClipAudioGraph({ keyframes: editAudioGraph(clip, "volume", draft) }, "volume")?.points
+    : graph?.points;
+  const vertices = curveVertices(ramps ?? shown, clip);
   const w = Math.max(width, 1);
   const px = (time: number) => (clip.duration > 0 ? (time / clip.duration) * w : 0);
   const py = (value: number) => dbToFraction(volumeToDb(value)) * height;
@@ -191,7 +197,7 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
       // A plain click on the line adds a point where it was pressed.
       if (!box) return;
       const t = timeAt(e.clientX, box);
-      finish(insertAutomationPoint(latest.current.stored, t, valueOnCurve(active.start, t)));
+      finish(insertAutomationPoint(latest.current.stored, t, valueOnCurve(vertices, t)));
     };
     const onCancel = () => {
       stop();
@@ -250,8 +256,13 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
     }
     // Drag the segment between two vertices. The implicit ends become real points if the drag commits.
     const full = curveVertices(stored, clip);
+    if (graph) {
+      full[0] = vertices[0];
+      full[full.length - 1] = vertices[vertices.length - 1];
+      segment = Math.max(0, full.findIndex((p, i) => i > 0 && t <= p.time) - 1);
+    }
     begin(
-      { kind: "segment", segment, start: full, x: event.clientX, y: event.clientY, db: volumeToDb(valueOnCurve(full, t)), moved: false },
+      { kind: "segment", segment, start: full, x: event.clientX, y: event.clientY, db: volumeToDb(valueOnCurve(vertices, t)), moved: false },
       event,
     );
   };
@@ -336,7 +347,23 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
           vectorEffect="non-scaling-stroke"
           style={{ filter: "drop-shadow(0 0 1px rgba(0,0,0,.6))" }}
         />
-        {vertices.slice(0, -1).map((a, segment) => {
+        {graph ? (
+          <polyline
+            data-gain-segment={0}
+            points={line}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={10}
+            vectorEffect="non-scaling-stroke"
+            style={{ pointerEvents: "stroke", cursor: locked ? "not-allowed" : "ns-resize" }}
+            onPointerDown={(event) => pressLine(event, 0)}
+            onPointerMove={hoverLine}
+            onPointerLeave={() => !gesture.current && setTip(null)}
+            onMouseDown={swallow}
+            onClick={swallow}
+            onDoubleClick={swallow}
+          />
+        ) : vertices.slice(0, -1).map((a, segment) => {
           const b = vertices[segment + 1];
           return (
             <line

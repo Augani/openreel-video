@@ -45,6 +45,24 @@ describe("browser AI media and effect tools", () => {
     expect(params?.points.items?.required).toEqual(["time", "value"]);
   });
 
+  it("renders a pending audio graph and samples its easing before approving it", async () => {
+    const session = new EditingSession();
+    const transaction = session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    for (const [property, time, value] of [
+      ["pan", 0, -1], ["pan", 2, 1], ["volume", 0, 0.5], ["volume", 2, 1],
+    ] as const) {
+      const result = await executeEditingTool("add_keyframe", { clipId, property, time, value, easing: "ease-in" }, session);
+      expect(result.ok, result.summary).toBe(true);
+    }
+    const sampled = await executeEditingTool("sample_keyframes", { clipId, times: [1], includeAudio: true }, session);
+    expect(data(sampled)).toMatchObject({ samples: [{ values: { pan: -0.5, volume: 0.625 }, audio: { pan: -0.5, volume: 0.625 } }] });
+    await session.commitTransaction(transaction, "Animate audio");
+    expect(useProjectStore.getState().getClip(String(clipId))?.keyframes).toHaveLength(4);
+    await useProjectStore.getState().undo();
+    expect(useProjectStore.getState().getClip(String(clipId))).toBeUndefined();
+  });
+
   it("keeps stereo movement and gain in one reversible draft and reads both before commit", async () => {
     const session = new EditingSession();
     const transaction = session.beginTransaction();

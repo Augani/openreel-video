@@ -307,3 +307,27 @@ test.describe("clip gain rubber band", () => {
     expect((await clipState(page, clipId)).points).toBeNull();
   });
 });
+
+test("the keyframe graph controls stereo pan and gain in the rendered WAV", async ({ page }) => {
+  const { clipId } = await buildToneClip(page);
+  const accepted = await page.evaluate(id => E().project.getState().updateClipKeyframes(id, [
+    { id: "full", time: 0, property: "volume", value: 1, easing: "hold" },
+    { id: "left", time: 0, property: "pan", value: -1, easing: "hold" },
+    { id: "quiet", time: 2, property: "volume", value: 0.5, easing: "linear" },
+    { id: "right", time: 2, property: "pan", value: 1, easing: "linear" },
+  ]), clipId);
+  expect(accepted).toBeTruthy();
+  const levels = await exportedQuarterLevels(page);
+  await test.info().attach("graph-levels", {
+    body: JSON.stringify(levels), contentType: "application/json",
+  });
+  expect(levels.first).toBeGreaterThan(0.01);
+  expect(levels.firstRight / levels.first).toBeLessThan(0.01);
+  expect(levels.last / levels.lastRight).toBeLessThan(0.01);
+  expect(db(levels.lastRight / levels.first)).toBeCloseTo(-6.02, 1);
+  await undo(page);
+  const centered = await exportedQuarterLevels(page);
+  expect(centered.first).toBeGreaterThan(0.01);
+  expect(centered.lastRight / centered.first).toBeCloseTo(1, 2);
+  expect(centered.firstRight / centered.first).toBeCloseTo(1, 2);
+});

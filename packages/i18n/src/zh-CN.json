@@ -58,6 +58,8 @@
   " · {value}f live": " {value}f 活体",
   " • Inverted": " • 已反转",
   "AI settings changed. Review your settings and send the edit again.": "AI 设置已更改。请检查设置并重新发送编辑请求。",
+  "Edit this curve in the Audio inspector.": "请在音频检查器中编辑此曲线。",
+  "Use Surround pan for this 5.1 project.": "此 5.1 项目请使用环绕声声像控制。",
   "Add pan keyframe": "添加声像关键帧",
   "Check the family name and your connection, or import a font file.": "请检查字体系列名称和网络连接，或导入字体文件。",
   "Continue editing": "继续编辑",

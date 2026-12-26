@@ -63,7 +63,7 @@ const EDIT_TOOL_SCHEMAS: Record<string, EditSchema> = {
   update_text_clip: obj({ ...clipId, updates: obj({ text: str, style: textStyleSchema, transform: transformSchema }) }, ["clipId", "updates"]),
   set_text_timing: obj({ ...clipId, startTime: time, duration: num(0.001, 86400) }, ["clipId", "startTime", "duration"]),
   remove_text_clip: obj(clipId, ["clipId"]),
-  add_keyframe: obj({ ...clipId, property: en(["position.x", "position.y", "scale.x", "scale.y", "rotation", "opacity", "volume"]), time, value: num() }, ["clipId", "property", "time", "value"]),
+  add_keyframe: obj({ ...clipId, property: en(["position.x", "position.y", "scale.x", "scale.y", "rotation", "opacity", "volume", "pan", "audio.volume", "audio.pan"]), time, value: num(), easing: keyframeSchema.properties!.easing }, ["clipId", "property", "time", "value"]),
   remove_keyframe: obj({ ...clipId, property: keyframeSchema.properties!.property, time }, ["clipId", "property", "time"]),
   set_clip_keyframes: obj({ ...clipId, keyframes: arr(keyframeSchema) }, ["clipId", "keyframes"]),
   add_transition: obj({ clipAId: id, clipBId: id, transitionType: en(TRANSITION_TYPES), duration: num(0.001, 30), params: transitionParamsSchema, retryOf: id }, ["clipAId", "clipBId", "transitionType", "duration"]),

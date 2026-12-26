@@ -1,3 +1,4 @@
+import { makeClipAudioSampler } from "./clip-audio-sampler";
 import type { Project } from "@openreel/core/types/project";
 import type { Clip, Keyframe } from "@openreel/core/types/timeline";
 import type { EditingHost } from "./host";
@@ -6,7 +7,7 @@ import type { JSONSchema, ToolResult } from "./types";
 
 /**
  * Keyframe graph tools: Premiere-style temporal and spatial interpolation, handle edits, sampling and
- * cross-clip paste. Every implementation is loaded on first use (dynamic import) so the agent chunk
+ * cross-clip paste. Heavy animation code is loaded on first use (dynamic import) so the agent chunk
  * stays small, and every edit goes through the same pure core functions as the editor's graph, so the
  * keys written here evaluate identically in preview, export and `sample_keyframes`.
  */
@@ -205,7 +206,7 @@ export const KEYFRAME_GRAPH_TOOLS: RegisteredTool[] = [
         return fail(`Use 1–200 audio sample times from 0 to ${clip.duration} seconds`);
       }
       const sampleAudio = args.includeAudio
-        ? (await import("./clip-audio-sampler")).makeClipAudioSampler(clip, project)
+        ? makeClipAudioSampler(clip, project)
         : undefined;
       const { evaluateKeyframesAt } = await import("@openreel/core/animation/evaluate-keyframes");
       return ok(`${times.length} samples`, {
