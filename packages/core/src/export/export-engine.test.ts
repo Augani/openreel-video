@@ -45,6 +45,7 @@ const {
     getExportDecoder: vi.fn().mockReturnValue(null),
     createExportDecoder: vi.fn().mockResolvedValue(null),
     disposeAllExportDecoders: vi.fn(),
+    closeIdleExportDecoders: vi.fn(),
     clearFrameCache: vi.fn(),
   };
 
@@ -344,6 +345,14 @@ describe("ExportEngine", () => {
         if (done) return value;
       }
     }
+
+    it("lets idle decoders close after every rendered frame", async () => {
+      mockMediaEngine.closeIdleExportDecoders.mockClear();
+      mockRenderFrame.mockClear();
+      await drainVideoExport(undefined, 3);
+      expect(mockRenderFrame).toHaveBeenCalled();
+      expect(mockMediaEngine.closeIdleExportDecoders).toHaveBeenCalledTimes(mockRenderFrame.mock.calls.length);
+    });
 
     describe("timecode burn-in", () => {
       beforeEach(() => mockRenderFrame.mockClear());

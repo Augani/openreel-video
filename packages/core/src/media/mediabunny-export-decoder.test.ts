@@ -146,13 +146,14 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
   });
 
   function setup() {
+    const drawImage = vi.fn();
     class MockOffscreenCanvas {
       constructor(
         public width: number,
         public height: number,
       ) {}
       getContext() {
-        return { clearRect: vi.fn(), drawImage: vi.fn() };
+        return { clearRect: vi.fn(), drawImage };
       }
     }
     vi.stubGlobal("OffscreenCanvas", MockOffscreenCanvas);
@@ -160,14 +161,19 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     const frames = Array.from({ length: 100 }, (_, i) => ({ canvas: new MockOffscreenCanvas(320, 180), timestamp: i, duration: 1 }));
     const starts: number[] = [];
     let decoded = 0;
+    let closed = 0;
     class MockCanvasSink {
       canvases(startTimestamp: number) {
         starts.push(startTimestamp);
         const startIndex = Math.max(0, Math.floor(startTimestamp));
         return (async function* () {
-          for (const frame of frames.slice(startIndex)) {
-            decoded++;
-            yield frame;
+          try {
+            for (const frame of frames.slice(startIndex)) {
+              decoded++;
+              yield frame;
+            }
+          } finally {
+            closed++;
           }
         })();
       }
@@ -181,7 +187,7 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
       { Input: MockInput, ALL_FORMATS: [], BlobSource: class {}, CanvasSink: MockCanvasSink } as unknown as typeof import("mediabunny"),
       new Blob(["video"]),
     );
-    return { decoder, starts, decoded: () => decoded };
+    return { decoder, starts, drawImage, decoded: () => decoded, closed: () => closed };
   }
 
   it("keeps one forward cursor per playhead instead of restarting at a keyframe every frame", async () => {
@@ -217,5 +223,60 @@ describe("ExportFrameDecoder with one source shown at two places at once", () =>
     expect(decoder.cursorCount).toBe(2);
     decoder.dispose();
     expect(decoder.cursorCount).toBe(0);
+  });
+
+  it("closes its cursors once it goes unused for a while, and still answers later", async () => {
+    const { decoder, closed } = setup();
+    await decoder.initialize();
+    const previous = await decoder.getFrame(10);
+
+    for (let frame = 0; frame <= ExportFrameDecoder.MAX_IDLE_FRAMES; frame++) decoder.closeIfIdle();
+
+    expect(decoder.cursorCount).toBe(0);
+    await vi.waitFor(() => expect(closed()).toBe(1));
+    const resumed = await decoder.getFrame(11);
+    expect(resumed).not.toBeNull();
+    expect(resumed).not.toBe(previous);
+    decoder.dispose();
+  });
+
+  it("does not evict a cursor while another read is queued", async () => {
+    const { decoder, starts } = setup();
+    await decoder.initialize();
+    await decoder.getFrame(10);
+    const pending = decoder.getFrame(11);
+    for (let i = 0; i <= ExportFrameDecoder.MAX_IDLE_FRAMES; i++) decoder.closeIfIdle();
+    await expect(pending).resolves.not.toBeNull();
+    expect(starts).toEqual([10]);
+    decoder.dispose();
+  });
+
+  it("allows a read after a failure and releases the cursor after the idle gap", async () => {
+    const { decoder, drawImage } = setup();
+    await decoder.initialize();
+    const first = await decoder.getFrame(10);
+    expect(first).not.toBeNull();
+    drawImage.mockImplementationOnce(() => { throw new Error("draw failed"); });
+    const failed = decoder.getFrame(11);
+    const retry = decoder.getFrame(12);
+    await expect(failed).rejects.toThrow("draw failed");
+    await expect(retry).resolves.toBe(first);
+    for (let i = 0; i < ExportFrameDecoder.MAX_IDLE_FRAMES; i++) decoder.closeIfIdle();
+    expect(decoder.cursorCount).toBe(1);
+    decoder.closeIfIdle();
+    expect(decoder.cursorCount).toBe(0);
+    decoder.dispose();
+  });
+
+  it("stays open while frames keep being asked of it, even with gaps", async () => {
+    const { decoder, starts } = setup();
+    await decoder.initialize();
+
+    for (let step = 0; step < 4; step++) {
+      await decoder.getFrame(10 + step * 0.1);
+      for (let frame = 0; frame < ExportFrameDecoder.MAX_IDLE_FRAMES; frame++) decoder.closeIfIdle();
+    }
+
+    expect(starts).toHaveLength(1);
   });
 });
