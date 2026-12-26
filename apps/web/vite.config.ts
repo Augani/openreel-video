@@ -108,6 +108,10 @@ export default defineConfig({
           // Desktop only: over HTTP/2 the tiny chunks are cheap, so the web build keeps its smaller
           // initial closure (bundle-budgets.json).
           if (isDesktop && id.includes("node_modules/lucide-react")) return "icons";
+          // Opening captions without a project prompts for a destination.
+          // Keep that lazy root separate so Rollup cannot merge its dialog
+          // and the editor's Radix controls into the desktop welcome screen.
+          if (isDesktop && id.endsWith("/services/which-project-prompt.tsx")) return "which-project-prompt";
           // Desktop: multicam-workflow is shared by the lazy multicam panel and the agent bridge but is
           // only ~13 KB, so experimentalMinChunkSize folded it into the chunk that also holds the desktop
           // shell's WindowControls, and the welcome screen then statically imported the whole export
