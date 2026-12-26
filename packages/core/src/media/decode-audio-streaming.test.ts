@@ -116,4 +116,27 @@ describe("decodeAudioBufferStreaming", () => {
     const { ctx } = fakeContext();
     expect((await decodeAudioBufferStreaming(ctx, new Blob([]), 3)).status).toBe("unsupported");
   });
+
+  it("drops what an encoder put before 0 instead of playing it over the start", async () => {
+    const { ctx, created } = fakeContext();
+    state.tracks = [track({ numberOfChannels: 1 })];
+    state.chunks = [
+      { timestamp: -0.3, data: [Float32Array.from([0, 0, 0, 1, 2].flatMap((value) => new Array<number>(10).fill(value)))] },
+      { timestamp: 0.2, data: [new Float32Array(10).fill(3)] },
+    ];
+    const result = await decodeAudioBufferStreaming(ctx, new Blob(["x"]));
+    expect(result.status).toBe("ok");
+    expect([0, 10, 20].map((frame) => created[0].data[0][frame])).toEqual([1, 2, 3]);
+  });
+
+  it("skips a chunk that ends before 0", async () => {
+    const { ctx, created } = fakeContext();
+    state.tracks = [track({ numberOfChannels: 1 })];
+    state.chunks = [
+      { timestamp: 0, data: [new Float32Array(10).fill(1)] },
+      { timestamp: -0.2, data: [new Float32Array(10).fill(9)] },
+    ];
+    await decodeAudioBufferStreaming(ctx, new Blob(["x"]));
+    expect(created[0].data[0][0]).toBe(1);
+  });
 });
