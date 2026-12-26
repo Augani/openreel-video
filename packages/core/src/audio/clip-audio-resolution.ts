@@ -1,3 +1,4 @@
+import { getClipAudioGraph, type ClipAudioLane } from "./clip-audio-keyframes";
 import { resolveClipChannelMap, type ChannelPreset, type ClipChannelMap } from "./channel-map";
 import type {
   AutomationPoint,
@@ -54,35 +55,35 @@ export const getLinkedAudioClips = (
   return linkedClips;
 };
 
-/** The clip's stored volume lane (or its linked clip's), without live ducking. */
-export const resolveClipBaseVolumeAutomation = (
-  clip: Clip,
-  timeline: TimelineWithTracks,
-): AutomationPoint[] => {
-  const directAutomation = clip.automation?.volume ?? [];
-  if (directAutomation.length > 0) {
-    return directAutomation;
+/** Find the owner without importing native effect processing into editing and startup. */
+export const resolveClipEffectSource = (clip: Clip, timeline: TimelineWithTracks): Clip =>
+  clip.audioEffects?.length ? clip : getLinkedAudioClips(clip, timeline)
+    .find(entry => entry.clip.audioEffects?.length)?.clip ?? clip;
+
+function resolveLane(clip: Clip, timeline: TimelineWithTracks, lane: ClipAudioLane): AutomationPoint[] {
+  const local = (item: Clip) => item.automation?.[lane]?.length
+    ? item.automation[lane]
+    : getClipAudioGraph(item, lane)?.points;
+  const points = local(clip);
+  if (points) return points;
+  for (const linked of getLinkedAudioClips(clip, timeline)) {
+    const inherited = local(linked.clip);
+    if (inherited) return inherited;
   }
+  return [];
+}
 
-  const linkedClip = getLinkedAudioClips(clip, timeline).find(
-    (entry) => (entry.clip.automation?.volume?.length ?? 0) > 0,
-  );
+/** A split keeps its own editable graph keys, so never freeze those as a second, overriding lane. */
+export function resolveFragmentAutomation(clip: Clip, timeline: TimelineWithTracks, lane: ClipAudioLane) {
+  return getClipAudioGraph(clip, lane) ? [] : resolveLane(clip, timeline, lane);
+}
 
-  return linkedClip?.clip.automation?.volume ?? [];
-};
+/** The clip's gain curve (or its linked clip's), before live ducking. */
+export const resolveClipBaseVolumeAutomation = (clip: Clip, timeline: TimelineWithTracks) =>
+  resolveLane(clip, timeline, "volume");
 
-/** The clip's pan lane (-1 left .. 1 right), or its linked clip's. */
-export const resolveClipPanAutomation = (
-  clip: Clip,
-  timeline: TimelineWithTracks,
-): AutomationPoint[] => {
-  const direct = clip.automation?.pan ?? [];
-  if (direct.length > 0) return direct;
-  const linked = getLinkedAudioClips(clip, timeline).find(
-    (entry) => (entry.clip.automation?.pan?.length ?? 0) > 0,
-  );
-  return linked?.clip.automation?.pan ?? [];
-};
+export const resolveClipPanAutomation = (clip: Clip, timeline: TimelineWithTracks) =>
+  resolveLane(clip, timeline, "pan");
 
 /** Maintain-audio-pitch flag (default on): the clip's own, else its linked clip's. */
 export const resolveClipPitchCorrection = (

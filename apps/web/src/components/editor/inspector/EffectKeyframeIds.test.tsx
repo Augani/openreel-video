@@ -57,6 +57,60 @@ describe("HSL Secondary keyframes are instance keyed", () => {
   });
 });
 
+describe("clip audio channels in the property selector", () => {
+  beforeEach(() => seed([]));
+
+  it("keeps locked tracks unchanged through the selector and direct graph writes", async () => {
+    const state = useProjectStore.getState();
+    expect((await state.lockTrack("main", true)).success).toBe(true);
+    const history = state.actionExecutor.getHistory();
+    const depth = history.getUndoStackSize();
+    const before = current();
+    render(<KeyframesSection clipId="video" />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Property" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Select Pan" }));
+    expect(screen.getByRole("button", { name: /Add Keyframe at/ })).toBeDisabled();
+    expect(screen.getByText("Track is locked")).toBeVisible();
+    expect(state.updateClipKeyframes(base.id, [
+      { id: "pan", property: "pan", time: 2, value: 0.2, easing: "linear" },
+    ])).toBe(false);
+    expect(current()).toBe(before);
+    expect(history.getUndoStackSize()).toBe(depth);
+    await act(async () => { await state.lockTrack("main", false); });
+    fireEvent.click(screen.getByRole("button", { name: /Add Keyframe at/ }));
+    expect(current().keyframes).toMatchObject([{ property: "pan", time: 2 }]);
+    expect(screen.getByRole("spinbutton")).toBeEnabled();
+    await act(async () => { await state.lockTrack("main", true); });
+    expect(screen.getByRole("spinbutton")).toBeDisabled();
+    expect(state.updateClipKeyframes(base.id, [])).toBe(false);
+    expect(current().keyframes).toHaveLength(1);
+  });
+
+  it("starts with the enabled pan value and recognizes imported channel aliases", async () => {
+    const state = useProjectStore.getState();
+    await state.addAudioEffect(base.id, { id: "balance", type: "pan", enabled: true, params: { value: -0.5 } });
+    render(<KeyframesSection clipId="video" />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Property" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Select Pan" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add Keyframe at/ }));
+    expect(current().keyframes).toMatchObject([{ property: "pan", time: 2, value: -0.5 }]);
+    act(() => { state.updateClipKeyframes(base.id, [{ ...current().keyframes[0], property: "audio.pan" }]); });
+    expect(screen.getByRole("button", { name: /Keyframe exists/ })).toBeDisabled();
+  });
+
+  it("does not let an inaudible graph key hide under an active explicit lane", async () => {
+    await useProjectStore.getState().executeAction({
+      id: "manual", type: "audio/addAutomation", timestamp: 1,
+      params: { clipId: base.id, lane: "volume", points: [{ time: 0, value: 0.5 }] },
+    });
+    render(<KeyframesSection clipId="video" />);
+    fireEvent.click(screen.getByRole("button", { name: "Select Property" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Select Volume" }));
+    expect(screen.getByRole("button", { name: /Add Keyframe at/ })).toBeDisabled();
+    expect(screen.getByText(/Edit this curve in the Audio inspector/)).toBeVisible();
+  });
+});
+
 describe("KeyframesSection lists instance-keyed effect channels", () => {
   beforeEach(() => seed([blur("b1"), blur("b2")]));
 

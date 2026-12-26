@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { audioGraphControls, editAudioGraph } from "../../../services/clip-audio-graph";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Select,
   SelectTrigger,
@@ -9,7 +10,13 @@ import {
   Switch,
 } from "@openreel/ui";
 import {
-  getVolumeAutomationPointsForRange,
+  getClipAudioGraph,
+  getPanFromAudioEffects,
+  isSurroundLayout,
+  sampleClipAutomation,
+  sanitizePanAutomationPoints,
+  sanitizeVolumeAutomationPoints,
+  type AutomationPoint,
   resolveAudibleAudioTarget,
   type EQBand,
   type Effect,
@@ -149,6 +156,16 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
   const [loudnessTarget, setLoudnessTarget] = useState<string>("-14");
   const [customLufs, setCustomLufs] = useState(-14);
   const [normalizeStatus, setNormalizeStatus] = useState<string | null>(null);
+  // Keep the authored handles separate from the sampled ramps. Moving the
+  // playhead should neither normalize a long lane again nor create new keys.
+  const volumePoints = useMemo(
+    () => (clip && audioGraphControls(clip, "volume")) ?? sanitizeVolumeAutomationPoints(clip?.automation?.volume),
+    [clip],
+  );
+  const panPoints = useMemo(
+    () => (clip && audioGraphControls(clip, "pan")) ?? sanitizePanAutomationPoints(clip?.automation?.pan),
+    [clip],
+  );
   if (!clip) return null;
   const audioTarget = resolveAudibleAudioTarget(clip, project.timeline) ?? clip;
   const openEnhancement = (sectionId: string) => {
@@ -283,25 +300,54 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
     0,
     Math.min(clip.duration, playhead - clip.startTime),
   );
-  const volumePoints = clip.automation?.volume ?? [];
-  const pointAtPlayhead = volumePoints.find(
-    (point) => Math.abs(point.time - localTime) < 0.01,
-  );
-  const volume =
-    getVolumeAutomationPointsForRange(
-      volumePoints,
-      localTime,
-      0.001,
-      clip.volume,
-    )[0]?.value ?? clip.volume;
-  const gain = volume > 0 ? 20 * Math.log10(volume) : -60;
-  const panEffect = clip.audioEffects.find((e) => e.type === "pan");
-  const pan =
-    panEffect?.enabled === false ? 0 : Number(panEffect?.params.value ?? 0);
+  const outside = playhead < clip.startTime || playhead > clip.startTime + clip.duration;
+  // Two adjacent frames in a 120 fps project are less than 10 ms apart.
+  const tolerance = Math.min(0.01, 0.49 / project.settings.frameRate);
+  const control = (lane: "volume" | "pan", points: AutomationPoint[], base: number) => {
+    const graph = getClipAudioGraph(clip, lane);
+    const sample = sampleClipAutomation(points, localTime, base);
+    const { nextIndex } = sample;
+    const value = graph ? sampleClipAutomation(graph.points, localTime, base).value : sample.value;
+    const before = points[nextIndex - 1], after = points[nextIndex];
+    const nearest = !before || (after && after.time - localTime < localTime - before.time)
+      ? after : before;
+    const current = nearest && Math.abs(nearest.time - localTime) < tolerance ? nearest : undefined;
+    const write = (newValue?: number) => {
+      if (outside) return;
+      const next = points.slice();
+      if (newValue === undefined) {
+        if (!current) return;
+        next.splice(current === after ? nextIndex : nextIndex - 1, 1);
+      } else if (current) {
+        next[current === after ? nextIndex : nextIndex - 1] = { time: current.time, value: newValue };
+      } else {
+        next.splice(nextIndex, 0, { time: localTime, value: newValue });
+      }
+      if (graph) update("keyframe/setAll", { keyframes: editAudioGraph(clip, lane, next) });
+      else update("audio/addAutomation", { lane, points: next });
+    };
+    return {
+      value,
+      write,
+      keyed: !!current,
+      animated: !!graph || points.length > 0,
+      disabled: outside && (!!graph || points.length > 0),
+      toggle: () => write(current ? undefined : value),
+      label: lane === "pan"
+        ? current ? t("Remove pan keyframe") : t("Add pan keyframe")
+        : current ? t("Remove volume keyframe") : t("Add volume keyframe"),
+    };
+  };
+  const volume = control("volume", volumePoints, clip.volume);
+  const gain = volume.value > 0 ? 20 * Math.log10(volume.value) : -60;
+  const pan = control("pan", panPoints, getPanFromAudioEffects(
+    clip.audioEffects.filter(effect => effect.enabled !== false),
+  ));
   const eq = clip.audioEffects.find((e) => e.type === "eq");
   const bands = eq?.enabled !== false && Array.isArray(eq?.params.bands)
     ? (eq.params.bands as EQBand[])
     : presets.flat;
+  const surround = isSurroundLayout(project.settings);
   const rows = [
     {
       label: "Volume",
@@ -310,28 +356,22 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       max: 12,
       step: 0.1,
       unit: "dB",
+      control: volume,
       onChange: (value: number) => {
-        const volume = value <= -60 ? 0 : Math.pow(10, value / 20);
-        if (volumePoints.length)
-          update("audio/addAutomation", {
-            points: [
-              ...volumePoints.filter(
-                (point) => Math.abs(point.time - localTime) >= 0.01,
-              ),
-              { time: localTime, value: volume },
-            ].sort((a, b) => a.time - b.time),
-          });
-        else update("audio/setVolume", { volume });
+        const level = value <= -60 ? 0 : Math.pow(10, value / 20);
+        if (volume.animated) volume.write(level);
+        else update("audio/setVolume", { volume: level });
       },
     },
     {
       label: "Pan",
-      value: pan,
+      value: pan.value,
+      control: pan,
       min: -1,
       max: 1,
       step: 0.01,
       unit: "",
-      onChange: (value: number) => effect("pan", { value }),
+      onChange: (value: number) => pan.animated ? pan.write(value) : effect("pan", { value }),
     },
     {
       label: "Fade in",
@@ -355,7 +395,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
   return (
     <div className="workspace-primary-audio" data-section-id="clip-audio">
       <div className="workspace-primary-properties">
-        {rows.map((row) => (
+        {rows.filter(row => row.label !== "Pan" || !surround).map((row) => (
           <div className="workspace-audio-property" key={row.label}>
             <span>{t(row.label)}</span>
             <InspectorSlider
@@ -365,6 +405,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
               min={row.min}
               max={row.max}
               step={row.step}
+              disabled={row.control?.disabled}
               onValueChange={([v]) => row.onChange(v)}
             />
             <ValueField
@@ -373,37 +414,24 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
               min={row.min}
               max={row.max}
               step={row.step}
+              disabled={row.control?.disabled}
               unit={row.unit}
               displayPrecision={row.unit === "s" ? 1 : 3}
               fixedPrecision={row.unit === "s"}
               displayText={row.label === "Pan" && row.value === 0 ? "C" : undefined}
               onChange={row.onChange}
             />
-            {row.label === "Volume" ? (
+            {row.control ? (
               <Button
                 variant="ghost"
                 size="icon-xs"
-                className={`workspace-keyframe ${pointAtPlayhead ? "is-set" : ""}`}
-                aria-label={pointAtPlayhead ? t("Remove volume keyframe") : t("Add volume keyframe")}
-                aria-pressed={!!pointAtPlayhead}
-                disabled={
-                  playhead < clip.startTime ||
-                  playhead > clip.startTime + clip.duration
-                }
-                onClick={() =>
-                  update("audio/addAutomation", {
-                    points: pointAtPlayhead
-                      ? volumePoints.filter(
-                          (point) => point !== pointAtPlayhead,
-                        )
-                      : [
-                          ...volumePoints,
-                          { time: localTime, value: volume },
-                        ].sort((a, b) => a.time - b.time),
-                  })
-                }
+                className={`workspace-keyframe ${row.control.keyed ? "is-set" : ""}`}
+                aria-label={row.control.label}
+                aria-pressed={row.control.keyed}
+                disabled={outside}
+                onClick={row.control.toggle}
               >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill={pointAtPlayhead ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill={row.control.keyed ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
               </Button>
             ) : (
               <Button
@@ -411,7 +439,7 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
                 className="workspace-keyframe"
                 disabled
                 aria-label={t("{label} keyframes unavailable", { label: row.label })}
-                title={t("Only volume automation is currently supported.")}
+                title={t("{label} keyframes unavailable", { label: row.label })}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
               </Button>

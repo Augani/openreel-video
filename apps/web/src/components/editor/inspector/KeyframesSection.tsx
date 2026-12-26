@@ -18,6 +18,9 @@ import { useTimelineStore } from "../../../stores/timeline-store";
 import { useEngineStore } from "../../../stores/engine-store";
 import {
   KeyframeEngine,
+  audioKeyframeLane,
+  getPanFromAudioEffects,
+  isSurroundLayout,
   EASING_CATEGORIES,
   PRO_EFFECT_KEYFRAME_PROPERTIES,
   COLOR_GRADE_KEYFRAME_PROPERTIES,
@@ -452,18 +455,24 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
   clipId,
 }) => {
   const t = useT();
-  const { updateClipKeyframes, project } = useProjectStore();
+  const updateClipKeyframes = useProjectStore(state => state.updateClipKeyframes);
+  const project = useProjectStore(state => state.project);
   const playheadPosition = useTimelineStore((state) => state.playheadPosition);
   const getGraphicsEngine = useEngineStore((state) => state.getGraphicsEngine);
   const getTitleEngine = useEngineStore((state) => state.getTitleEngine);
 
   const [selectedProperty, setSelectedProperty] = useState<string | null>(null);
 
-  const clip = useMemo(() => {
+  const timeline = useMemo(() => {
     for (const track of project.timeline.tracks) {
-      const timelineClip = track.clips.find(clip => clip.id === clipId);
-      if (timelineClip) return timelineClip;
+      const clip = track.clips.find(clip => clip.id === clipId);
+      if (clip) return { clip, locked: track.locked };
     }
+    return undefined;
+  }, [clipId, project.timeline.tracks]);
+  const locked = !!timeline?.locked;
+  const clip = useMemo(() => {
+    if (timeline) return timeline.clip;
 
     const graphicsEngine = getGraphicsEngine();
     const svgClip = graphicsEngine?.getSVGClip(clipId);
@@ -480,30 +489,35 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
     if (textClip) return textClip;
 
     return undefined;
-  }, [clipId, getGraphicsEngine, getTitleEngine, project]);
+  }, [clipId, getGraphicsEngine, getTitleEngine, timeline]);
   const keyframes = clip?.keyframes ?? EMPTY_KEYFRAMES;
   const localTime = playheadPosition - (clip?.startTime ?? 0);
   const insideClip = !!clip && localTime >= 0 && localTime <= clip.duration;
 
+  const audioLane = selectedProperty && audioKeyframeLane(selectedProperty);
+  const surroundPan = audioLane === "pan" && isSurroundLayout(project.settings);
+  const explicitLane = !!(clip && "automation" in clip && audioLane && clip.automation?.[audioLane]?.length);
+  const blocked = locked || surroundPan || explicitLane;
   const propertiesWithKeyframes = useMemo(() => {
-    return [...new Set(keyframes.map((kf) => kf.property))];
+    return [...new Set(keyframes.map((kf) => audioKeyframeLane(kf.property) ?? kf.property))];
   }, [keyframes]);
 
   const propertyKeyframes = useMemo(() => {
     if (!selectedProperty) return [];
+    if (audioLane) return keyframes.filter(k => audioKeyframeLane(k.property) === audioLane).sort((a, b) => a.time - b.time);
     return keyframeEngine.getKeyframesForProperty(keyframes, selectedProperty);
-  }, [keyframes, selectedProperty]);
+  }, [keyframes, selectedProperty, audioLane]);
 
   const registryRevision = useSyncExternalStore(subscribePlugins, pluginRevision);
   const allProperties = useMemo(
     () => [
-      ...ANIMATABLE_PROPERTIES,
+      ...ANIMATABLE_PROPERTIES.filter(property => property.category !== "Audio" || (clip && "volume" in clip)),
       ...effectInstanceProperties(clip?.effects),
       ...pluginAnimatableProperties(clip?.effects),
     ],
     // registryRevision: installing or removing a plugin changes the channels on offer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clip?.effects, registryRevision],
+    [clip, registryRevision],
   );
 
   const propertyDef = useMemo(() => {
@@ -541,6 +555,9 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
           const scalar = axis && value && typeof value === "object" ? (value as Record<string, unknown>)[axis] : value;
           if (typeof scalar === "number") return scalar;
           if (group === "volume" && "volume" in clip) return clip.volume;
+          if (group === "pan" && "audioEffects" in clip) {
+            return getPanFromAudioEffects(clip.audioEffects.filter(effect => effect.enabled));
+          }
         }
       }
       return propertyDef?.defaultValue ?? 0;
@@ -554,19 +571,20 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProperty, propertyKeyframes, localTime, propertyDef, clip, registryRevision]);
 
+  const tolerance = Math.min(0.01, 0.49 / project.settings.frameRate);
   const hasKeyframeAtPlayhead = useMemo(() => {
     if (!selectedProperty) return false;
     return propertyKeyframes.some(
-      (kf) => Math.abs(kf.time - localTime) < 0.01,
+      (kf) => Math.abs(kf.time - localTime) < tolerance,
     );
-  }, [selectedProperty, propertyKeyframes, localTime]);
+  }, [selectedProperty, propertyKeyframes, localTime, tolerance]);
 
   const handleAddKeyframe = useCallback(() => {
-    if (!selectedProperty || !clip || !insideClip || hasKeyframeAtPlayhead) return;
+    if (!selectedProperty || !clip || !insideClip || hasKeyframeAtPlayhead || blocked) return;
 
     const newKeyframe = keyframeEngine.addKeyframe(
       clipId,
-      selectedProperty,
+      audioLane && propertyKeyframes.length ? propertyKeyframes[0].property : selectedProperty,
       localTime,
       currentValue,
       "linear",
@@ -582,6 +600,9 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
     selectedProperty,
     localTime,
     insideClip,
+    audioLane,
+    propertyKeyframes,
+    blocked,
     hasKeyframeAtPlayhead,
     currentValue,
     keyframes,
@@ -646,6 +667,11 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
         />
       </div>
 
+      {blocked && (
+        <p className="text-[12px] leading-5 text-fg-2" role="status">
+          {locked ? t("Track is locked") : surroundPan ? t("Use Surround pan for this 5.1 project.") : t("Edit this curve in the Audio inspector.")}
+        </p>
+      )}
       {selectedProperty && (
         <Card className="min-w-0 rounded-[7px] shadow-none bg-bg-2 text-fg p-2 flex items-center justify-between gap-3 border border-border"
         >
@@ -663,7 +689,7 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
       {selectedProperty && (
         <Button onClick={handleAddKeyframe} type="button" aria-label={(hasKeyframeAtPlayhead
               ? `Keyframe exists at ${localTime.toFixed(2)}s`
-              : `Add Keyframe at ${localTime.toFixed(2)}s`).trim() || undefined} disabled={hasKeyframeAtPlayhead || !insideClip} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", (hasKeyframeAtPlayhead ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-accent text-accent-fg hover:bg-accent/90"), "w-full")}>
+              : `Add Keyframe at ${localTime.toFixed(2)}s`).trim() || undefined} disabled={hasKeyframeAtPlayhead || !insideClip || blocked} className={cn("inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[7px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 px-2.5 text-[12px]", (hasKeyframeAtPlayhead ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-accent text-accent-fg hover:bg-accent/90"), "w-full")}>
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">{hasKeyframeAtPlayhead ? (
               <Key size={12} aria-hidden />
             ) : (
@@ -682,7 +708,7 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
               {t("Keyframes (")}{propertyKeyframes.length})
             </span>
           </div>
-          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+          <fieldset disabled={blocked} className="min-w-0 space-y-1.5 max-h-48 overflow-y-auto disabled:opacity-60">
             {propertyKeyframes.map((kf) => (
               <KeyframeItem
                 key={kf.id}
@@ -693,7 +719,7 @@ export const KeyframesSection: React.FC<KeyframesSectionProps> = ({
                 onEasingChange={(easing) => handleEasingChange(kf.id, easing)}
               />
             ))}
-          </div>
+          </fieldset>
         </div>
       )}
 

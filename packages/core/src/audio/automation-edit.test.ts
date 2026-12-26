@@ -129,3 +129,14 @@ describe("simplify", () => {
     expect(simplify([{ time: 1, value: 1 }], 0.1)).toEqual([{ time: 1, value: 1 }]);
   });
 });
+
+it("dragging a very dense point does not jump it across its neighbors", () => {
+  const points = [0, 0.00025, 0.0005, 0.00075].map(time => ({ time, value: 1 }));
+  for (const delta of [0, -1, 1]) {
+    const moved = movePoint(points, 1, delta, -0.5);
+    expect(moved[1].value).toBe(0.5);
+    expect(moved[1].time).toBeGreaterThan(points[0].time);
+    expect(moved[1].time).toBeLessThan(points[2].time);
+    if (!delta) expect(moved[1].time).toBe(points[1].time);
+  }
+});

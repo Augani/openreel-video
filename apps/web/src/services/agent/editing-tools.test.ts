@@ -34,6 +34,55 @@ describe("browser AI media and effect tools", () => {
     }] } } });
   });
 
+  it.each(["openai", "anthropic"] as const)("publishes volume and pan lanes to %s", (provider) => {
+    type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
+    const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);
+    const tool = tools.find(tool => tool.name === "add_audio_automation")!;
+    expect(editingToolReadOnly(tool.name)).toBe(false);
+    const params = (tool.parameters ?? tool.input_schema)?.properties;
+    expect(params?.lane.enum).toEqual(["volume", "pan"]);
+    expect(params?.points.maxItems).toBe(2000);
+    expect(params?.points.items?.required).toEqual(["time", "value"]);
+  });
+
+  it("renders a pending audio graph and samples its easing before approving it", async () => {
+    const session = new EditingSession();
+    const transaction = session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    for (const [property, time, value] of [
+      ["pan", 0, -1], ["pan", 2, 1], ["volume", 0, 0.5], ["volume", 2, 1],
+    ] as const) {
+      const result = await executeEditingTool("add_keyframe", { clipId, property, time, value, easing: "ease-in" }, session);
+      expect(result.ok, result.summary).toBe(true);
+    }
+    const sampled = await executeEditingTool("sample_keyframes", { clipId, times: [1], includeAudio: true }, session);
+    expect(data(sampled)).toMatchObject({ samples: [{ values: { pan: -0.5, volume: 0.625 }, audio: { pan: -0.5, volume: 0.625 } }] });
+    await session.commitTransaction(transaction, "Animate audio");
+    expect(useProjectStore.getState().getClip(String(clipId))?.keyframes).toHaveLength(4);
+    await useProjectStore.getState().undo();
+    expect(useProjectStore.getState().getClip(String(clipId))).toBeUndefined();
+  });
+
+  it("keeps stereo movement and gain in one reversible draft and reads both before commit", async () => {
+    const session = new EditingSession();
+    const transaction = session.beginTransaction();
+    const { clipId } = await addFixtureClip(session);
+    const volume = [{ time: 1, value: 0.25 }];
+    const pan = [{ time: 0, value: -1 }, { time: 3, value: 1 }];
+    const write = (args: Record<string, unknown>) => executeEditingTool("add_audio_automation", { clipId, ...args }, session);
+    expect((await write({ points: volume })).ok).toBe(true);
+    expect((await write({ lane: "pan", points: pan })).ok).toBe(true);
+    expect((await write({ lane: "pan", points: [{ time: 1, value: 1.1 }] })).ok).toBe(false);
+    expect(data(await executeEditingTool("get_clip", { clipId }, session))).toMatchObject({ automation: { volume, pan } });
+    expect(useProjectStore.getState().getClip(String(clipId))).toBeUndefined();
+    expect(data(await executeEditingTool("sample_keyframes", { clipId, times: [1.5], includeAudio: true }, session)))
+      .toMatchObject({ samples: [{ time: 1.5, audio: { volume: 0.25, pan: 0 } }] });
+    await session.commitTransaction(transaction, "Automate pan");
+    expect(useProjectStore.getState().getClip(String(clipId))?.automation).toEqual({ volume, pan });
+    await useProjectStore.getState().undo();
+    expect(useProjectStore.getState().getClip(String(clipId))).toBeUndefined();
+  });
+
   it.each(["openai", "anthropic"] as const)("offers read-only overlay inspection to %s", (provider) => {
     type Tool = { name: string; parameters?: EditSchema; input_schema?: EditSchema };
     const tools = editingToolDefs(provider).map((def) => (def as { function?: Tool }).function ?? def as Tool);

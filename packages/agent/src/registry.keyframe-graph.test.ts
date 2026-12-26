@@ -20,6 +20,85 @@ async function addPath(host: HeadlessHost) {
 }
 
 describe("keyframe graph agent tools", () => {
+  it("guards graph edits against inactive audio lanes and rejects invalid or duplicate keys", async () => {
+    const { host } = setup();
+    const add = (property: string, time: number, value: number) =>
+      executeTool("add_keyframe", { clipId: "c1", property, time, value, easing: "ease-in" }, host);
+    expect((await add("pan", 0, -1)).ok).toBe(true);
+    expect((await add("pan", 4, 1)).ok).toBe(true);
+    expect((await add("pan", 4, 0.5)).ok).toBe(false);
+    expect((await add("audio.pan", 0, 1)).ok).toBe(false);
+    expect((await add("pan", 1, -2)).ok).toBe(false);
+    expect((await add("audio.volume", 1, 8)).ok).toBe(false);
+    expect((await add("volume", 6, 1)).ok).toBe(false);
+    const read = () => executeTool("sample_keyframes", { clipId: "c1", times: [2], includeAudio: true }, host);
+    expect((await read()).data).toMatchObject({ samples: [{ audio: { pan: -0.5 } }] });
+    const write = (mode: "merge" | "replace", points: { time: number; value: number }[]) =>
+      executeTool("add_audio_automation", { clipId: "c1", lane: "pan", mode, points }, host);
+    expect((await write("merge", [{ time: 0, value: 0.25 }])).ok).toBe(false);
+    expect((await write("replace", [{ time: 0, value: 0.25 }])).ok).toBe(true);
+    expect((await add("pan", 1, 0)).ok).toBe(false);
+    expect((await read()).data).toMatchObject({ samples: [{ audio: { pan: 0.25 } }] });
+    expect((await write("replace", [])).ok).toBe(true);
+    expect((await read()).data).toMatchObject({ samples: [{ audio: { pan: -0.5 } }] });
+    expect(keysOf(host)).toHaveLength(2);
+    const replace = await executeTool("set_clip_keyframes", { clipId: "c1", keyframes: [
+      { property: "pan", time: 0, value: 0 }, { property: "audio.pan", time: 0, value: 0.5 },
+    ] }, host);
+    expect(replace.ok).toBe(false);
+    expect(keysOf(host)).toHaveLength(2);
+    const project = host.getProject();
+    const surround = new HeadlessHost({ ...project, settings: { ...project.settings, channelLayout: "5.1" } });
+    expect((await executeTool("add_keyframe", {
+      clipId: "c1", property: "pan", time: 2, value: 0,
+    }, surround)).ok).toBe(false);
+  });
+
+  it("uses linked pan and volume, ignores bypassed pan and distinguishes surround", async () => {
+    const source = makeProjectWithClip();
+    const track = source.timeline.tracks[0];
+    const clip = track.clips[0];
+    const linked = {
+      ...clip, trackId: "audio", id: "sound", metadata: { separatedFromClipId: clip.id },
+      audioEffects: [
+        { type: "pan", id: "muted", enabled: false, params: { value: -1 } },
+        { type: "pan", id: "active", enabled: true, params: { value: 0.5 } },
+      ],
+      automation: { volume: [{ time: 0, value: 0.25 }] },
+    };
+    const project = {
+      ...source,
+      timeline: { ...source.timeline, tracks: [track, { ...track, type: "audio" as const, id: "audio", clips: [linked] }] },
+    };
+    const sample = (channelLayout: "stereo" | "5.1") =>
+      executeTool("sample_keyframes", { clipId: clip.id, times: [1], includeAudio: true },
+        new HeadlessHost({ ...project, settings: { ...project.settings, channelLayout } }));
+    expect((await sample("stereo")).data).toMatchObject({ samples: [{ audio: { volume: 0.25, pan: 0.5 } }] });
+    expect((await sample("5.1")).data).toMatchObject({ samples: [{ audio: { volume: 0.25, pan: null } }] });
+  });
+
+  it("samples active volume and stereo pan together without returning whole lanes", async () => {
+    const { host } = setup();
+    const sample = (times: number[], includeAudio?: boolean) =>
+      executeTool("sample_keyframes", { clipId: "c1", times, includeAudio }, host);
+    for (const [lane, first, last] of [["volume", 0.5, 1], ["pan", -1, 1]] as const) {
+      const write = await executeTool("add_audio_automation", {
+        clipId: "c1", lane, points: [{ time: 0, value: first }, { time: 4, value: last }],
+      }, host);
+      expect(write.ok).toBe(true);
+    }
+    const samples = await sample([0, 2, 4.5], true);
+    expect(samples.data).toMatchObject({ samples: [
+      { time: 0, audio: { volume: 0.5, pan: -1 } },
+      { time: 2, audio: { volume: 0.75, pan: 0 } },
+      { time: 4.5, audio: { volume: 1, pan: 1 } },
+    ] });
+    expect((await sample([2])).data).not.toHaveProperty("samples.0.audio");
+    expect((await sample([5.01], true)).ok).toBe(false);
+    expect((await sample([0, NaN], true)).ok).toBe(false);
+    expect((await sample(Array(201).fill(0), true)).ok).toBe(false);
+  });
+
   it("sets temporal interpolation by property + times as ONE undo step", async () => {
     const { host, history } = setup();
     await addPath(host);

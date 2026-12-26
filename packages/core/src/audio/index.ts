@@ -1,5 +1,8 @@
+export { audioKeyframeLane, getClipAudioGraph, type ClipAudioGraph, type ClipAudioLane } from "./clip-audio-keyframes";
 export * from "./types";
 export * from "./clip-volume-automation";
+export { sanitizePanAutomationPoints } from "./clip-pan-automation";
+export { sampleClipAutomation } from "./clip-automation-sample";
 export {
   GAIN_DB_MAX,
   GAIN_DB_MIN,

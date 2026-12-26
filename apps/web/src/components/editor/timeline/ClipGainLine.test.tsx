@@ -45,6 +45,35 @@ afterEach(async () => {
 });
 
 describe("ClipGainLine", () => {
+  it("keeps dense curves under 20 SVG nodes and hits the actual key under a shared marker", async () => {
+    const points = Array.from({ length: 15001 }, (_, index) => ({ time: index / 3750, value: 1 }));
+    const { container, onCommit, svg } = setup(points);
+    expect(svg.querySelectorAll("*").length).toBeLessThan(20);
+    const surface = container.querySelector("[data-gain-handles]")!;
+    const event = { clientX: W / 2, clientY: yOfDb(0), button: 0 };
+    fireEvent.pointerMove(surface, event);
+    expect(container.querySelector("[data-gain-tip]")).toHaveTextContent("2.00s");
+    await act(async () => { fireEvent.pointerDown(surface, { ...event, altKey: true }); });
+    expect(onCommit).toHaveBeenCalledOnce();
+    const result = onCommit.mock.calls[0][1] as AutomationPoint[];
+    expect(result).toHaveLength(points.length - 1);
+    expect(result[7499]).toEqual(points[7499]);
+    expect(result[7500]).toEqual(points[7501]);
+  });
+
+  it("selects a dense point by height as well as time when the track is zoomed out", async () => {
+    const points = Array.from({ length: 1001 }, (_, index) => ({ time: index / 250, value: index === 501 ? 0.05 : 1 }));
+    const { container, onCommit } = setup(points);
+    await act(async () => {
+      fireEvent.pointerDown(container.querySelector("[data-gain-handles]")!, {
+        clientX: W / 2, clientY: yOfDb(20 * Math.log10(0.05)), button: 0, altKey: true,
+      });
+    });
+    const result = onCommit.mock.calls[0][1] as AutomationPoint[];
+    expect(result.every(p => p.value === 1)).toBe(true);
+    expect(result[500]).toEqual(points[500]);
+  });
+
   it("draws the flat clip gain with the 0 dB reference at 60 percent height", async () => {
     const { container } = setup(undefined);
     const unity = container.querySelector('[data-gain-grid="0"]') as SVGLineElement;

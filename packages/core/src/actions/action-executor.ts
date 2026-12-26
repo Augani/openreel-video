@@ -2184,17 +2184,13 @@ export class ActionExecutor {
       }
 
       case "audio/addAutomation": {
-        const params = action.params as {
-          clipId: string;
-          points: Array<{ time: number; value: number }> | null;
-          /** Legacy form of `points: null` (drop the lane). */
-          clear?: boolean;
-        };
+        const params = action.params as Extract<AudioAction, { type: "audio/addAutomation" }>["params"];
+        const lane = params.lane ?? "volume";
         timeline.tracks = timeline.tracks.map((track: MutableTrack) => ({
           ...track,
           clips: track.clips.map((clip: MutableClip) => {
             if (clip.id !== params.clipId) return clip;
-            const { volume: _previous, ...otherLanes } = clip.automation ?? {};
+            const { [lane]: _previous, ...otherLanes } = clip.automation ?? {};
             // `null` is how undo restores a clip that had no lane at all.
             if (params.points === null || params.clear) {
               const { automation: _drop, ...rest } = clip;
@@ -2206,7 +2202,7 @@ export class ActionExecutor {
               ...clip,
               automation: {
                 ...otherLanes,
-                volume: params.points.map((point) => ({
+                [lane]: params.points.map((point) => ({
                   time: point.time,
                   value: point.value,
                 })),

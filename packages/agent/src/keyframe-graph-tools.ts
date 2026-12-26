@@ -1,3 +1,4 @@
+import { makeClipAudioSampler } from "./clip-audio-sampler";
 import type { Project } from "@openreel/core/types/project";
 import type { Clip, Keyframe } from "@openreel/core/types/timeline";
 import type { EditingHost } from "./host";
@@ -6,7 +7,7 @@ import type { JSONSchema, ToolResult } from "./types";
 
 /**
  * Keyframe graph tools: Premiere-style temporal and spatial interpolation, handle edits, sampling and
- * cross-clip paste. Every implementation is loaded on first use (dynamic import) so the agent chunk
+ * cross-clip paste. Heavy animation code is loaded on first use (dynamic import) so the agent chunk
  * stays small, and every edit goes through the same pure core functions as the editor's graph, so the
  * keys written here evaluate identically in preview, export and `sample_keyframes`.
  */
@@ -181,19 +182,40 @@ export const KEYFRAME_GRAPH_TOOLS: RegisteredTool[] = [
     domain: "read",
     title: "Sample animated values",
     description:
-      "Evaluate a clip's animated transform and keyframed values at clip-local times (seconds) with the same evaluator the preview and export use: easing, Bezier handles, Auto/Continuous tangents and spatial motion paths included. Returns { time, values } where values maps property to number (position.x, position.y, scale.x, ...).",
-    inputSchema: obj({ clipId: str, times: { type: "array", items: num } }, ["clipId", "times"]),
+      "Evaluate animated values at clip-local times in seconds using preview and export easing, Bezier handles and spatial motion paths. Each sample has time and values keyed by property. Set includeAudio to true to check add_audio_automation edits at 1–200 times within the clip. Each sample then includes audio.volume (linear gain) and audio.pan (-1 left to 1 right, null for surround), including linked lanes and live ducking before fades, processing and track mix.",
+    inputSchema: obj({
+      clipId: str,
+      times: { type: "array", items: num },
+      includeAudio: { type: "boolean" },
+    }, ["clipId", "times"]),
     readOnly: true,
     destructive: false,
     expensive: false,
     handler: async (args, host) => {
       host.requireOpenProject();
-      const clip = findClip(host.getProject(), args.clipId);
+      const project = host.getProject();
+      const clip = findClip(project, args.clipId);
       if (!clip) return fail(`Clip "${String(args.clipId)}" not found`);
+      if (args.includeAudio !== undefined && typeof args.includeAudio !== "boolean") {
+        return fail("includeAudio must be a boolean");
+      }
       const times = Array.isArray(args.times) ? args.times.filter(finite).slice(0, 200) : [];
       if (!times.length) return fail("times must be a non-empty array of numbers");
+      if (args.includeAudio && (!Array.isArray(args.times) || times.length !== args.times.length ||
+        times.some((t) => t < 0 || t > clip.duration))) {
+        return fail(`Use 1–200 audio sample times from 0 to ${clip.duration} seconds`);
+      }
+      const sampleAudio = args.includeAudio
+        ? makeClipAudioSampler(clip, project)
+        : undefined;
       const { evaluateKeyframesAt } = await import("@openreel/core/animation/evaluate-keyframes");
-      return ok(`${times.length} samples`, { samples: times.map((time) => ({ time, values: Object.fromEntries(evaluateKeyframesAt(clip.keyframes, time)) })) });
+      return ok(`${times.length} samples`, {
+        samples: times.map((time) => ({
+          time,
+          values: Object.fromEntries(evaluateKeyframesAt(clip.keyframes, time)),
+          ...(sampleAudio ? { audio: sampleAudio(time) } : {}),
+        })),
+      });
     },
   },
   {
