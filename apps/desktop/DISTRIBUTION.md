@@ -107,7 +107,11 @@ Desktop 1.2.2 and later use the generic electron-updater feed at `https://github
 
 To prepare installers for review before tagging, update the version in the root, web and desktop package manifests. Push the candidate branch, then create a GitHub release draft for `vX.Y.Z` with `--draft --target <full-commit-sha>`. Run **Release Desktop** on that branch with `stage_draft` enabled and `publish` disabled. The workflow checks the draft and commit before uploading. It leaves the public update feed alone and refuses to replace existing draft assets. Complete the Mac signing and installer checks below before publication. With both options off, a manual branch run only checks and builds the installers.
 
-For a tag-driven release instead, follow these steps.
+Windows verification installs the packaged executable into a custom folder, compares the installed app archive with the build, and reinstalls it. Import, Inspector, AI, GPU recovery and early MCP requests must pass in the installed app before the installer is uploaded.
+
+When merging a staged candidate, compare its Git tree with the merge commit before changing the draft target. If the trees differ, build and verify the new sources. Publish the verified draft as the latest release. If publication creates the tag, the workflow keeps the reviewed downloads intact.
+
+For a tag-driven release, follow these steps.
 
 1. Bump the version in the root, web and desktop package manifests, commit it, and push the matching `vX.Y.Z` tag to the public repository.
 2. The [release workflow](../../.github/workflows/release.yml) builds the platform installers and stages the available assets in a draft GitHub release. With R2 credentials configured, it also maintains the optional mirror.

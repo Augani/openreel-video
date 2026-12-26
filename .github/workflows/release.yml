@@ -65,10 +65,13 @@ jobs:
     name: Prepare GitHub release
     needs: quality
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.release.outputs.published }}
     permissions:
       contents: write
     steps:
       - name: Create draft for this tag
+        id: release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,11 +80,18 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
           fi
-          test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          # Publishing a verified draft can create the tag. Keep the exact
+          # files that were tested, even if GitHub delivers a tag push then.
+          case "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" in
+            true) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+            false) echo "published=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Could not verify the release state."; exit 1 ;;
+          esac
 
   build:
     name: Build (${{ matrix.os }})
     needs: draft
+    if: needs.draft.outputs.published != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -283,6 +293,7 @@ jobs:
             fi
             gh release upload "$tag" "${files[@]}" -R "$GITHUB_REPOSITORY"
           else
+            test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
           fi
 
