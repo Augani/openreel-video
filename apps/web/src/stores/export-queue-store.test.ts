@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { beginAgentExport, isExportQueueRunning } from "../services/export-queue/export-queue-activity";
+
 const hoisted = vi.hoisted(() => ({
   project: { current: null as unknown },
   runs: [] as Array<{
@@ -22,7 +24,7 @@ vi.mock("./ui-store", () => ({ useUIStore: { getState: () => ({ exportState: { i
 vi.mock("./notification-store", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
-vi.mock("../services/render-cache-service", () => ({ renderCacheService: { isRenderingNow: () => false } }));
+vi.mock("../services/render-cache-service", () => ({ renderCacheService: { isManualRenderActive: () => false } }));
 vi.mock("../services/export-runner", () => ({
   extForFormat: (format: string) => format,
 }));
@@ -126,6 +128,34 @@ describe("stems jobs by track and audio type", () => {
 });
 
 describe("export queue store", () => {
+  it("waits for a direct export to finish and starts exactly once", async () => {
+    vi.useFakeTimers();
+    const first = beginAgentExport();
+    const second = beginAgentExport();
+    try {
+      const store = useExportQueueStore.getState();
+      store.enqueue({ settings, presetLabel: "A" });
+      store.start();
+      first();
+      first();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(hoisted.runs).toHaveLength(0);
+      expect(isExportQueueRunning()).toBe(false);
+      second();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(hoisted.runs).toHaveLength(1);
+      expect(isExportQueueRunning()).toBe(true);
+      hoisted.runs[0].resolve(done);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(status()).toEqual(["A:completed"]);
+      expect(isExportQueueRunning()).toBe(false);
+    } finally {
+      first();
+      second();
+      vi.useRealTimers();
+    }
+  });
+
   it("does not run anything until started, then runs one job at a time in order", async () => {
     const store = useExportQueueStore.getState();
     store.enqueue({ settings, presetLabel: "A" });

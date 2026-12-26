@@ -23,7 +23,7 @@ import { useProjectStore } from "../stores/project-store";
 import { useTimelineStore } from "../stores/timeline-store";
 import { useUIStore } from "../stores/ui-store";
 import { toast } from "../stores/notification-store";
-import { isExportQueueRunning, registerExportFrameSourceProvider } from "./export-queue/export-queue-activity";
+import { isExportActive, registerExportFrameSourceProvider, subscribeExportActivity } from "./export-queue/export-queue-activity";
 import {
   DeferredChunkStore,
   backendKeyPrefix,
@@ -168,7 +168,7 @@ class RenderCacheService {
         !useEngineStore.getState().videoEngine ||
         this.cache.isRendering() ||
         useUIStore.getState().exportState.isExporting ||
-        isExportQueueRunning() ||
+        isExportActive() ||
         useTimelineStore.getState().playbackState === "playing" ||
         useTimelineStore.getState().isScrubbing ||
         hasOfflineMedia(),
@@ -183,6 +183,7 @@ class RenderCacheService {
         const cache = this.cache;
         if (!cache) return { status: "failed", framesRendered: 0, framesSkipped: 0 };
         await this.ready;
+        if (signal.aborted) return { status: "canceled", framesRendered: 0, framesSkipped: 0 };
         const summary = await cache.renderRange(range, { signal });
         return { status: summary.status, framesRendered: summary.framesRendered, framesSkipped: summary.framesSkipped };
       },
@@ -213,7 +214,8 @@ class RenderCacheService {
         }
       }),
       getMemoryGovernor().subscribe(() => scheduler.notifyConditionsChanged()),
-      // An export starting takes the engine: stop the running chunk at once instead of at the next chunk boundary.
+      // Interrupt in-flight idle work immediately. Start a fresh quiet period on completion.
+      subscribeExportActivity(() => scheduler.notifyActivity()),
       useUIStore.subscribe((state, previous) => {
         if (state.exportState.isExporting !== previous.exportState.isExporting) scheduler.notifyActivity();
       }),
@@ -534,7 +536,7 @@ class RenderCacheService {
 
   private async runRender(mode: "all" | "effects", override?: RenderTimeRange): Promise<RenderSummary | null> {
     const cache = this.ensureStarted();
-    if (useUIStore.getState().exportState.isExporting || isExportQueueRunning()) {
+    if (useUIStore.getState().exportState.isExporting || isExportActive()) {
       toast.warning(translateNow("Render unavailable"), translateNow("Wait for the export to finish before rendering previews."));
       return null;
     }
@@ -551,6 +553,8 @@ class RenderCacheService {
       return null;
     }
     await this.refreshSourceStamps();
+    // An export may have started while the cache or its source files were opening.
+    if (useUIStore.getState().exportState.isExporting || isExportActive()) return null;
     cache.setProject(useProjectStore.getState().getFullProject());
     const ranges = mode === "effects" ? this.effectRanges(range) : [range];
     if (ranges.length === 0) {
@@ -685,9 +689,9 @@ class RenderCacheService {
     };
   }
 
-  /** True while a Render In to Out is running (the video engine is busy). */
-  isRenderingNow(): boolean {
-    return this.cache?.isRendering() ?? false;
+  /** A user-requested render owns the engine. Idle chunks yield when the queue starts. */
+  isManualRenderActive(): boolean {
+    return this.idleState.kind !== "rendering" && (this.cache?.isRendering() ?? false);
   }
 
   hasCachedFrames(): boolean {

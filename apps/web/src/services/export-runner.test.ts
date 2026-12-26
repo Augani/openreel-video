@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
+import { beginAgentExport } from "./export-queue/export-queue-activity";
 import { renderHook, act } from "@testing-library/react";
 import type { Project, VideoExportSettings, ExportResult } from "@openreel/core";
 import {
@@ -107,6 +108,19 @@ describe("useExportRunner", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockEngine.initialize.mockResolvedValue(undefined);
+  });
+
+  it("aborts a pending save if an agent took the encoder while the picker was open", () => {
+    const { result } = renderHook(() => useExportRunner({ project: fakeProject() }));
+    const stream = fakeStream();
+    const finish = beginAgentExport();
+    try {
+      expect(() => result.current.beginExport(stream)).toThrow("An export is already running");
+      expect(stream.abort).toHaveBeenCalledOnce();
+      expect(result.current.state.isExporting).toBe(false);
+    } finally {
+      finish();
+    }
   });
 
   it("advances progress and completes on success", async () => {

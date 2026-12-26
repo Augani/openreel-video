@@ -17,6 +17,8 @@ import {
 } from "@openreel/core";
 import { useProjectStore } from "../../stores/project-store";
 import { runStillExport, type StillExportRequest } from "../still-export";
+import { useUIStore } from "../../stores/ui-store";
+import { beginAgentExport, isExportActive } from "../export-queue/export-queue-activity";
 import { runExportJob } from "../export-queue/export-queue-runner";
 import { buildVideoExportSettings, type VideoExportRequest } from "./export-options";
 import { NativeFFmpegBackend } from "../native-ffmpeg-backend";
@@ -295,9 +297,13 @@ async function runExtendedVideoExport(params: Record<string, unknown>): Promise<
 
 export function createExportJobRunner(): JobRunner {
   return async (kind: JobKind, params: Record<string, unknown>): Promise<JobResult> => {
+    // The encoder backend and cancellation handle belong to one export at a time.
+    if (kind !== "exportFrame" && (isExportActive() || useUIStore.getState().exportState.isExporting)) {
+      return describeFailure("An export is already running.", "EDITOR_BUSY", "Retry after it finishes.");
+    }
+    const finish = beginAgentExport();
     try {
       const project = useProjectStore.getState().project;
-      const engine = getExportEngine();
 
       if (kind === "exportVideo" && params.extended === true) {
         return await deliver(await runExtendedVideoExport(params), params);
@@ -326,7 +332,7 @@ export function createExportJobRunner(): JobRunner {
         const sink = createMemoryWritable();
         let result: ExportResult;
         try {
-          result = await drainExport(engine.exportVideo(project, settings, sink.writable));
+          result = await drainExport(getExportEngine().exportVideo(project, settings, sink.writable));
         } finally {
           setEncoderBackendFactory(() => nativeBackendFactory());
         }
@@ -362,7 +368,7 @@ export function createExportJobRunner(): JobRunner {
         const format = typeof params.format === "string" ? params.format : "wav";
         const loudness = loudnessFromParams(params);
         const result = await drainExport(
-          engine.exportAudio(project, { ...audioSettings(format), ...(loudness ? { loudness } : {}) }),
+          getExportEngine().exportAudio(project, { ...audioSettings(format), ...(loudness ? { loudness } : {}) }),
         );
         if (!result.success || !result.blob) {
           return { ok: false, error: result.error?.message ?? "Audio export failed" };
@@ -415,6 +421,8 @@ export function createExportJobRunner(): JobRunner {
       return { ok: false, error: `Job '${kind}' is not supported by the export runner` };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      finish();
     }
   };
 }
