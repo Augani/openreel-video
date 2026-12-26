@@ -1,13 +1,25 @@
+import { adoptLegacyShell } from "./legacy-editor-shell";
+
+let editorStarted = false;
+let afterStartup: (() => void) | undefined;
+
+export function confirmEditorStartup(): void {
+  editorStarted = true;
+  afterStartup?.();
+  afterStartup = undefined;
+  navigator.serviceWorker?.controller?.postMessage({ type: "EDITOR_READY" });
+}
+
 /**
  * A replaced worker can deliver a response and stop before saving it. Collect
  * the old worker's resource timings during registration, including entries
  * that would otherwise fall outside the browser's resource timing buffer.
  */
-export function watchInitialAssets(script: string): () => void {
+export function watchInitialAssets(script: string): { stop: () => void; waitForQuiet?: () => Promise<void> } {
   const workers = navigator.serviceWorker;
   const expected = new URL(script, location.origin).href;
   let prior = workers.controller;
-  if (prior?.scriptURL === expected) return () => {};
+  if (prior?.scriptURL === expected) return { stop: () => {} };
 
   const early: PerformanceEntry[] = [];
   let observer: PerformanceObserver | undefined;
@@ -30,12 +42,27 @@ export function watchInitialAssets(script: string): () => void {
     if (!prior) cacheInitialAssets();
     else if (prior.scriptURL && prior.scriptURL !== expected && next.scriptURL === expected) {
       cacheInitialAssets(early);
+      if (prior.scriptURL === location.origin + "/sw.js") {
+        const repair = () => { void adoptLegacyShell(early).catch(() => { /* Keep the last working offline editor. */ }); };
+        if (editorStarted) repair();
+        else afterStartup = repair;
+      }
     }
     prior = next;
     if (!next.scriptURL || next.scriptURL === expected) stop();
   }
   workers.addEventListener("controllerchange", changed);
-  return stop;
+  // Switching controllers in the middle of the old worker's initial fetch
+  // burst can leave the replacement installed but waiting. Reuse the timing
+  // observer. Never delay the editor, and cap the wait on busy pages.
+  async function waitForQuiet() {
+    for (let n = 0; n < 10; n++) {
+      const count = early.length;
+      await new Promise(resolve => setTimeout(resolve, 200));
+      if (early.length === count) return;
+    }
+  }
+  return { stop, waitForQuiet };
 }
 
 async function savedAssetURLs(): Promise<Set<string> | null> {

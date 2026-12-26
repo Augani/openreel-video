@@ -23,6 +23,44 @@ test("a returning editor replaces the unversioned worker within the existing sco
     .toEqual([new URL("/", page.url()).href]);
 });
 
+test("a late registration from the original editor cannot strand the upgrade", async ({ page, context }) => {
+  const dist = process.env.OPENREEL_E2E_DIST;
+  test.skip(!dist, "Only the production build installs the service worker.");
+  const revision = createHash("sha256").update(readFileSync(join(dist!, "sw.js"))).digest("hex").slice(0, 16);
+  const oldTab = await context.newPage();
+  await oldTab.goto("/manifest.json");
+  const registerLegacy = () => oldTab.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+  });
+  await registerLegacy();
+  await oldTab.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+
+  // A second tab finishes registering the old script while the new page
+  // is starting. Hold the first registration result until the race is over.
+  await page.addInitScript(() => {
+    const workers = navigator.serviceWorker;
+    const register = workers.register.bind(workers);
+    workers.register = async (url, options) => {
+      const registration = await register(url, options);
+      workers.register = register;
+      document.documentElement.dataset.upgradeStarted = "true";
+      await new Promise(resolve => window.addEventListener("resume-upgrade", resolve, { once: true }));
+      return registration;
+    };
+  });
+  const expected = new URL("/sw.js?v=" + revision, oldTab.url()).href;
+  await page.goto("/");
+  await page.waitForFunction(() => document.documentElement.dataset.upgradeStarted === "true");
+  await oldTab.waitForFunction(url => navigator.serviceWorker.controller?.scriptURL === url, expected);
+  await registerLegacy();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+  await page.evaluate(() => window.dispatchEvent(new Event("resume-upgrade")));
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(expected);
+  await expect.poll(() => oldTab.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(expected);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(1);
+});
+
 test("one online visit can open an editable timeline offline", async ({ page, context }) => {
   test.skip(!process.env.OPENREEL_E2E_DIST, "The development server does not register the worker.");
   await page.addInitScript(() => {
@@ -77,6 +115,65 @@ test("one online visit can open an editable timeline offline", async ({ page, co
   await expect(marker).not.toBeAttached();
   await redo(page);
   await expect(marker).toHaveAttribute("data-marker-id", id!);
+});
+
+test("the first visit from a legacy worker uses the confirmed timeline offline", async ({ page, context }) => {
+  test.skip(!process.env.OPENREEL_E2E_DIST, "A production build installs the worker.");
+  await page.goto("/manifest.json");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL === location.origin + "/sw.js");
+  // Original workers refreshed the dynamic copy of "/" while offline navigation
+  // continued to read the older static copy. Hold registration until the editor
+  // has loaded, so only the outgoing controller sees its initial ready message.
+  await page.evaluate(async () => {
+    const shell = await caches.open("openreel-static-v2");
+    const current = await shell.match("/");
+    if (!current) throw new Error("Worker did not cache the editor");
+    await (await caches.open("openreel-dynamic-v2")).put("/", current);
+    await shell.put("/", new Response("<title>Previous editor</title>", {
+      headers: { "Content-Type": "text/html", Date: new Date(0).toUTCString() },
+    }));
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("openreel-onboarding-complete", "true");
+    localStorage.setItem("openreel-mograph-tour-complete", "true");
+    const worker = navigator.serviceWorker;
+    if (worker.controller?.scriptURL !== location.origin + "/sw.js") return;
+    const register = worker.register.bind(worker);
+    const ready = new Promise<void>(resolve => window.addEventListener("allow-handoff", () => resolve(), { once: true }));
+    worker.register = async (url, options) => {
+      await ready;
+      return register(url, options);
+    };
+    ServiceWorker.prototype.postMessage = new Proxy(ServiceWorker.prototype.postMessage, {
+      apply(send, target, args) {
+        if (target.scriptURL === location.origin + "/sw.js" && args[0]?.type === "EDITOR_READY") return;
+        return Reflect.apply(send, target, args);
+      },
+    });
+  });
+  await page.route("**/*", route => route.continue());
+  await page.goto("/");
+  const create = page.getByRole("button", { name: "Create Horizontal project" });
+  const ruler = page.locator("[data-timeline-ruler]").first();
+  const cached = () => page.evaluate(async () => (await (await caches.open("openreel-static-v2")).match("/"))?.text());
+  await create.click();
+  await expect(ruler).toBeVisible();
+  expect(await cached()).toContain("Previous editor");
+  const entry = await page.locator("script[data-openreel-entry]").getAttribute("src");
+  expect(entry).toMatch(/^\/assets\/index-/);
+  await page.evaluate(() => window.dispatchEvent(new Event("allow-handoff")));
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.includes("/sw.js?v="));
+  await expect.poll(cached, { timeout: 10_000 }).toContain(entry!);
+  await context.setOffline(true);
+  const offline = await page.goto("/");
+  expect(offline?.fromServiceWorker()).toBe(true);
+  await expect(page.locator("script[data-openreel-entry]")).toHaveAttribute("src", entry!);
+  await create.click();
+  await expect(ruler).toBeVisible();
 });
 
 test("the first visit after a worker handoff restores a missed timeline module", async ({ page, context }) => {
