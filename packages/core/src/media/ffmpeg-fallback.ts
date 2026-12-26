@@ -3,16 +3,23 @@ import type { ExportProgress } from "../export/types";
 const FFMPEG_CORE_BASE_URL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm";
 const FFMPEG_DOWNLOAD_ATTEMPTS = 3;
 
-/**
- * Downloads one ffmpeg core file. A CDN can answer 200 and then cut the body short (seen on CI: a 26.9 MB wasm
- * arrived as ~0.3 MB and failed to compile, which broke every ffmpeg-backed feature for that page load), so the
- * byte count is checked against Content-Length and a short or failed download is retried.
- */
-async function fetchCoreFile(filename: string, signal: AbortSignal): Promise<ArrayBuffer> {
+// Check the decoded bytes of the pinned @ffmpeg/core ESM files. A proxy can
+// serve a partial module with status 200 and a valid compressed length.
+// Fetch rejects it before compilation, so only the failed file is retried.
+const CORE_INTEGRITY = {
+  "ffmpeg-core.js": "sha256-yXL1q+r81fOUnlTt+9x0qbrbJwJYCf6xlF1Gj/vPt/E=",
+  "ffmpeg-core.wasm": "sha256-I5Dvp/tm5+QtuuFUJ1caX/yWuClICQTDD0cfCniWf2E=",
+};
+
+async function fetchCoreFile(filename: keyof typeof CORE_INTEGRITY, signal: AbortSignal): Promise<ArrayBuffer> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= FFMPEG_DOWNLOAD_ATTEMPTS; attempt++) {
     try {
-      const response = await fetch(`${FFMPEG_CORE_BASE_URL}/${filename}`, { signal, ...(attempt > 1 ? { cache: "reload" as const } : {}) });
+      const response = await fetch(`${FFMPEG_CORE_BASE_URL}/${filename}`, {
+        signal,
+        integrity: CORE_INTEGRITY[filename],
+        cache: attempt > 1 ? "reload" : "default",
+      });
       if (!response.ok) throw new Error(`FFmpeg download failed (${response.status}): ${filename}`);
       const bytes = await response.arrayBuffer();
       const expected = Number(response.headers?.get("content-length"));
@@ -178,7 +185,7 @@ export class FFmpegFallback {
       checkAborted();
       instance = new FFmpeg() as unknown as FFmpegInstance;
       this.ffmpeg = instance;
-      const download = async (filename: string, mime: string): Promise<string> => {
+      const download = async (filename: keyof typeof CORE_INTEGRITY, mime: string): Promise<string> => {
         try {
           const bytes = await fetchCoreFile(filename, controller.signal);
           checkAborted();
@@ -223,7 +230,7 @@ export class FFmpegFallback {
 
       throw new Error(
         `Failed to load FFmpeg.wasm: ${
-          error instanceof Error ? error.message : "Unknown error"
+          error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error"
         }`,
       );
     } finally {
