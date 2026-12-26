@@ -1,6 +1,6 @@
 import { useKieAIPoller } from "./useKieAIPoller";
 
-/** Runs the KieAI poller. Loaded lazily by App so the poller, its store and the KieAI client stay off the startup chunk. */
+/** Loaded only while the open project has pending generation receipts. */
 export default function KieAIPollerHost(): null {
   useKieAIPoller();
   return null;
