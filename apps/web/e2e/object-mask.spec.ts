@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { openMasking } from "./inspector-panels";
 import { E2E_FFMPEG } from "./env";
 import { clickClip, clipsOf, readState, seek, settle, undo } from "./helpers";
 import { openEditorWith } from "./motion-track-lib";
@@ -69,18 +70,6 @@ async function previewRgb(page: Page): Promise<Buffer> {
     return btoa(binary);
   }, [W, H] as const);
   return Buffer.from(base64, "base64");
-}
-
-async function openMasking(page: Page, clipId: string): Promise<void> {
-  await clickClip(page, clipId);
-  await settle(page, 500);
-  const effects = page.getByRole("button", { name: /^Expand Effects/ });
-  if (await effects.isVisible().catch(() => false)) await effects.click();
-  const masking = page.getByRole("button", { name: "Expand Masking section" });
-  if (await masking.isVisible().catch(() => false)) await masking.click();
-  // Only collapsed masks have an Expand button; an expanded one keeps its controls open.
-  await page.getByRole("button", { name: "Expand mask" }).first().click({ timeout: 1500 }).catch(() => undefined);
-  await settle(page, 300);
 }
 
 /** Mean absolute channel difference (0..255) between two frames over the pixels `inside` selects. */

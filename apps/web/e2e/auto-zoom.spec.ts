@@ -3,9 +3,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { useAIConnectionStore } from "../src/stores/ai-connection-store";
 import type { useChatStore } from "../src/stores/chat-store";
 import { E2E_FFMPEG } from "./env";
-import { clickClip, clipsOf, readState, redo, seek, settle, undo, waitForPresentedPlayhead } from "./helpers";
+import { clickClip, clipsOf, readState, redo, seek, undo, waitForPresentedPlayhead } from "./helpers";
 import { openEditorWith, type Hook } from "./motion-track-lib";
 import { exportTo } from "./motion-track-flow";
+import { expandPanel } from "./inspector-panels";
 
 interface AgentWindow {
   __openreelE2E: { aiConnection: typeof useAIConnectionStore; chat: typeof useChatStore };
@@ -59,9 +60,8 @@ function exported(file: string, time: number, channel: number) {
 
 async function openPanel(page: Page, id: string) {
   await clickClip(page, id);
-  await settle(page, 500);
   await page.getByRole("tab", { name: /^AI$/ }).first().click();
-  await page.getByRole("button", { name: "Expand Auto Zoom section" }).click();
+  await expandPanel(page.getByRole("button", { name: /^(Expand|Collapse) Auto Zoom section$/ }));
   const panel = page.locator('[data-section-id="auto-zoom"]');
   const action = (name: string | RegExp) => panel.getByRole("button", { name });
   return { panel, action };
