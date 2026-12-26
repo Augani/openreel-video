@@ -35,6 +35,123 @@ describe("browser AI media and effect tools", () => {
     }] } } });
   });
 
+  describe("large project discovery", () => {
+    async function projectSession(count: number) {
+      const session = new EditingSession();
+      session.beginTransaction();
+      await addFixtureClip(session);
+      const project = session.getProject();
+      const track = mediaTrack(project);
+      const clips = Array.from({ length: count }, (_, i) => ({
+        ...track.clips[0], id: `take-${i}`, startTime: i, duration: 1,
+        mediaId: i === count - 1 ? "final-source" : "source-video",
+      }));
+      const tracks = Array.from({ length: 101 }, (_, i) =>
+        i === 100 ? { ...track, clips } : { ...track, id: `empty-${i}`, clips: [] });
+      const items = Array.from({ length: 51 }, (_, i) => ({ ...project.mediaLibrary.items[0], id: `source-${i}` }));
+      vi.spyOn(session, "getProject").mockReturnValue({
+        ...project, timeline: { ...project.timeline, tracks }, mediaLibrary: { items },
+      });
+      return session;
+    }
+
+    it("looks up deep clips and adjacent cuts without sending an entire project", async () => {
+      const session = await projectSession(6000);
+      const read = (args: Record<string, unknown>) => executeEditingTool("list_clips", args, session);
+      const first = await read({});
+      expect(first.data).toHaveLength(50);
+      expect(first.nextOffset).toBe(50);
+      const last = await read({ trackIndex: 100, offset: 5900, limit: 100 });
+      expect(last.nextOffset).toBeNull();
+      expect(last.data).toHaveLength(100);
+      expect(last.data).toContainEqual(expect.objectContaining({ id: "take-5999", trackIndex: 100 }));
+      expect(await read({ offset: 6000 })).toMatchObject({ data: [], nextOffset: null });
+      expect(await read({ mediaId: "final-source" })).toMatchObject({ data: [{ id: "take-5999" }], nextOffset: null });
+      const cuts = (args: Record<string, unknown>) => executeEditingTool("get_transition_options", args, session);
+      expect(data(await cuts({ offset: 5997, limit: 1 }))).toMatchObject({
+        total: 5999, nextOffset: 5998, pairs: [{ clipAId: "take-5997", clipBId: "take-5998" }],
+      });
+      expect(data(await cuts({ offset: 5998, limit: 1 }))).toMatchObject({
+        total: 5999, nextOffset: null, pairs: [{ clipAId: "take-5998", clipBId: "take-5999" }],
+      });
+      expect(data(await cuts({ clipId: "take-5998", limit: 1 }))).toMatchObject({ total: 2, nextOffset: 1 });
+    });
+
+    it("pages pending title edits before commit and keeps the original IDs", async () => {
+      const session = new EditingSession();
+      session.beginTransaction();
+      const first = await session.createTextOverlay({ text: "Title", startSec: 0, durationSec: 2 });
+      const last = await session.createTextOverlay({ text: "Credit", startSec: 3, durationSec: 1 });
+      const read = (offset: number) => executeEditingTool("list_text_clips", { offset, limit: 1 }, session);
+      expect(await read(0)).toMatchObject({ data: [{ id: first.id, text: "Title" }], nextOffset: 1 });
+      expect(await read(1)).toMatchObject({ data: [{ id: last.id, text: "Credit" }], nextOffset: null });
+      expect(useProjectStore.getState().project.textClips ?? []).toEqual([]);
+    });
+
+    it("orders cuts without reordering the draft and excludes locked tracks and gaps", async () => {
+      const session = await projectSession(6);
+      const project = session.getProject();
+      const track = project.timeline.tracks[100];
+      const clips = [...track.clips].reverse().filter((clip) => clip.id !== "take-2");
+      const tracks = [{ ...track, id: "locked", locked: true }, { ...track, clips }];
+      vi.mocked(session.getProject).mockReturnValue({ ...project, timeline: { ...project.timeline, tracks } });
+      const page = data(await executeEditingTool("get_transition_options", { offset: 1, limit: 2 }, session));
+      expect(page).toMatchObject({
+        total: 3, nextOffset: null,
+        pairs: [{ clipAId: "take-3", clipBId: "take-4" }, { clipAId: "take-4", clipBId: "take-5" }],
+      });
+      expect(clips[0].id).toBe("take-5");
+    });
+
+    it("keeps source and track identifiers stable and rejects ambiguous bounds", async () => {
+      const session = await projectSession(1);
+      expect(await executeEditingTool("list_media", {}, session)).toMatchObject({ nextOffset: 50 });
+      expect(await executeEditingTool("list_media", { offset: 50 }, session))
+        .toMatchObject({ data: [{ id: "source-50" }], nextOffset: null });
+      expect(await executeEditingTool("list_tracks", { offset: 100 }, session))
+        .toMatchObject({ data: [{ index: 100, clipCount: 1 }], nextOffset: null });
+      for (const name of ["list_clips", "list_media", "list_tracks", "list_text_clips", "get_transition_options"]) {
+        for (const args of [{ offset: -1 }, { offset: 1.5 }, { offset: 2 ** 53 }, { limit: 0 }, { limit: 5.1 }, { limit: 101 }]) {
+          expect((await executeEditingTool(name, args, session)).ok).toBe(false);
+        }
+      }
+      expect((await executeEditingTool("list_clips", { trackIndex: 0.5 }, session)).ok).toBe(false);
+    });
+
+    it.each(["openai", "anthropic"] as const)("delivers a usable continuation in the %s agent loop", async (provider) => {
+      type Tool = { name: string; description: string; parameters?: EditSchema; input_schema?: EditSchema };
+      const tools = editingToolDefs(provider);
+      const defs = tools.map((t) => provider === "openai" ? (t as { function: Tool }).function : t as Tool);
+      for (const name of ["list_clips", "list_media", "list_tracks", "list_text_clips", "get_transition_options"]) {
+        const tool = defs.find((t) => t.name === name)!;
+        const properties = (tool.parameters ?? tool.input_schema)!.properties!;
+        expect(properties.offset.maximum).toBe(Number.MAX_SAFE_INTEGER);
+        expect(properties.limit.maximum).toBe(100);
+        expect(tool.description).toContain("nextOffset");
+      }
+      const session = new EditingSession();
+      let step = 0;
+      const llm: LLMClient = { complete: async ({ messages }) => {
+        const previous = messages.at(-1);
+        const result = previous?.role === "tool" ? JSON.parse(previous.results[0].content as string) : undefined;
+        if (++step === 1) {
+          return { text: "", stopReason: "tool_use", toolUses: [{ id: "first", name: "list_media", input: { limit: 1 } }] };
+        }
+        if (step === 2) {
+          expect(result).toMatchObject({ data: [{ id: "source-video" }], nextOffset: 1 });
+          return { text: "", stopReason: "tool_use", toolUses: [{ id: "second", name: "list_media", input: { offset: result.nextOffset, limit: 1 } }] };
+        }
+        expect(result).toMatchObject({ data: [{ id: "second-video" }], nextOffset: null });
+        return { text: "Two sources.", stopReason: "end_turn", toolUses: [] };
+      } };
+      const { project } = useProjectStore.getState();
+      const [first] = project.mediaLibrary.items;
+      useProjectStore.setState({ project: { ...project, mediaLibrary: { items: [first, { ...first, id: "second-video" }] } } });
+      await runTurn({ host: session, llm, tools, system: EDITING_SYSTEM, messages: [{ role: "user", content: "List two sources" }], execute: executeEditingTool, atomic: true });
+      expect(step).toBe(3);
+    });
+  });
+
   describe("agent export review", () => {
     beforeEach(() => {
       useUIStore.getState().closeModal();

@@ -87,13 +87,24 @@ export interface ClipView {
   readonly hasColorGrading: boolean;
 }
 
-export interface ClipFilter {
-  readonly trackIndex?: number;
-  readonly fromSec?: number;
-  readonly toSec?: number;
-  /** Pagination for huge timelines: skip `offset`, return at most `limit`. */
+export interface ListPage {
   readonly offset?: number;
   readonly limit?: number;
+}
+
+export interface ClipFilter extends ListPage {
+  readonly trackIndex?: number;
+  readonly mediaId?: string;
+  readonly fromSec?: number;
+  readonly toSec?: number;
+}
+
+// Match slice(offset, offset + limit) for existing MCP clients, including
+// fractional bounds. Unpaged callers still receive the entire list.
+function pageBounds({ offset = 0, limit }: ListPage) {
+  const start = Math.max(0, offset);
+  const end = limit === undefined ? Infinity : start + Math.max(0, limit);
+  return { start: Math.trunc(start) || 0, end: Math.trunc(end) || 0 };
 }
 
 interface RawClip {
@@ -166,8 +177,11 @@ export function serializeEditorState(project: Project): EditorStateView {
   };
 }
 
-export function listMedia(project: Project): MediaView[] {
-  return project.mediaLibrary.items.map((item) => ({
+export function listMedia(project: Project, page?: ListPage): MediaView[] {
+  const items = project.mediaLibrary.items;
+  const { start, end } = pageBounds(page ?? {});
+  const selected = start > 0 || end < items.length ? items.slice(start, end) : items;
+  return selected.map((item) => ({
     id: item.id,
     name: item.name,
     type: item.type,
@@ -191,9 +205,12 @@ export function listMedia(project: Project): MediaView[] {
   }));
 }
 
-export function listTracks(project: Project): TrackView[] {
-  return tracks(project).map((t, index) => ({
-    index,
+export function listTracks(project: Project, page?: ListPage): TrackView[] {
+  const all = tracks(project);
+  const { start, end } = pageBounds(page ?? {});
+  const selected = start > 0 || end < all.length ? all.slice(start, end) : all;
+  return selected.map((t, index) => ({
+    index: start + index,
     id: t.id,
     type: t.type,
     name: t.name,
@@ -209,17 +226,28 @@ export function listTracks(project: Project): TrackView[] {
 
 export function listClips(project: Project, filter: ClipFilter = {}): ClipView[] {
   const result: ClipView[] = [];
+  const { start, end } = pageBounds(filter);
+  if (start >= end) return result;
+  const unfiltered = filter.mediaId === undefined && filter.fromSec === undefined && filter.toSec === undefined;
+  let matched = 0;
   const ts = tracks(project);
   for (let trackIndex = 0; trackIndex < ts.length; trackIndex++) {
     if (filter.trackIndex !== undefined && filter.trackIndex !== trackIndex) {
       continue;
     }
     const track = ts[trackIndex];
-    for (const clip of track.clips) {
+    // A deep unfiltered page can jump straight over earlier tracks and clips.
+    const skip = unfiltered ? Math.min(Math.max(0, start - matched), track.clips.length) : 0;
+    matched += skip;
+    for (let index = skip; index < track.clips.length; index++) {
+      const clip = track.clips[index];
+      if (filter.mediaId !== undefined && clip.mediaId !== filter.mediaId) continue;
       const startSec = clip.startTime;
       const endSec = clip.startTime + clip.duration;
       if (filter.fromSec !== undefined && endSec < filter.fromSec) continue;
       if (filter.toSec !== undefined && startSec > filter.toSec) continue;
+      const matchIndex = matched++;
+      if (matchIndex < start) continue;
       result.push({
         id: clip.id,
         trackIndex,
@@ -232,12 +260,8 @@ export function listClips(project: Project, filter: ClipFilter = {}): ClipView[]
         hasEffects: (clip.effects?.length ?? 0) > 0,
         hasColorGrading: clip.colorGrading != null,
       });
+      if (matched >= end) return result;
     }
-  }
-  if (filter.offset !== undefined || filter.limit !== undefined) {
-    const start = Math.max(0, filter.offset ?? 0);
-    const end = filter.limit !== undefined ? start + Math.max(0, filter.limit) : undefined;
-    return result.slice(start, end);
   }
   return result;
 }
