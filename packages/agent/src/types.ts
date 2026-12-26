@@ -61,6 +61,8 @@ export interface ToolResult {
   /** Short, model- and human-readable summary of the outcome. */
   readonly summary: string;
   readonly data?: unknown;
+  /** Continuation for paged array results. Null marks the last page. */
+  readonly nextOffset?: number | null;
   readonly error?: ToolError;
   /** Rendered image the model can SEE (e.g. render_motion_frame). */
   readonly image?: ToolResultImage;

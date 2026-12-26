@@ -87,6 +87,7 @@ function buildToolResultContent(
     ok: result.ok,
     summary: result.summary,
     data: result.data,
+    nextOffset: result.nextOffset,
     error: result.error,
   });
   if (!result.image) return text;

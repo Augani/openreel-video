@@ -3,7 +3,7 @@
  *
  * The draw loop runs on requestAnimationFrame, which is 60-120 Hz, while a 24-30 fps clip presents a new
  * decoded frame only every 33-42 ms. Redrawing the same frame on every rAF repaints the background, re-draws
- * the video into the Program canvas and copies the canvas into a bitmap three or four times per source frame.
+ * the video into the Program canvas three or four times per source frame.
  * The gate remembers what the canvas last showed and lets the loop skip a pass when nothing it draws changed.
  */
 
@@ -66,18 +66,5 @@ export class NativeFrameGate {
 
   reset(): void {
     this.last = null;
-  }
-}
-
-/** Throttle for the "last good frame" safety copy: a full canvas readback is only worth it now and then. */
-export class IntervalGate {
-  private lastAt = Number.NEGATIVE_INFINITY;
-
-  constructor(private readonly intervalMs: number) {}
-
-  due(now: number): boolean {
-    if (now - this.lastAt < this.intervalMs) return false;
-    this.lastAt = now;
-    return true;
   }
 }
