@@ -7237,5 +7237,10 @@
   "Voice ID": "音色 ID",
   "Model and key are optional. The key stays in memory.": "模型和密钥均为可选项。密钥仅保留在内存中。",
   "Load voices": "加载音色",
-  "Cannot list voices. Enter a voice ID manually.": "无法列出音色，请手动输入音色 ID。"
+  "Cannot list voices. Enter a voice ID manually.": "无法列出音色，请手动输入音色 ID。",
+  "Local": "本地",
+  "Cloud templates are unavailable.": "云端模板暂不可用。",
+  "Ask the host for a new invite with a valid server address.": "请让发起人重新发送包含有效服务器地址的邀请。",
+  "Only join if you trust it. Your edits will be sent there.": "请仅在信任该服务器时加入。你的编辑内容将发送到该服务器。",
+  "Enter your collaboration server to start a session.": "输入协作服务器地址以开始会话。"
 }

@@ -7237,5 +7237,10 @@
   "Voice ID": "Identifiant de la voix",
   "Model and key are optional. The key stays in memory.": "Le modèle et la clé sont facultatifs. La clé reste en mémoire.",
   "Load voices": "Charger les voix",
-  "Cannot list voices. Enter a voice ID manually.": "Impossible de lister les voix. Saisissez un identifiant de voix manuellement."
+  "Cannot list voices. Enter a voice ID manually.": "Impossible de lister les voix. Saisissez un identifiant de voix manuellement.",
+  "Local": "Local",
+  "Cloud templates are unavailable.": "Les modèles en ligne sont indisponibles.",
+  "Ask the host for a new invite with a valid server address.": "Demandez à l’hôte une nouvelle invitation avec une adresse de serveur valide.",
+  "Only join if you trust it. Your edits will be sent there.": "Ne rejoignez la session que si vous faites confiance à ce serveur. Vos modifications lui seront envoyées.",
+  "Enter your collaboration server to start a session.": "Saisissez l’adresse de votre serveur de collaboration pour démarrer une session."
 }

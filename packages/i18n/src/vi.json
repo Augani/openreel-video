@@ -1237,7 +1237,7 @@
   "Close scopes (Shift+S)": "Hiển thị quang phổ (Shift+S)",
   "Close sequence {name}": "Dừng chuỗi {name}",
   "Close tab": "Đóng thẻ",
-  "Cloud": "Mây",
+  "Cloud": "Đám mây",
   "Cloudy": "Ùa",
   "Codec": "Bộ mã hóa",
   "Codec profile": "Hồ sơ Codec",
@@ -5980,7 +5980,7 @@
   "This composition no longer exists.": "Thành phần này không còn tồn tại nữa.",
   "This ffmpeg build has no {encoder} software encoder.": "Phiên bản ffmpeg này không có bộ mã hóa {encoder} phần mềm.",
   "This import": "Nhập này",
-  "This invite connects to a different server:": "Điều này mời kết nối với một máy chủ khác nhau:",
+  "This invite connects to a different server:": "Lời mời này kết nối đến máy chủ khác",
   "This left panel changes with the tool rail: import media, add text, graphics, effects, and transitions from here.": "Bảng bên trái này thay đổi bằng đường sắt công cụ: phương tiện nhập khẩu, văn bản thêm, đồ họa, hiệu ứng và chuyển tiếp từ đây.",
   "This media is offline. Relink it to preview.": "Tư liệu đang ngoại tuyến. Hãy liên kết lại để xem trước.",
   "This media is offline. Relink it to work with its transcript.": "Nội dung này không khả dụng. Liên kết lại để hoạt động với bản ghi âm của nó.",
@@ -7237,5 +7237,10 @@
   "Voice ID": "ID giọng nói",
   "Model and key are optional. The key stays in memory.": "Mô hình và khóa là tùy chọn. Khóa chỉ nằm trong bộ nhớ.",
   "Load voices": "Tải giọng nói",
-  "Cannot list voices. Enter a voice ID manually.": "Không thể liệt kê giọng nói. Hãy nhập ID giọng nói theo cách thủ công."
+  "Cannot list voices. Enter a voice ID manually.": "Không thể liệt kê giọng nói. Hãy nhập ID giọng nói theo cách thủ công.",
+  "Local": "Cục bộ",
+  "Cloud templates are unavailable.": "Hiện không thể dùng mẫu trên đám mây.",
+  "Ask the host for a new invite with a valid server address.": "Hãy yêu cầu người tổ chức gửi lời mời mới có địa chỉ máy chủ hợp lệ.",
+  "Only join if you trust it. Your edits will be sent there.": "Chỉ tham gia nếu bạn tin tưởng máy chủ này. Các chỉnh sửa của bạn sẽ được gửi đến đó.",
+  "Enter your collaboration server to start a session.": "Nhập địa chỉ máy chủ cộng tác để bắt đầu phiên làm việc."
 }

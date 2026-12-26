@@ -6,6 +6,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("cloud template metadata transport", () => {
+  it("keeps reads and writes local when no cloud server is configured", async () => {
+    const service = new TemplateCloudService("");
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const template = new TemplateEngine().createFromProject(templateProjectFixture(), {
+      name: "Local", description: "", category: "custom", placeholders: [], tags: [],
+    });
+    expect(await service.listTemplates()).toEqual([]);
+    expect(await service.listScriptableTemplates()).toEqual([]);
+    expect(await service.getTemplate("sample")).toBeNull();
+    expect(await service.getScriptableTemplate("sample")).toBeNull();
+    expect(await service.checkHealth()).toBe(false);
+    expect(await service.uploadTemplate(template)).toMatchObject({ success: false, error: expect.any(String) });
+    expect(await service.deleteTemplate("sample")).toMatchObject({ success: false, error: expect.any(String) });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("sends complete editable content and relinkable media without runtime handles or original bytes", async () => {
     const template = new TemplateEngine().createFromProject(
       templateProjectFixture(),

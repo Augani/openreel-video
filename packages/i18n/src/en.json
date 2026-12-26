@@ -7237,5 +7237,10 @@
   "Voice ID": "Voice ID",
   "Model and key are optional. The key stays in memory.": "Model and key are optional. The key stays in memory.",
   "Load voices": "Load voices",
-  "Cannot list voices. Enter a voice ID manually.": "Cannot list voices. Enter a voice ID manually."
+  "Cannot list voices. Enter a voice ID manually.": "Cannot list voices. Enter a voice ID manually.",
+  "Local": "Local",
+  "Cloud templates are unavailable.": "Cloud templates are unavailable.",
+  "Ask the host for a new invite with a valid server address.": "Ask the host for a new invite with a valid server address.",
+  "Only join if you trust it. Your edits will be sent there.": "Only join if you trust it. Your edits will be sent there.",
+  "Enter your collaboration server to start a session.": "Enter your collaboration server to start a session."
 }

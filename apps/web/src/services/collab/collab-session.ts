@@ -6,7 +6,7 @@ import { useUIStore } from "../../stores/ui-store";
 import { toast } from "../../stores/notification-store";
 import { setExternalReadOnly } from "../project-lock";
 import { createProjectStoreHost, type ProjectStoreHost } from "./collab-host";
-import { buildInviteLink, useCollabStore, type CollabInvite } from "./collab-store";
+import { buildInviteLink, normalizeServer, useCollabStore, type CollabInvite } from "./collab-store";
 import { translateNow } from "@openreel/i18n/translate";
 
 const PRESENCE_INTERVAL_MS = 100;
@@ -42,18 +42,6 @@ function anonymousUserId(): string {
     writeStorage(USER_KEY, id);
   }
   return id;
-}
-
-/** Only http(s)/ws(s) servers; the WebSocket URL is derived from the same host. */
-export function normalizeServer(input: string): string | null {
-  try {
-    const url = new URL(input || OPENREEL_CLOUD_URL);
-    if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return null;
-    url.protocol = url.protocol === "ws:" ? "http:" : url.protocol === "wss:" ? "https:" : url.protocol;
-    return url.origin;
-  } catch {
-    return null;
-  }
 }
 
 function socketUrl(server: string, roomId: string): string {
@@ -258,21 +246,21 @@ function begin(invite: CollabInvite, name: string, adoptCurrentProject: boolean,
 
 /** Create a room from the open project and join it as the first editor. */
 export async function startCollab(options: { name: string; server?: string }): Promise<void> {
-  const server = normalizeServer(options.server ?? "");
+  const server = normalizeServer(options.server || OPENREEL_CLOUD_URL);
   if (!server) throw new Error("That server address is not valid.");
   const response = await fetch(`${server}/v1/collab/rooms`, { method: "POST", headers: { Authorization: `Bearer ${anonymousUserId()}` } });
   if (!response.ok) {
     throw new Error(response.status === 503 ? "Collaboration is not available on this server." : response.status === 429 ? "Too many rooms created; try again later." : "Could not create a collaboration room.");
   }
   const room = (await response.json()) as { roomId: string; editorKey: string; viewerKey: string };
-  const base = `${window.location.origin}${window.location.pathname}`;
+  const base = `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
   const link = (key: string) => buildInviteLink(base, { roomId: room.roomId, key, server }, OPENREEL_CLOUD_URL);
   begin({ roomId: room.roomId, key: room.editorKey, server }, options.name, true, { editor: link(room.editorKey), viewer: link(room.viewerKey) });
 }
 
 /** Join someone else's room; the open project is replaced by the shared one. */
 export function joinCollab(invite: CollabInvite, name: string): void {
-  const server = normalizeServer(invite.server);
+  const server = normalizeServer(invite.server || OPENREEL_CLOUD_URL);
   if (!server) {
     useCollabStore.getState().setError(translateNow("That invite points at an invalid server."));
     return;

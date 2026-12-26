@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import type { CollabSnapshot } from "@openreel/collab";
 
+const cloud = vi.hoisted(() => ({ OPENREEL_CLOUD_URL: "https://cloud.example.test" }));
+vi.mock("../../config/api-endpoints", () => cloud);
+
 const startCollab = vi.fn(async () => undefined);
 const joinCollab = vi.fn();
 const leaveCollab = vi.fn();
@@ -34,12 +37,42 @@ const snapshot = (over: Partial<CollabSnapshot> = {}): CollabSnapshot => ({
 const ROOM = `r_${"c".repeat(32)}`;
 
 beforeEach(() => {
+  cloud.OPENREEL_CLOUD_URL = "https://cloud.example.test";
   cleanup();
   vi.clearAllMocks();
   useCollabStore.setState({ dialogOpen: true, pendingInvite: null, session: null, snapshot: null, error: null });
 });
 
 describe("Collaborate dialog", () => {
+  it("asks for a server when there is no hosted default", async () => {
+    cloud.OPENREEL_CLOUD_URL = "";
+    render(<CollaborationDialog />);
+    const start = screen.getByRole("button", { name: "Start session" });
+    expect(start).toBeDisabled();
+    const input = screen.getByLabelText("Collaboration server");
+    fireEvent.change(input, { target: { value: "not a URL" } });
+    expect(start).toBeDisabled();
+    fireEvent.change(input, { target: { value: "https://studio.example.test" } });
+    fireEvent.click(start);
+    await waitFor(() => expect(startCollab).toHaveBeenCalledWith({ name: "Guest", server: "https://studio.example.test" }));
+  });
+
+  it("explains when an old invite lacks a server and accepts one with an explicit host", async () => {
+    cloud.OPENREEL_CLOUD_URL = "";
+    render(<CollaborationDialog />);
+    const join = screen.getByRole("button", { name: "Join session" });
+    const input = screen.getByLabelText("Invite link");
+    const link = `#/editor?collab=${ROOM}&ck=KEY`;
+    fireEvent.change(input, { target: { value: link } });
+    expect(join).toBeDisabled();
+    expect(screen.getByText(/new invite/i)).toBeVisible();
+    fireEvent.change(input, { target: { value: link + "&cs=https%3A%2F%2Fstudio.example.test" } });
+    expect(screen.getByTestId("collab-invite-server")).toHaveTextContent("studio.example.test");
+    expect(join).toBeEnabled();
+    fireEvent.click(join);
+    await waitFor(() => expect(joinCollab).toHaveBeenCalledWith({ roomId: ROOM, key: "KEY", server: "https://studio.example.test" }, "Guest"));
+  });
+
   it("starts a session under the name the user typed", async () => {
     render(<CollaborationDialog />);
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Bob" } });
