@@ -43,7 +43,12 @@ export function watchInitialAssets(script: string): { stop: () => void; waitForQ
     else if (prior.scriptURL && prior.scriptURL !== expected && next.scriptURL === expected) {
       cacheInitialAssets(early);
       if (prior.scriptURL === location.origin + "/sw.js") {
-        const repair = () => { void adoptLegacyShell(early).catch(() => { /* Keep the last working offline editor. */ }); };
+        const repair = () => {
+          if (workers.controller !== next) return;
+          try {
+            adoptLegacyShell(early, next);
+          } catch { /* A closed controller must not prevent editing. */ }
+        };
         if (editorStarted) repair();
         else afterStartup = repair;
       }

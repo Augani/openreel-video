@@ -142,6 +142,13 @@ test("the first visit from a legacy worker uses the confirmed timeline offline",
     localStorage.setItem("openreel-mograph-tour-complete", "true");
     const worker = navigator.serviceWorker;
     if (worker.controller?.scriptURL !== location.origin + "/sw.js") return;
+    // A navigation can destroy the page before a page-owned cache write
+    // finishes. Only the worker can guarantee completion after this visit.
+    const put = Cache.prototype.put;
+    Cache.prototype.put = function (request, response) {
+      if (request === "/") return new Promise<void>(() => {});
+      return put.call(this, request, response);
+    };
     const register = worker.register.bind(worker);
     const ready = new Promise<void>(resolve => window.addEventListener("allow-handoff", () => resolve(), { once: true }));
     worker.register = async (url, options) => {
@@ -167,7 +174,7 @@ test("the first visit from a legacy worker uses the confirmed timeline offline",
   expect(entry).toMatch(/^\/assets\/index-/);
   await page.evaluate(() => window.dispatchEvent(new Event("allow-handoff")));
   await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.includes("/sw.js?v="));
-  await expect.poll(cached, { timeout: 10_000 }).toContain(entry!);
+  // Reload immediately, without first polling for the new HTML in storage.
   await context.setOffline(true);
   const offline = await page.goto("/");
   expect(offline?.fromServiceWorker()).toBe(true);
