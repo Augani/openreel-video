@@ -17,7 +17,10 @@ interface Hook {
 const firstSoundMs = (path: string) => {
   const pcm = execFileSync(E2E_FFMPEG, ["-v", "error", "-i", path, "-ac", "1", "-ar", `${SAMPLE_RATE}`, "-f", "f32le", "-"], { maxBuffer: 1e8 });
   const samples = new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length));
-  return (samples.findIndex((sample) => Math.abs(sample) > AUDIBLE) / SAMPLE_RATE) * 1000;
+  const first = samples.findIndex((sample) => Math.abs(sample) > AUDIBLE);
+  // A missing signal returns -1, which otherwise looks within 5 ms of the start.
+  expect(first, `Expected an audible sample in ${path}`).toBeGreaterThanOrEqual(0);
+  return (first / SAMPLE_RATE) * 1000;
 };
 
 // Below 32 kHz the encoder delay is longer than a whole MP3 frame.
