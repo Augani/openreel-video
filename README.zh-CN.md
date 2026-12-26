@@ -4,7 +4,7 @@
 
 OpenReel Video 是一款完全在客户端运行的浏览器视频编辑器：解码、合成、预览和导出都在你的设备上完成，不依赖昂贵的软件或云端转码。仓库同时包含 Electron 桌面端，以及 Studio（效果/滤镜/模板创作）、Image（图片编辑）和 Cloud（市场与协作）等应用。
 
-**[在线编辑器](https://openreel-3pq.pages.dev/)** | **[桌面版下载](https://github.com/Augani/openreel-video/releases/latest)** | **[Android 安装包](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[English](README.md)** | **[贡献指南](CONTRIBUTING.md)** | **[讨论区](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
+**[在线编辑器](https://openreel-3pq.pages.dev/)** | **[桌面版下载](https://github.com/Augani/openreel-video/releases/latest)** | **[Android 安装包](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[English](README.md)** | **[Tiếng Việt](README.vi.md)** | **[贡献指南](CONTRIBUTING.md)** | **[讨论区](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
 
 在 Mac 上下载前，请先打开 **苹果菜单 → 关于本机**。搭载 Apple 芯片（M 系列）的 Mac 请选择 **arm64.dmg**，搭载 Intel 处理器的 Mac 请选择 **x64.dmg**。在 Apple 芯片上运行 Intel 版本可能会明显拖慢启动和时间线编辑。
 
