@@ -718,8 +718,8 @@ alone still left the editor's constructor at 60-66 ms: the audio **service** pro
 
 ### What shipped
 
-1. **A throw-away frame process pays the first-use cost.** The preload inserts a hidden, sandboxed `<iframe>` of the
-   new `openreel-warm://` scheme at `DOMContentLoaded` (about 90 ms in); the main process serves one tiny page that
+1. **A throw-away frame process pays the first-use cost.** The preload originally inserted a hidden, sandboxed `<iframe>` of the
+   new `openreel-warm://` scheme at `DOMContentLoaded` (about 90 ms in). The main process serves one tiny page that
    only runs `new AudioContext()`. A different scheme is a different site, so Chromium gives it its own renderer
    process (the harness does not see it as a window: it is a frame, not a page, which a hidden `WebContentsView`
    would be: Playwright's `firstWindow()` returned it and broke every e2e). Only windows created by `createWindow`
@@ -974,3 +974,33 @@ cd apps/desktop
 OPENREEL_FORCE_ONBOARDING=1 node scripts/perf-harness.mjs --only cold --cold-runs 5 --out /tmp/openreel-first.json
 node scripts/perf-harness.mjs --only trace --trace-runs 3 --out /tmp/openreel-trace.json
 ```
+
+## Desktop welcome screen and immediate project creation
+
+Rollup had folded the lazy recovery dialog into the initial desktop bundle.
+That pulled Motion and the editor's Radix controls into every launch. The
+desktop build now keeps those controls separate from the window buttons and
+welcome screen. The audio frame also starts as soon as document parsing
+finishes, so device discovery can overlap deferred module evaluation.
+
+Desktop Readiness checks the raw JavaScript loaded by the production entry,
+its static imports and the HTML preloads. To repeat this check, run
+`pnpm --filter @openreel/desktop build:renderer` followed by
+`pnpm --filter @openreel/desktop bundle:budget` before building the web app
+again. The two targets share an output directory.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Initial JavaScript | 1,496,393 bytes in 10 files | 1,123,216 bytes in 8 files |
+| Process start to welcome button | 552.0 ms | 551.7 ms |
+| Click to timeline ruler | 290.6 ms | 268.9 ms |
+| Process start to timeline ruler | 841.5 ms | 825.1 ms |
+| Engine setup from `engine:modules` to `engine:start` | 97.5 ms | 78.6 ms |
+
+Times are medians of 16 alternating pairs against `96f66ac5` on one M2 Pro
+using Electron 45.5.0, unpackaged production builds and fresh profiles.
+The test waited two animation frames after the horizontal project button
+appeared, clicked it and waited two frames after the ruler appeared.
+Click to timeline improved in 15 pairs. The welcome button appeared at
+about the same time. The test used a hidden window and excluded Finder,
+Gatekeeper and the time to open an existing project.

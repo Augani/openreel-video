@@ -1,0 +1,8 @@
+{
+  "budgets": {
+    "initialJs": {
+      "rawKb": 1230,
+      "note": "Desktop reads local JavaScript directly. The welcome entry, static imports and preloads total 1123 KB. Check for eager imports of editor controls, Motion or recovery UI."
+    }
+  }
+}
