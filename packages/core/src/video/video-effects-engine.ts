@@ -448,6 +448,10 @@ export class VideoEffectsEngine {
   private _fxCtx: OffscreenCanvasRenderingContext2D | null = null;
   private _fxScratchCanvas: OffscreenCanvas | null = null;
   private _fxScratchCtx: OffscreenCanvasRenderingContext2D | null = null;
+  private playbackGlow: {
+    output: OffscreenCanvasRenderingContext2D;
+    scratch: OffscreenCanvasRenderingContext2D;
+  } | null = null;
   private _shaderAlphaCanvas: OffscreenCanvas | null = null;
   private _shaderAlphaCtx: OffscreenCanvasRenderingContext2D | null = null;
 
@@ -671,6 +675,7 @@ export class VideoEffectsEngine {
   async applyEffects(
     image: ImageBitmap,
     effects: Effect[],
+    options?: { opaquePlayback?: boolean },
   ): Promise<FilterResult> {
     const startTime = performance.now();
     const enabledEffects = effects.filter((e) => e.enabled);
@@ -682,9 +687,11 @@ export class VideoEffectsEngine {
       };
     }
 
-    // Use CPU processing (Canvas2D filters) - reliable and fast for most effects
-    // WebGPU effects pipeline has rendering issues, using CPU for now
-    const result = await this.applyEffectsCPU(image, enabledEffects);
+    const glow = options?.opaquePlayback && this.useGPU &&
+      enabledEffects.length === 1 && enabledEffects[0].type === "glow"
+      ? this.renderPlaybackGlow(image, enabledEffects[0].params)
+      : null;
+    const result = glow ?? await this.applyEffectsCPU(image, enabledEffects);
     return {
       image: result,
       processingTime: performance.now() - startTime,
@@ -1495,6 +1502,41 @@ export class VideoEffectsEngine {
   }
 
   /**
+   * Opaque monitor frames only. The regular effects contexts request frequent
+   * CPU reads for pixel effects. Glow uses just filters and draws, so let the
+   * browser keep both surfaces on the GPU and transfer the finished frame.
+   * Stills, mattes, stacks, paused inspection and export keep the pixel path.
+   */
+  private renderPlaybackGlow(
+    image: ImageBitmap,
+    params: Record<string, unknown>,
+  ): ImageBitmap | null {
+    const { width, height } = image;
+    try {
+      let pair = this.playbackGlow;
+      if (!pair || VideoEffectsEngine.needsResize(pair.output.canvas, width, height)) {
+        const output = new OffscreenCanvas(width, height).getContext("2d");
+        const scratch = new OffscreenCanvas(width, height).getContext("2d");
+        if (!output || !scratch || !("filter" in scratch)) return null;
+        pair = this.playbackGlow = { output, scratch };
+      }
+      const { output, scratch } = pair;
+      if (output.isContextLost?.() || scratch.isContextLost?.()) {
+        this.playbackGlow = null;
+        return null;
+      }
+      output.globalCompositeOperation = "copy";
+      output.drawImage(image, 0, 0);
+      output.globalCompositeOperation = "source-over";
+      this.applyGlowToContext(output, params, width, height, scratch);
+      return output.canvas.transferToImageBitmap();
+    } catch {
+      this.playbackGlow = null;
+      return null;
+    }
+  }
+
+  /**
    * In-frame bloom. The previous implementation was a CSS `drop-shadow` halo,
    * which only paints outside the alpha silhouette and therefore changed
    * nothing on an opaque video frame. This blurs a contrast-boosted copy
@@ -1507,6 +1549,7 @@ export class VideoEffectsEngine {
     params: Record<string, unknown>,
     width: number,
     height: number,
+    playbackScratch?: OffscreenCanvasRenderingContext2D,
   ): void {
     const radius = Math.max(0, Math.min(100, readEffectNumber(params.radius, 0)));
     const intensity = Math.max(0, Math.min(3, readEffectNumber(params.intensity, 1)));
@@ -1514,7 +1557,7 @@ export class VideoEffectsEngine {
     const color = typeof params.color === "string" ? params.color : "#ffffff";
     const tinted = !/^#?f{3}(f{3})?$/i.test(color.trim());
 
-    const scratch = this.getFxScratchContext(width, height);
+    const scratch = playbackScratch ?? this.getFxScratchContext(width, height);
     scratch.save();
     scratch.setTransform(1, 0, 0, 1, 0, 0);
     scratch.globalCompositeOperation = "copy";
@@ -2159,6 +2202,7 @@ export class VideoEffectsEngine {
     this._fxCtx = null;
     this._fxScratchCanvas = null;
     this._fxScratchCtx = null;
+    this.playbackGlow = null;
     this._shaderAlphaCanvas = null;
     this._shaderAlphaCtx = null;
     this.initialized = false;

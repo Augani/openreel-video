@@ -139,6 +139,7 @@ import {
   effectMaskBaseFor,
   clipHasEffectMasks,
   getTransitionAtTime,
+  getTransitionsAtTime,
   setImageLoadCallback,
   disposePreview3DRenderer,
   renderTransitionFrame,
@@ -155,6 +156,7 @@ import {
 } from "./preview/index";
 import { preloadVrRuntimeForProject } from "@openreel/core/video/vr-runtime-loader";
 import { displayLayoutWidth, normalizeSequencePar, snapshotInDisplaySpace, withDisplaySpace } from "@openreel/core/video/sequence-par";
+import { blendPlaybackTransitions, type PlaybackLayer } from "./preview/playback-transitions";
 import { snapCanvasPosition } from "./preview/canvas-snapping";
 import { textSelectionLayout } from "./preview/text-selection-layout";
 import { previewFrameSize as fitPreviewFrame, previewViewportSize } from "./preview/preview-frame-layout";
@@ -4045,6 +4047,22 @@ export const Preview: React.FC = () => {
         return { canUse: false, clips: [] };
       }
 
+      // The video element can only draw the two transition inputs. A still
+      // visible through the cut also needs the per-track compositor.
+      if (imageClips.length) {
+        const bridge = getTransitionBridge();
+        for (const track of tracks) {
+          if (track.hidden) continue;
+          for (const transition of bridge.getTransitionsForTrack(track.id)) {
+            const clip = clipById.get(transition.clipAId);
+            const window = clip && bridge.getTransitionWindow(transition, clip);
+            if (window && window.end > startPosition && imageClips.some(({ clip: still }) =>
+              still.startTime < window.end && still.startTime + still.duration > window.start,
+            )) return { canUse: false, clips: [] };
+          }
+        }
+      }
+
       return { canUse: true, clips: allVideoClips, imageClips };
     },
     [
@@ -4054,6 +4072,7 @@ export const Preview: React.FC = () => {
       allShapeClips,
       getResolvedClipAudioEffects,
       clipMasksById,
+      clipById,
       mediaClipHasAudio,
     ],
   );
@@ -5732,24 +5751,6 @@ export const Preview: React.FC = () => {
         layers.set(clip.id, resources);
       });
     };
-    const warmLayerInFlight = new Set<string>();
-    const keepLayersWarm = (
-      activeClips: ReadonlyArray<{ clip: Clip }>,
-      skip: ReadonlySet<string>,
-      playhead: number,
-    ) => {
-      for (const { clip } of activeClips) {
-        if (skip.has(clip.id) || warmLayerInFlight.has(clip.id) || !mediaClipHasVisual(clip)) continue;
-        const resources = layers.get(clip.id);
-        if (!resources) continue;
-        const localTime = getSpeedEngine().getSourceTimeAtPlaybackTime(clip.id, playhead - clip.startTime);
-        const sourceTime = Math.max(clip.inPoint, Math.min(clip.outPoint, (clip.inPoint || 0) + localTime));
-        warmLayerInFlight.add(clip.id);
-        void withDecodeDeadline(resources.sink.getCanvas(sourceTime))
-          .catch(() => undefined)
-          .finally(() => warmLayerInFlight.delete(clip.id));
-      }
-    };
     const warmedTransitions = new Set<string>();
     const planLookahead = createLookaheadPlanner();
     const warmUpcomingClips = (time: number) => {
@@ -6039,6 +6040,13 @@ export const Preview: React.FC = () => {
         previousFramePlayhead = currentPlayhead;
         frameStage = "start";
 
+        const cleanups: Array<() => void> = [];
+        let finished = false;
+        const releaseAfterPaint = (cleanup: () => void) => {
+          // A decoder may resolve after another layer failed.
+          if (finished) cleanup();
+          else cleanups.push(cleanup);
+        };
         try {
           if (currentPlayhead >= actualEndTime) {
             isProcessingFrame = false;
@@ -6112,6 +6120,20 @@ export const Preview: React.FC = () => {
           }
 
           const activeClips = findAllClipsAtTime(currentPlayhead);
+          const transitions = getTransitionsAtTime(
+            currentPlayhead, timelineTracksRef.current, mediaClipHasVisual, clipById,
+          );
+          const activeClipIds = new Set(activeClips.map(({ clip }) => clip.id));
+          // A centred transition needs the incoming frame before the cut, and
+          // the outgoing frame afterwards. Decode all layers together, once.
+          for (const { trackIndex, clipA, clipB } of transitions) {
+            const track = timelineTracksRef.current[trackIndex];
+            for (const clip of [clipA, clipB]) {
+              if (!clip || activeClipIds.has(clip.id)) continue;
+              activeClips.push({ clip, track, trackIndex });
+              activeClipIds.add(clip.id);
+            }
+          }
           const activeTextClips = getActiveTextClips(
             allTextClipsRef.current,
             currentPlayhead,
@@ -6196,7 +6218,10 @@ export const Preview: React.FC = () => {
             const media = getMediaItem(clip.mediaId);
             return media?.type === "video" && frameConformFor(media) !== null;
           });
-          if (hasActiveCompound || hasActiveConformClip) {
+          const maskedTransition = transitions.some(({ clipA, clipB }) =>
+            clipMasksById.has(clipA.id) || (clipB && clipMasksById.has(clipB.id)),
+          );
+          if (hasActiveCompound || hasActiveConformClip || maskedTransition) {
             await renderFrameDirectlyRef.current(currentPlayhead);
             finishLiveFrame(currentPlayhead, liveFrame);
             return;
@@ -6208,215 +6233,7 @@ export const Preview: React.FC = () => {
           if (!isActive) return;
           tracePlaybackStage("frame:open-decoders", openAt, currentPlayhead);
           warmUpcomingClips(currentPlayhead);
-          frameStage = "transition-or-decode";
 
-          // Active transition takes over the whole frame: decode both clips
-          // (one will be outside its visible window — its sink will clamp to
-          // the nearest edge frame) and blend them. Overlays still render on
-          // top below.
-          const transitionInfoMulti = getTransitionAtTime(
-            currentPlayhead,
-            timelineTracksRef.current,
-            mediaClipHasVisual,
-            clipById,
-          );
-
-          if (transitionInfoMulti) {
-            const tracks = timelineTracksRef.current;
-            const findClipById = (id: string) => {
-              const clip = clipById.get(id);
-              if (!clip) return null;
-              const trackIndex = tracks.findIndex(track => track.id === clip.trackId);
-              return trackIndex < 0 ? null : { clip, trackIndex };
-            };
-
-            // A transition frame composites only the two transitioning clips, so the other layers' decoders are not asked
-            // for a frame for the whole transition. A sequential decoder (the desktop ProRes stream, a long-GOP decode)
-            // that is not read for a second falls out of its read-ahead window and restarts with a seek the moment the
-            // transition ends: a 0.5 s stall. Keep each such layer reading in step with the playhead, off the frame's
-            // critical path and one request at a time per layer.
-            keepLayersWarm(
-              activeClips,
-              new Set([transitionInfoMulti.clipA.id, transitionInfoMulti.clipB?.id].filter((id): id is string => Boolean(id))),
-              currentPlayhead,
-            );
-
-            const aLookup = findClipById(transitionInfoMulti.clipA.id);
-            const bLookup = transitionInfoMulti.clipB
-              ? findClipById(transitionInfoMulti.clipB.id)
-              : null;
-
-            if (aLookup && (!transitionInfoMulti.clipB || bLookup)) {
-              const lookups = bLookup ? [aLookup, bLookup] : [aLookup];
-              const trOpenAt = performance.now();
-              await openClipResources(lookups.map((lookup) => ({ clip: lookup.clip, trackIndex: lookup.trackIndex })));
-              if (!isActive) return;
-              tracePlaybackStage("transition:open-decoders", trOpenAt, currentPlayhead);
-
-              const decodeClipFrameForTransition = async (
-                clip: (typeof tracks)[0]["clips"][0],
-              ): Promise<HTMLCanvasElement | OffscreenCanvas | null> => {
-                const resources = layers.get(clip.id);
-                if (!resources) return null;
-                const speedEngine = getSpeedEngine();
-                const localTime = currentPlayhead - clip.startTime;
-                const adjustedLocalTime =
-                  speedEngine.getSourceTimeAtPlaybackTime(clip.id, localTime);
-                const sourceTime = Math.max(
-                  clip.inPoint,
-                  Math.min(
-                    clip.outPoint,
-                    (clip.inPoint || 0) + adjustedLocalTime,
-                  ),
-                );
-                try {
-                  const result = await withDecodeDeadline(resources.sink.getCanvas(sourceTime));
-                  if (!result?.canvas) return null;
-                  return result.canvas;
-                } catch (error) {
-                  if (error instanceof FrameDecodeTimeoutError && layers.get(clip.id) === resources) {
-                    try {
-                      resources.input[Symbol.dispose]?.();
-                    } catch {
-                      // Already closed.
-                    }
-                    layers.delete(clip.id);
-                  }
-                  console.warn(
-                    `[Preview] Transition decode failed for clip ${clip.id}:`,
-                    error,
-                  );
-                  return null;
-                }
-              };
-
-              frameStage = "transition-decode";
-              const trDecodeAt = performance.now();
-              const [clipAFrame, clipBFrame] = await Promise.all([
-                decodeClipFrameForTransition(aLookup.clip),
-                bLookup
-                  ? decodeClipFrameForTransition(bLookup.clip)
-                  : Promise.resolve(null),
-              ]);
-              tracePlaybackStage("transition:decode", trDecodeAt, currentPlayhead);
-
-              frameStage = "transition-effects";
-              const trPrepareAt = performance.now();
-              const preparedA = clipAFrame ? await preparePreviewFrame(
-                aLookup.clip.id, clipAFrame, false, true, { clip: aLookup.clip, time: currentPlayhead },
-              ) : null;
-              const preparedB = clipBFrame && bLookup ? await preparePreviewFrame(
-                bLookup.clip.id, clipBFrame, false, true, { clip: bLookup.clip, time: currentPlayhead },
-              ) : null;
-              tracePlaybackStage("transition:prepare-effects", trPrepareAt, currentPlayhead);
-              const sampledA = preparedA?.frame ?? clipAFrame;
-              const sampledB = preparedB?.frame ?? clipBFrame;
-              const blank = transitionInfoMulti.clipB
-                ? null
-                : createTransparentCanvasSource(canvas.width, canvas.height);
-              const outgoing =
-                transitionInfoMulti.clipB || transitionInfoMulti.edge !== "in"
-                  ? sampledA
-                  : blank;
-              const incoming = transitionInfoMulti.clipB
-                ? sampledB
-                : transitionInfoMulti.edge === "in"
-                  ? sampledA
-                  : blank;
-
-              if (outgoing && incoming) {
-                try {
-                  frameStage = "transition-render";
-                  const trRenderAt = performance.now();
-                  const blended = await renderTransitionCanvas(
-                    transitionInfoMulti,
-                    outgoing,
-                    incoming,
-                  );
-                  tracePlaybackStage("transition:render", trRenderAt, currentPlayhead);
-                  frameStage = "transition-present";
-
-                  fillPreviewBackground(
-                    ctx,
-                    playheadPositionRef.current,
-                    canvas.width,
-                    canvas.height,
-                  );
-                  ctx.drawImage(blended, 0, 0, canvas.width, canvas.height);
-
-                  const transitionSubjectFrame = hasBehindSubjectText(
-                    activeTextClips,
-                  )
-                    ? await captureSubjectFrame(
-                        ctx,
-                        canvas.width,
-                        canvas.height,
-                      )
-                    : null;
-                  try {
-                    for (const shapeClip of activeShapeClips) {
-                      await renderShapeClipWithEffects(
-                        ctx,
-                        shapeClip,
-                        canvas.width,
-                        canvas.height,
-                        currentPlayhead,
-                      );
-                    }
-                    for (const textClip of activeTextClips) {
-                      await renderTextClipWithSubjectMask(
-                        ctx,
-                        textClip,
-                        canvas.width,
-                        canvas.height,
-                        currentPlayhead,
-                        transitionSubjectFrame,
-                        true,
-                        getBehindSubjectStreamId(
-                          timelineTracksRef.current,
-                          currentPlayhead,
-                          getMediaItem,
-                        ),
-                      );
-                    }
-                  } finally {
-                    transitionSubjectFrame?.close();
-                  }
-                  const activeSubtitlesTr = getActiveSubtitles(
-                    allSubtitlesRef.current,
-                    currentPlayhead,
-                  );
-                  for (const subtitle of activeSubtitlesTr) {
-                    renderSubtitleToCanvas(
-                      ctx,
-                      subtitle,
-                      canvas.width,
-                      canvas.height,
-                      currentPlayhead,
-                    );
-                  }
-
-                  mainCtx.drawImage(offscreenCanvasRef.current!, 0, 0);
-
-                  finishLiveFrame(currentPlayhead, liveFrame);
-                  return;
-                } catch (error) {
-                  console.warn(
-                    "[Preview] Transition render failed, falling back to normal compositing:",
-                    error,
-                  );
-                } finally {
-                  preparedA?.cleanup();
-                  preparedB?.cleanup();
-                }
-              } else {
-                preparedA?.cleanup();
-                preparedB?.cleanup();
-              }
-            }
-          }
-
-          const activeClipIds = new Set(activeClips.map((c) => c.clip.id));
           for (const [clipId, resources] of layers) {
             if (!activeClipIds.has(clipId)) {
               resources.input[Symbol.dispose]?.();
@@ -6431,21 +6248,8 @@ export const Preview: React.FC = () => {
           const useGPUFrames =
             rendererRef.current?.type === "webgpu" && !activeTextNeedsSubject;
 
-          const imageClipFrames: Array<{
-            clip: (typeof sortedClips)[0]["clip"];
-            transform: ClipTransform;
-            frame: ImageBitmap;
-            cleanup: () => void;
-          }> = [];
-
-          const videoClipPromises: Array<
-            Promise<{
-              clip: (typeof sortedClips)[0]["clip"];
-              transform: ClipTransform;
-              frame: ImageBitmap | HTMLCanvasElement | OffscreenCanvas;
-              cleanup: () => void;
-            } | null>
-          > = [];
+          const imageClipFrames: PlaybackLayer[] = [];
+          const videoClipPromises: Array<Promise<PlaybackLayer | null>> = [];
 
           for (const { clip } of sortedClips) {
             if (!isActive) continue;
@@ -6521,9 +6325,8 @@ export const Preview: React.FC = () => {
                   if (processed !== cachedBitmap) processed.close();
                   continue;
                 }
-                imageClipFrames.push({ clip, transform, frame: processed, cleanup: () => {
-                  if (processed !== cachedBitmap) processed.close();
-                } });
+                if (processed !== cachedBitmap) releaseAfterPaint(() => processed.close());
+                imageClipFrames.push({ clip, transform, frame: processed });
               }
               continue;
             }
@@ -6560,6 +6363,8 @@ export const Preview: React.FC = () => {
                       false,
                       { clip, time: currentPlayhead },
                     );
+                    releaseAfterPaint(preparedFrame.cleanup);
+                    if (!isActive || finished) return null;
                     tracePlaybackStage("layer:prepare-effects", prepareAt, currentPlayhead);
 
                     const stabilizedTransform = applyStabilizationTransform(
@@ -6576,7 +6381,6 @@ export const Preview: React.FC = () => {
                       clip,
                       transform: stabilizedTransform,
                       frame: preparedFrame.frame,
-                      cleanup: preparedFrame.cleanup,
                     };
                   }
                 } catch (error) {
@@ -6612,13 +6416,24 @@ export const Preview: React.FC = () => {
           const decodeFramesAt = performance.now();
           const videoFrameResults = await Promise.all(videoClipPromises);
           tracePlaybackStage("frame:decode-frames", decodeFramesAt, currentPlayhead);
-          frameStage = "composite";
-          const compositeAt = performance.now();
+          if (!isActive) return;
           const validVideoFrames = videoFrameResults.filter(
             (f): f is NonNullable<typeof f> => f !== null,
           );
-
-          const validFrames = [...imageClipFrames, ...validVideoFrames];
+          let validFrames = [...imageClipFrames, ...validVideoFrames];
+          if (transitions.length) {
+            frameStage = "transition-render";
+            const transitionAt = performance.now();
+            validFrames = await blendPlaybackTransitions(
+              validFrames, transitions, currentPlayhead,
+              () => createTransparentCanvasSource(canvas.width, canvas.height),
+              releaseAfterPaint,
+            );
+            if (!isActive) return;
+            tracePlaybackStage("transition:render", transitionAt, currentPlayhead);
+          }
+          frameStage = "composite";
+          const compositeAt = performance.now();
 
           if (
             validFrames.length > 0 ||
@@ -6672,7 +6487,6 @@ export const Preview: React.FC = () => {
 
             if (useGPU) {
               const gpuLayers: GPULayer[] = [];
-              const tempBitmaps: ImageBitmap[] = [];
 
               for (const { originalIndex } of allRenderableTracks) {
                 const trackFrames = validFrames.filter(
@@ -6687,7 +6501,7 @@ export const Preview: React.FC = () => {
                     });
                   } else {
                     const bitmap = await createImageBitmap(frame);
-                    tempBitmaps.push(bitmap);
+                    releaseAfterPaint(() => bitmap.close());
                     gpuLayers.push({ bitmap, transform });
                   }
                 }
@@ -6714,10 +6528,6 @@ export const Preview: React.FC = () => {
                     );
                   }
                 }
-              }
-
-              for (const bitmap of tempBitmaps) {
-                bitmap.close();
               }
             } else {
               let subjectFrame: ImageBitmap | null = null;
@@ -6787,10 +6597,7 @@ export const Preview: React.FC = () => {
               subjectFrame?.close();
             }
 
-            for (const frame of validFrames) {
-              frame.cleanup();
-            }
-
+            if (!isActive) return;
             const activeSubtitles = getActiveSubtitles(
               allSubtitlesRef.current,
               currentPlayhead,
@@ -6845,6 +6652,9 @@ export const Preview: React.FC = () => {
           console.error("[Preview] Multi-track frame error:", error);
           cleanupPlaybackResources();
           pause();
+        } finally {
+          finished = true;
+          for (const cleanup of cleanups) cleanup();
         }
       };
 

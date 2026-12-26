@@ -9,7 +9,7 @@ vi.mock("@openreel/core", async () => ({
   ...await vi.importActual<typeof import("@openreel/core")>("@openreel/core"),
   getBackgroundRemovalEngine: () => null,
 }));
-import { renderOverlayLayerWithEffects } from "./frame-processing";
+import { preparePreviewFrame, renderOverlayLayerWithEffects } from "./frame-processing";
 
 const clip = { id: "overlay", startTime: 10, effects: [] as Effect[], keyframes: [
   { id: "start", property: "blur", time: 0, value: 20, easing: "linear" as const },
@@ -71,5 +71,28 @@ describe("animated overlay frame processing", () => {
     // Bypassed blur stays bypassed; the shader still renders in its original order.
     expect(mocks.processEffectList).toHaveBeenCalledWith(source, [effects[0], { ...effects[1], params: { radius: 10, preserve: 4 } }]);
     expect(effects[1].params.radius).toBe(7);
+  });
+});
+
+describe("opaque playback input", () => {
+  it.each([false, true, undefined])("uses the decoder's alpha setting (%s) to choose the glow path", async alpha => {
+    const effect: Effect = { id: "glow", type: "glow", enabled: true, params: { radius: 10 } };
+    mocks.getEffects.mockReturnValue([effect]);
+    mocks.processEffects.mockResolvedValue({ image: output });
+    Object.defineProperty(layerCanvas, "getContext", {
+      value: () => alpha === undefined ? {} : { getContextAttributes: () => ({ alpha }) },
+    });
+    const prepared = await preparePreviewFrame(clip.id, layerCanvas, true, false, {
+      clip: { ...clip, effects: [effect], keyframes: [] }, time: 11,
+    });
+    if (alpha === false) {
+      expect(mocks.processEffects).toHaveBeenCalledWith(clip.id, source, true);
+    } else {
+      expect(mocks.processEffects).toHaveBeenCalledWith(clip.id, source);
+    }
+    expect(prepared.frame).toBe(output);
+    prepared.cleanup();
+    expect(output.close).toHaveBeenCalledOnce();
+    expect(source.close).toHaveBeenCalledOnce();
   });
 });

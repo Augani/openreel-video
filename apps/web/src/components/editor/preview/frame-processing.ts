@@ -95,7 +95,12 @@ export const preparePreviewFrame = async (
       }
     }
 
-    processedFrame = await applyEffectsToFrame(clipId, frameBitmap, effectFrame);
+    // Decoder canvases with alpha disabled are known opaque without reading any pixels.
+    const opaque = effectFrame && !allowCanvasByRef && frameCanvas instanceof HTMLCanvasElement &&
+      frameCanvas.getContext("2d")?.getContextAttributes?.().alpha === false;
+    processedFrame = await applyEffectsToFrame(
+      clipId, frameBitmap, opaque ? { ...effectFrame, opaquePlaybackSource: frameBitmap } : effectFrame,
+    );
     if (processedFrame === frameBitmap) {
       return {
         frame: frameBitmap,
