@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,10 +83,12 @@ const twoPassArgs = {
   audioChannels: 2,
 };
 
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
-};
 const passDirs = (): string[] => readdirSync(h.tempRoot).filter((name) => name.startsWith("openreel-2pass-"));
+
+// Terminal events start asynchronous removal. The number of event-loop turns
+// says nothing about when the filesystem actually finishes that work.
+const expectPassDirRemoved = () =>
+  vi.waitFor(() => expect(passDirs()).toHaveLength(0), { interval: 10, timeout: 2000 });
 
 beforeEach(() => {
   h.tempRoot = mkdtempSync(join(tmpdir(), "openreel-2pass-ipc-"));
@@ -95,7 +97,8 @@ beforeEach(() => {
   h.freeBytes = Number.MAX_SAFE_INTEGER;
   h.statfsFails = false;
 });
-afterAll(() => {
+afterEach(() => {
+  cancelAllExports();
   rmSync(h.tempRoot, { recursive: true, force: true });
 });
 
@@ -126,17 +129,17 @@ describe("two-pass export IPC cleanup", () => {
     await writeAudioWav({ jobId, wav: new ArrayBuffer(4) });
     expect(h.jobs[0].args.passDir && existsSync(h.jobs[0].args.passDir)).toBe(true);
     h.jobs[0].onError("ffmpeg exploded");
-    await flush();
-    expect(passDirs()).toHaveLength(0);
+    await expectPassDirRemoved();
     expect(h.ports[0].postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "error", message: "ffmpeg exploded" }));
   });
 
   it("a finished job removes the pass directory", async () => {
     const { jobId } = await startExport(wc, twoPassArgs);
     await writeAudioWav({ jobId, wav: new ArrayBuffer(4) });
+    expect(passDirs()).toHaveLength(1);
     h.jobs[0].onDone();
-    await flush();
-    expect(passDirs()).toHaveLength(0);
+    await expectPassDirRemoved();
+    expect(h.ports[0].postMessage).toHaveBeenCalledWith({ type: "done" });
   });
 });
 
