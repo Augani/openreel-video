@@ -25,3 +25,34 @@ export function takeNextImportBatch<Owner>(pending: PendingImportBatch<Owner>[],
   }
   return null;
 }
+
+// A project can be reopened with the same ID but a different action executor.
+// Keep the wait local to that editor session, including adjacent queued batches.
+const importing = new WeakMap<object, {
+  pending: number;
+  success: boolean;
+  done: Promise<boolean>;
+  resolve: (ok: boolean) => void;
+}>();
+
+export function beginMediaBatch(executor: object): (ok: boolean) => void {
+  let batch = importing.get(executor);
+  if (!batch) {
+    let resolve!: (ok: boolean) => void;
+    const done = new Promise<boolean>((finish) => { resolve = finish; });
+    batch = { pending: 0, success: true, done, resolve };
+    importing.set(executor, batch);
+  }
+  batch.pending++;
+  return (ok) => {
+    batch.success &&= ok;
+    if (--batch.pending === 0) {
+      importing.delete(executor);
+      batch.resolve(batch.success);
+    }
+  };
+}
+
+export function pendingMediaBatch(executor: object): Promise<boolean> | undefined {
+  return importing.get(executor)?.done;
+}

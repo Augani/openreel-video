@@ -38,6 +38,19 @@ describe("ChatComposer connection state", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("only clears an accepted draft and preserves typing during a slow first send", () => {
+    connect(true);
+    const send = vi.fn();
+    const setText = vi.fn();
+    useChatStore.setState({ send } as never);
+    render(<ChatComposer text="Title" onTextChange={setText} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(setText).not.toHaveBeenCalled();
+    send.mock.calls[0][1]();
+    expect(setText.mock.calls[0][0]("Title")).toBe("");
+    expect(setText.mock.calls[0][0]("Second request")).toBe("Second request");
+  });
+
   it("enables chips and Send, and submits on Enter, once a model is connected", () => {
     connect(true);
     const send = vi.fn();
@@ -48,6 +61,6 @@ describe("ChatComposer connection state", () => {
     expect(sendButton).toBeEnabled();
     expect(sendButton).toHaveAttribute("title", "Send");
     fireEvent.keyDown(screen.getByLabelText("AI edit request"), { key: "Enter" });
-    expect(send).toHaveBeenCalledWith("Add captions");
+    expect(send).toHaveBeenCalledWith("Add captions", expect.any(Function));
   });
 });
