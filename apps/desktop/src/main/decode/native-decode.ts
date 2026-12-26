@@ -119,6 +119,7 @@ export function outputHeight(width: number, sourceWidth: number, sourceHeight: n
 
 export interface DecodeArgsInput {
   srcPath: string;
+  codec?: string;
   startFrame: number;
   frameRate: number;
   width: number;
@@ -141,10 +142,16 @@ export function buildDecodeArgs(input: DecodeArgsInput): string[] {
   const args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-noautorotate"];
   // Seek a quarter frame early: the first frame with pts >= seek point is exactly startFrame.
   if (input.startFrame > 0) args.push("-ss", ((input.startFrame - 0.25) / input.frameRate).toFixed(6));
+  // ProRes frames are independent. Frame threading decodes several unwanted
+  // pictures before returning a seek. Parallelize slices within one frame and
+  // keep the scaler and raw output from each creating a full set of workers.
+  const previewProRes = input.quality === "preview" && input.codec === "prores";
+  if (previewProRes) args.push("-threads", "4", "-filter_threads", "2", "-thread_type", "slice");
   args.push("-i", input.srcPath, "-map", "0:v:0", "-an", "-sn", "-dn");
   const turn = rotationFilters(input.rotation ?? 0);
   const scale = [`scale=${input.width}:${input.height}`, `flags=${input.quality === "full" ? "bicubic+accurate_rnd+full_chroma_int" : "fast_bilinear"}`, `in_color_matrix=${input.matrix}`];
   args.push("-vf", [...turn, scale.join(":")].join(","), "-pix_fmt", input.bitDepth === 16 ? "rgba64le" : "rgba", "-fps_mode", "passthrough");
+  if (previewProRes) args.push("-threads", "1");
   if (input.maxFrames) args.push("-frames:v", String(input.maxFrames));
   args.push("-f", "rawvideo", "-");
   return args;
@@ -418,6 +425,7 @@ export class NativeDecodeService {
     const { probe } = source;
     const args = buildDecodeArgs({
       srcPath,
+      codec: probe.codec,
       startFrame,
       frameRate: probe.frameRate,
       width,

@@ -54,6 +54,25 @@ describe("native decode maths", () => {
     expect(full.join(" ")).not.toContain("rgba64le");
   });
 
+  it("uses slice threading only for ProRes preview and keeps export settings intact", () => {
+    const input = {
+      srcPath: "/a/b.mov", startFrame: 12, frameRate: 24, width: 640, height: 360,
+      sourceWidth: 1920, sourceHeight: 1080, matrix: "bt709" as const,
+    };
+    const preview = buildDecodeArgs({ ...input, quality: "preview", codec: "prores" });
+    const before = preview.slice(0, preview.indexOf("-i"));
+    const after = preview.slice(preview.indexOf("-i") + 2);
+    expect(before[before.indexOf("-thread_type") + 1]).toBe("slice");
+    expect(before[before.indexOf("-threads") + 1]).toBe("4");
+    expect(after[after.indexOf("-threads") + 1]).toBe("1");
+    expect(buildDecodeArgs({ ...input, quality: "preview", codec: "h264" })).toEqual(
+      buildDecodeArgs({ ...input, quality: "preview" }),
+    );
+    expect(buildDecodeArgs({ ...input, quality: "full", codec: "prores" })).toEqual(
+      buildDecodeArgs({ ...input, quality: "full" }),
+    );
+  });
+
   it("decodes to 16-bit rgba64le when the HDR working mode asks for exact code values", () => {
     const args = buildDecodeArgs({ srcPath: "/a/b.mov", frameRate: 24, width: 640, height: 360, sourceWidth: 1920, sourceHeight: 1080, matrix: "bt2020", startFrame: 0, quality: "full", bitDepth: 16 });
     expect(args.join(" ")).toContain("-pix_fmt rgba64le");
@@ -178,6 +197,25 @@ d("NativeDecodeService (real ffmpeg, ProRes fixtures)", () => {
       expect(maxDiff(frame!.rgba, referenceFrame(prores, index))).toBeLessThanOrEqual(1);
     }
     service.dispose();
+  });
+
+  it("returns the same preview bytes as a standard ProRes seek, including alpha", async () => {
+    const service = new NativeDecodeService();
+    try {
+      for (const file of [prores, proresHq4444]) {
+        const probe = (await service.probe(file))!;
+        const frame = await service.getFrame(file, 1, { width: W / 2, quality: "preview" });
+        const reference = execFileSync(ffmpegBin!, buildDecodeArgs({
+          srcPath: file, startFrame: FPS, frameRate: FPS, width: W / 2, height: H / 2,
+          sourceWidth: W, sourceHeight: H, quality: "preview", matrix: "bt709", maxFrames: 1,
+        }), { maxBuffer: W * H * 4 });
+        expect(probe.codec).toBe("prores");
+        expect(frame?.frameIndex).toBe(FPS);
+        expect(maxDiff(frame!.rgba, reference)).toBe(0);
+      }
+    } finally {
+      service.dispose();
+    }
   });
 
   it("decodes 16-bit frames (8 bytes a pixel) whose high bytes equal the 8-bit decode, cached apart from 8-bit", async () => {
