@@ -341,3 +341,75 @@ describe("caching the first visit", () => {
     expect(fetchAsset).toHaveBeenCalledOnce();
   });
 });
+
+describe("handing off a versioned editor shell", () => {
+  const version = "81e4f07af2351234";
+  const entry = "/assets/index-f5ad2d65.js";
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.stubEnv("OPENREEL_SW_REVISION", version);
+    const script = document.createElement("script");
+    script.dataset.openreelEntry = "";
+    script.setAttribute("src", entry);
+    document.head.appendChild(script);
+  });
+
+  afterEach(() => {
+    document.querySelector("script[data-openreel-entry]")?.remove();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function startUpgrade() {
+    const { worker } = setup(true);
+    worker.controller = { scriptURL: location.origin + "/sw.js?v=aaaaaaaaaaaaaaaa", postMessage: vi.fn() };
+    const match = vi.fn();
+    vi.stubGlobal("caches", { match });
+    const { confirmEditorStartup } = await import("./cache-initial-assets");
+    const { registerServiceWorker: start } = await import("./service-worker");
+    const registration = start();
+    return { worker, match, confirmEditorStartup, registration };
+  }
+
+  it("leaves the old controller in charge until the new entry is saved", async () => {
+    const { worker, match, confirmEditorStartup, registration } = await startUpgrade();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(match).not.toHaveBeenCalled();
+    expect(worker.register).not.toHaveBeenCalled();
+    match.mockResolvedValueOnce(new Response("<title>old</title>"))
+      .mockResolvedValueOnce(new Response(`<script data-openreel-entry src="${entry}"></script>`));
+    confirmEditorStartup();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(worker.register).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    await registration;
+    expect(match).toHaveBeenCalledTimes(2);
+    expect(match).toHaveBeenCalledWith("/", { cacheName: "openreel-static-v2" });
+    expect(worker.register).toHaveBeenCalledWith("/sw.js?v=" + version, { scope: "/" });
+  });
+
+  it.each(["unfinished", "blocked", "unavailable"] as const)("bounds the wait when startup is %s", async reason => {
+    const { worker, match, confirmEditorStartup, registration } = await startUpgrade();
+    if (reason === "blocked") match.mockReturnValue(new Promise(() => {}));
+    if (reason === "unavailable") match.mockRejectedValue(new Error("storage disabled"));
+    if (reason !== "unfinished") confirmEditorStartup();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await registration;
+    expect(worker.register).toHaveBeenCalledTimes(1);
+    expect(match).toHaveBeenCalledTimes(reason === "unfinished" ? 0 : 1);
+  });
+
+  it("does not replace a third version that won the race", async () => {
+    const { worker, registration } = await startUpgrade();
+    worker.controller = { scriptURL: location.origin + "/sw.js?v=bbbbbbbbbbbbbbbb" };
+    worker.dispatchEvent(new Event("controllerchange"));
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(registration).resolves.toBeNull();
+    expect(worker.register).not.toHaveBeenCalled();
+  });
+});

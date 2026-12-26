@@ -10,6 +10,40 @@ export function confirmEditorStartup(): void {
   navigator.serviceWorker?.controller?.postMessage({ type: "EDITOR_READY" });
 }
 
+// A previous versioned worker owns the pending HTML for this navigation.
+// Let it receive EDITOR_READY and commit the matching shell before replacing
+// it. Only registration waits, never the editor. Cap this even if the editor
+// failed to load or the browser never resolves a Cache Storage operation.
+async function waitForSavedShell(owner: ServiceWorker): Promise<void> {
+  if (location.search || !["/", "/index.html"].includes(location.pathname)) return;
+  const entry = document.querySelector("script[data-openreel-entry]")?.getAttribute("src");
+  if (!entry || !/^\/assets\/index-[\w-]+\.js$/.test(entry)) return;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  async function check() {
+    let reads = 0;
+    while (!stopped && navigator.serviceWorker.controller === owner) {
+      if (editorStarted) {
+        const saved = await caches.match("/", { cacheName: "openreel-static-v2" });
+        if ((await saved?.text())?.includes(`src="${entry}"`)) return;
+        if (++reads >= 10) return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+  }
+  try {
+    await Promise.race([
+      check(),
+      new Promise(resolve => { timer = setTimeout(resolve, 15_000); }),
+    ]);
+  } catch {
+    // Registration still works if the browser denies access to storage.
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
+  }
+}
+
 /**
  * A replaced worker can deliver a response and stop before saving it. Collect
  * the old worker's resource timings during registration, including entries
@@ -18,7 +52,8 @@ export function confirmEditorStartup(): void {
 export function watchInitialAssets(script: string): { stop: () => void; waitForQuiet?: () => Promise<void> } {
   const workers = navigator.serviceWorker;
   const expected = new URL(script, location.origin).href;
-  let prior = workers.controller;
+  const owner = workers.controller;
+  let prior = owner;
   if (prior?.scriptURL === expected) return { stop: () => {} };
 
   const early: PerformanceEntry[] = [];
@@ -61,6 +96,10 @@ export function watchInitialAssets(script: string): { stop: () => void; waitForQ
   // burst can leave the replacement installed but waiting. Reuse the timing
   // observer. Never delay the editor, and cap the wait on busy pages.
   async function waitForQuiet() {
+    if (owner?.scriptURL?.startsWith(location.origin + "/sw.js?v=")) {
+      await waitForSavedShell(owner);
+      return;
+    }
     for (let n = 0; n < 10; n++) {
       const count = early.length;
       await new Promise(resolve => setTimeout(resolve, 200));

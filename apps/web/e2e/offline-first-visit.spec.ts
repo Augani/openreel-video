@@ -183,6 +183,60 @@ test("the first visit from a legacy worker uses the confirmed timeline offline",
   await expect(ruler).toBeVisible();
 });
 
+test("a versioned worker can finish saving its editor before the next one takes control", async ({ page, context }) => {
+  const dist = process.env.OPENREEL_E2E_DIST;
+  test.skip(!dist, "Only a production build installs the service worker.");
+  const revision = createHash("sha256").update(readFileSync(join(dist!, "sw.js"))).digest("hex").slice(0, 16);
+  const previous = "/sw.js?v=0000000000000000";
+  await page.goto("/manifest.json");
+  await page.evaluate(async script => {
+    await navigator.serviceWorker.register(script, { scope: "/" });
+    await navigator.serviceWorker.ready;
+  }, previous);
+  await page.waitForFunction(script => navigator.serviceWorker.controller?.scriptURL === location.origin + script, previous);
+  await page.evaluate(async () => {
+    const shell = await caches.open("openreel-static-v2");
+    await shell.put("/", new Response("<title>Previous editor</title>", {
+      headers: { "Content-Type": "text/html", Date: new Date(0).toUTCString() },
+    }));
+  });
+
+  // Only the worker that served the navigation has the pending HTML. Keep
+  // the editor's ready message in flight until startup requests have settled.
+  await page.addInitScript(() => {
+    localStorage.setItem("openreel-onboarding-complete", "true");
+    localStorage.setItem("openreel-mograph-tour-complete", "true");
+    ServiceWorker.prototype.postMessage = new Proxy(ServiceWorker.prototype.postMessage, {
+      apply(send, target, args) {
+        if (args[0]?.type !== "EDITOR_READY") return Reflect.apply(send, target, args);
+        document.documentElement.dataset.readyController = target.scriptURL;
+        window.addEventListener("release-ready", () => Reflect.apply(send, target, args), { once: true });
+      },
+    });
+  });
+  await page.route("**/*", route => route.continue());
+  const online = await page.goto("/");
+  expect(online?.fromServiceWorker()).toBe(true);
+  const create = page.getByRole("button", { name: "Create Horizontal project" });
+  const ruler = page.locator("[data-timeline-ruler]").first();
+  await create.click();
+  await expect(ruler).toBeVisible();
+  const entry = await page.locator("script[data-openreel-entry]").getAttribute("src");
+  expect(entry).toMatch(/^\/assets\/index-/);
+  await page.waitForLoadState("networkidle");
+  const owner = new URL(previous, page.url()).href;
+  expect(await page.evaluate(() => document.documentElement.dataset.readyController)).toBe(owner);
+  expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(owner);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-ready")));
+  await page.waitForFunction(script => navigator.serviceWorker.controller?.scriptURL === location.origin + script, "/sw.js?v=" + revision);
+  await context.setOffline(true);
+  const offline = await page.goto("/");
+  expect(offline?.fromServiceWorker()).toBe(true);
+  await expect(page.locator("script[data-openreel-entry]")).toHaveAttribute("src", entry!);
+  await create.click();
+  await expect(ruler).toBeVisible();
+});
+
 test("the first visit after a worker handoff restores a missed timeline module", async ({ page, context }) => {
   const dist = process.env.OPENREEL_E2E_DIST;
   test.skip(!dist, "Only a production build installs the service worker.");

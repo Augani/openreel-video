@@ -70,13 +70,16 @@ class ServiceWorkerManager {
       const revision = import.meta.env.OPENREEL_SW_REVISION;
       const script = revision ? `/sw.js?v=${revision}` : "/sw.js";
       const legacy = location.origin + "/sw.js";
-      const upgradingLegacy = revision && navigator.serviceWorker.controller?.scriptURL === legacy;
+      const previous = navigator.serviceWorker.controller?.scriptURL;
+      const upgradingLegacy = revision && previous === legacy;
+      const changingRevision = revision && previous?.startsWith(legacy + "?v=") &&
+        previous !== location.origin + script;
       const initial = watchInitialAssets(script);
       stopWatching = initial.stop;
-      if (upgradingLegacy) {
+      if (upgradingLegacy || changingRevision) {
         await initial.waitForQuiet?.();
         const active = navigator.serviceWorker.controller?.scriptURL;
-        if (active && active !== legacy && active !== location.origin + script) {
+        if (active && active !== previous && active !== location.origin + script) {
           stopWatching();
           return null;
         }
