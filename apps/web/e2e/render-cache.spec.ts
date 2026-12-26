@@ -47,6 +47,7 @@ interface RenderCacheHook {
   storageKind: string | null;
   isPersistent: boolean;
   renderInToOut(): Promise<{ status: string; framesRendered: number; totalFrames: number; elapsedMs: number; codec: string } | null>;
+  cachedFrameIndex(time: number): number | null;
   takePlaybackFrame(time: number): Promise<ImageBitmap | undefined>;
 }
 
@@ -475,6 +476,14 @@ test.describe("Render Effects In to Out and persistent render files", () => {
     expect(restored.cachedRuns).toEqual([{ start: 0, end: 119 }]);
     await expect.poll(async () => (await levels(page)).map((s) => s.level)).toEqual(["cached", "heavy"]);
 
+    // Cover the last half-frame deterministically, even on machines fast
+    // enough to finish the playback check without reaching the Out point.
+    expect(await rc(page, async (cache) => {
+      const bitmap = await cache.takePlaybackFrame(3.999);
+      bitmap?.close();
+      return [cache.cachedFrameIndex(3.999), Boolean(bitmap), cache.cachedFrameIndex(4)];
+    })).toEqual([119, true, null]);
+
     // Stay inside the restored range while sampling distinct frames. The adjacent
     // two seconds are intentionally uncached and should play live if entered.
     await seek(page, 0);
@@ -485,12 +494,14 @@ test.describe("Render Effects In to Out and persistent render files", () => {
     await page.keyboard.press("Space");
     try {
       await expect.poll(() => rc(page, (cache) => new Set(cache.getTelemetry().entries
-        .filter((entry) => entry.source === "cache").map((entry) => Math.floor(entry.time * 30))).size),
+        .filter((entry) => entry.source === "cache").map((entry) => Math.floor(entry.time * 30 + 1e-6))).size),
       { timeout: 15_000, intervals: [100] }).toBeGreaterThan(10);
     } finally {
       await page.keyboard.press("Space");
     }
-    expect(await rc(page, (cache) => cache.getTelemetry().liveFrames), "no frame was composited live").toBe(0);
+    const playback = await rc(page, (cache) => cache.getTelemetry());
+    const liveTimes = playback.entries.filter((entry) => entry.source === "live").map((entry) => entry.time);
+    expect(playback.liveFrames, "Unexpected live frames at " + JSON.stringify(liveTimes)).toBe(0);
   });
 });
 

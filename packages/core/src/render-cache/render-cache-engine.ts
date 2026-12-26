@@ -1,4 +1,5 @@
 import type { Project } from "../types/project";
+import { frameIndexAt } from "../video/frame-time";
 import type { ChunkStore } from "./chunk-store";
 import type { EncodedCacheFrame, FrameCodec, FrameCodecOptions } from "./frame-codec";
 import { FrameIndex } from "./frame-index";
@@ -201,7 +202,10 @@ export class RenderCache {
   }
 
   frameForTime(time: number): number {
-    return Math.round(time * this.index.fps);
+    // Keep the cached image until the next frame starts, just like live playback.
+    // Rounding would jump across a cut or leave the cached range half a frame early.
+    if (!Number.isFinite(time) || time < 0) return -1;
+    return frameIndexAt(time, this.index.fps);
   }
 
   setBudget(maxBytes: number): void {
