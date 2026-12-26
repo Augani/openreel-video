@@ -18,15 +18,16 @@ function loadWorker(
   {
     header = origin, vary = "Origin", online = false, full = false,
     cache = "default" as Request["cache"], destination = "", authenticated = false, lookup = "hit",
+    cachedType = "",
   } = {},
 ) {
-  const saved = new Response("module", { headers: { Vary: vary } });
+  const saved = new Response("module", { headers: { Vary: vary, "Content-Type": cachedType } });
   const match = vi.fn().mockResolvedValue(saved);
   const put = vi.fn(async () => {
     if (full) throw new Error("quota exceeded");
   });
   const caches = {
-    match: vi.fn().mockResolvedValue(undefined),
+    match: vi.fn().mockResolvedValue(cachedType ? saved : undefined),
     open: vi.fn().mockResolvedValue({ match, put }),
   };
   const fetch = vi.fn(async (_input: Request, options?: { cache?: string }) => {
@@ -131,6 +132,34 @@ describe("editor upgrades while the service worker stays installed", () => {
 });
 
 describe("first-visit service worker responses", () => {
+  it.each([
+    ["/assets/main-BF4_CX12.js", "application/javascript"],
+    ["/assets/main-BF4_CX12.js", "text/javascript; charset=utf-8"],
+    ["/assets/editor-5klM-KK2.css", "text/css"],
+  ])("does not re-fetch an unchanged build asset on a warm visit to %s", async (path, cachedType) => {
+    const { result, saved, fetch, background } = loadWorker(path, { cachedType, online: true });
+    await expect(result).resolves.toBe(saved);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(background).toHaveLength(0);
+  });
+
+  it.each([
+    ["/assets/main.js", {}],
+    ["/assets/main-qMPLaa98.js?rev=2", {}],
+    ["/assets/main-qMPLaa98.js", { authenticated: true }],
+    ["/assets/main-qMPLaa98.js", { cache: "reload" }],
+    ["/assets/main-qMPLaa98.js", { cachedType: "text/html" }],
+    ["/assets/style-qMPLaa98.css", { cachedType: "text/javascript" }],
+    ["https://other.invalid/assets/main-qMPLaa98.js", {}],
+  ] as const)("continues revalidating %s with %o", async (path, options) => {
+    const { result, request, fetch, background } = loadWorker(path, {
+      cachedType: "application/javascript", ...options, online: true,
+    });
+    await result;
+    await Promise.all(background);
+    expect(fetch).toHaveBeenCalledWith(request);
+  });
+
   it.each(["/assets/main-BF4_CX12.js", "/assets/editor-5klM-KK2.css"])(
     "reuses the HTTP cache for a first-visit request for %s",
     async (path) => {

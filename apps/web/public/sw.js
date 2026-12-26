@@ -212,9 +212,25 @@ self.addEventListener("fetch", (event) => {
 
   // For static assets, use cache-first strategy
   if (shouldCache(url)) {
+    const buildFile =
+      request.cache === "default" &&
+      url.origin === self.location.origin &&
+      !url.search &&
+      !request.headers.has("Authorization") &&
+      /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname);
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) {
+          // Vite gives changed modules a new URL. Revalidating every cached
+          // chunk competes with the editor for connections on each open.
+          if (buildFile && cachedResponse.status === 200 && !cachedResponse.redirected) {
+            const type = cachedResponse.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+            if (url.pathname.endsWith(".css")
+              ? type === "text/css"
+              : type === "text/javascript" || type === "application/javascript") {
+              return cachedResponse;
+            }
+          }
           // Return cached response and update cache in background
           event.waitUntil(
             fetch(request)
@@ -236,12 +252,7 @@ self.addEventListener("fetch", (event) => {
         // module. Try the HTTP cache first. Changing the request can change its
         // Origin, so retry misses with the unmodified request for Vary: Origin.
         const replayedBuildFile =
-          request.destination === "" &&
-          request.cache === "default" &&
-          url.origin === self.location.origin &&
-          !url.search &&
-          !request.headers.has("Authorization") &&
-          /^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname);
+          request.destination === "" && buildFile;
         const response = replayedBuildFile
           ? fetch(request, { mode: "same-origin", cache: "only-if-cached" })
               .then((hit) => hit.ok ? hit : fetch(request), () => fetch(request))
