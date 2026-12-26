@@ -7,6 +7,7 @@ import {
   Suspense,
 } from "react";
 import { ToastContainer } from "./components/Toast";
+import { BackgroundGenerations } from "./components/BackgroundGenerations";
 import { WelcomeScreen } from "./components/welcome";
 import { useUIStore } from "./stores/ui-store";
 import { useProjectStore } from "./stores/project-store";
@@ -23,9 +24,6 @@ import { createEditorProject } from "./services/project-creation";
 import { toast } from "./stores/notification-store";
 import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-store";
 import { translateNow } from "@openreel/i18n/translate";
-
-// Polls accepted KieAI generations; loads after first paint so the poller and the KieAI client are not in the startup chunk.
-const KieAIPollerHost = lazy(() => import("./hooks/KieAIPollerHost"));
 
 // Only shown when crash-recovery saves exist; pulls Collapsible (framer-motion), so keep it off the startup entry.
 const RecoveryDialog = lazy(() =>
@@ -268,9 +266,7 @@ function App() {
 
   return (
     <div className="h-screen h-[100dvh] w-screen bg-background text-text-primary overflow-hidden">
-      <Suspense fallback={null}>
-        <KieAIPollerHost />
-      </Suspense>
+      <BackgroundGenerations />
       {isSharePage ? (
         <Suspense
           fallback={<LoadingSpinner message="Loading shared video..." />}
