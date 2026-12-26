@@ -103,6 +103,7 @@ import type { Transition } from "../types/timeline";
 import { getMediaEngine } from "../media/mediabunny-engine";
 import type {
   RenderedFrame,
+  RenderedTransition,
   CompositeLayer,
   BlendMode,
   FrameCacheConfig,
@@ -186,6 +187,11 @@ const DEFAULT_CACHE_CONFIG: FrameCacheConfig = {
 };
 
 
+function describeTransition(trackId: string, transition: Transition, progress: number): RenderedTransition {
+  const { id, type, clipAId, clipBId, edge } = transition;
+  return { id, type, trackId, clipAId, ...(clipBId ? { clipBId } : { edge: edge ?? "out" }), progress };
+}
+
 interface FrameRenderOptions {
   textClips?: TextClip[];
   shapeClips?: ShapeClip[];
@@ -193,6 +199,8 @@ interface FrameRenderOptions {
   stickerClips?: Project["stickerClips"];
   /** Inspection must report offline footage instead of silently returning an empty frame. */
   strictMedia?: boolean;
+  /** Collect actual transition inputs only for clients inspecting a frame. */
+  includeTransitions?: boolean;
   realtime?: boolean;
   /** Export "Timecode burn-in": drawn last, over every track, adjustment layer and caption. */
   timecodeBurnIn?: TimecodeBurnInSettings;
@@ -1009,6 +1017,8 @@ export class VideoEngine {
 
 
     const allRenderableTracks = getVisibleTrackRenderOrder(timeline.tracks);
+    // Keep the list scoped to this attempt. A failed HDR pass can retry on the CPU.
+    const transitions: RenderedTransition[] | undefined = options.includeTransitions ? [] : undefined;
     const compoundIds = new Set((project.compoundClips ?? []).map((compound) => compound.id));
     const compoundIdForClip = (clip: Clip) => typeof clip.metadata?.compoundClipId === "string"
       ? clip.metadata.compoundClipId : clip.mediaId.startsWith("compound:") ? clip.mediaId.slice("compound:".length) : null;
@@ -1175,7 +1185,7 @@ export class VideoEngine {
             this.flushHdrOverlay(hdr, ctx, width, height);
             hdrDirty = false;
           }
-          renderedTransitionClips = await this.renderActiveTransitionHdr(hdr, project, track, time, width, height);
+          renderedTransitionClips = await this.renderActiveTransitionHdr(hdr, project, track, time, width, height, transitions);
         }
         let renderedOnCanvas = false;
         if (renderedTransitionClips.size === 0) {
@@ -1188,6 +1198,7 @@ export class VideoEngine {
             height,
             ctx,
             project.masks,
+            transitions,
           ));
           renderedOnCanvas = true;
         }
@@ -1701,7 +1712,7 @@ export class VideoEngine {
       if (this.hdrExportTarget) {
         attachHdrPayload(hdrBitmap, exportPayload(hdr, this.hdrExportTarget, width, height));
       }
-      return { image: hdrBitmap, timestamp: time, width, height };
+      return { image: hdrBitmap, timestamp: time, width, height, transitions };
     }
 
     const imageBitmap = await timeStage("frame-bitmap", () => createImageBitmap(canvas));
@@ -1711,6 +1722,7 @@ export class VideoEngine {
       timestamp: time,
       width,
       height,
+      transitions,
     };
   }
 
@@ -1796,6 +1808,7 @@ export class VideoEngine {
     time: number,
     width: number,
     height: number,
+    transitions?: RenderedTransition[],
   ): Promise<Set<string>> {
     const rendered = new Set<string>();
     const active = this.findActiveTransition(track, time);
@@ -1836,6 +1849,7 @@ export class VideoEngine {
       if (!target?.media) continue;
       await this.drawHdrClipLayer(hdr, project, target.clip, target.media, time, step.opacity, width, height);
     }
+    transitions?.push(describeTransition(track.id, transition, progress));
     rendered.add(clipA.id);
     if (clipB) rendered.add(clipB.id);
     return rendered;
@@ -3159,6 +3173,7 @@ export class VideoEngine {
     height: number,
     ctx: OffscreenCanvasRenderingContext2D,
     masks?: readonly Mask[],
+    transitions?: RenderedTransition[],
   ): Promise<Set<string>> {
     const rendered = new Set<string>();
 
@@ -3298,11 +3313,14 @@ export class VideoEngine {
         progress,
       );
 
-      if (result.frame) {
+      if (!result.frame) return rendered;
+      try {
         ctx.drawImage(result.frame, 0, 0, width, height);
+      } finally {
         result.frame.close();
       }
 
+      transitions?.push(describeTransition(track.id, transition, progress));
       rendered.add(clipA.id);
       if (clipB) rendered.add(clipB.id);
     } catch (error) {

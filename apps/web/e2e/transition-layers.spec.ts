@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ProjectState } from "../src/stores/project-store";
-import { clipsOf, focusEditor, importInput, openEditor, readState, seek } from "./helpers";
+import { addFixtureCrossfade } from "./crossfade-fixture";
+import { focusEditor, importInput, openEditor, seek } from "./helpers";
 
 interface PlaybackWindow {
   __openreelE2E: {
@@ -30,7 +31,6 @@ async function sampleMonitor(page: Page, playUntil = 0) {
 for (const kind of ["video", "image"] as const) {
   test(`the ${kind} inset above a crossfade stays visible through the cut`, async ({ page }) => {
     await openEditor(page);
-    const [main] = clipsOf(await readState(page), "Main");
     if (kind === "image") {
       const png = await page.evaluate(() => {
         const canvas = document.createElement("canvas");
@@ -45,27 +45,17 @@ for (const kind of ["video", "image"] as const) {
       await page.getByLabel("Select media blue.png").waitFor();
     }
 
-    await page.evaluate(async ({ id, kind }) => {
+    const { mediaId: videoId } = await addFixtureCrossfade(page);
+    await page.evaluate(async ({ videoId, kind }) => {
       const editor = (window as unknown as PlaybackWindow).__openreelE2E;
       const state = () => editor.project.getState();
       editor.renderCache.setEnabled(false);
-      const clip = state().getClip(id)!;
-      // Cut from solid red to SMPTE bars with half a second of handles on each side.
-      if (!(await state().splitClip(id, 4.5)).success) throw new Error("Split failed");
-      const [a, b] = state().project.timeline.tracks.find(t => t.id === clip.trackId)!
-        .clips.slice().sort((a, b) => a.startTime - b.startTime);
-      if (!(await state().trimClip(a.id, undefined, 3.5)).success) throw new Error("Trim failed");
-      if (!(await state().moveClip(b.id, 3.5)).success) throw new Error("Move failed");
-      const transition = await state().addClipTransition({
-        id: "main-dissolve", clipAId: a.id, clipBId: b.id, type: "crossfade", duration: 1, params: {},
-      });
-      if (!transition) throw new Error("Transition failed");
       await state().addTrack("video", 0, { trackId: "inset", name: "Inset" });
-      const mediaId = kind === "video" ? clip.mediaId : state().project.mediaLibrary.items.find(m => m.name === "blue.png")!.id;
+      const mediaId = kind === "video" ? videoId : state().project.mediaLibrary.items.find(m => m.name === "blue.png")!.id;
       await state().addClip("inset", mediaId, 1);
       const inset = state().project.timeline.tracks.find(t => t.id === "inset")!.clips[0];
       await state().updateClipTransform(inset.id, { scale: { x: 0.4, y: 0.4 } });
-    }, { id: main.id, kind });
+    }, { videoId, kind });
 
     await seek(page, 3.5);
     const paused = await sampleMonitor(page);

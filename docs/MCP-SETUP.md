@@ -41,6 +41,14 @@ If your client has a small tool limit or context window, add `"--compact"` after
 
 This opt-in mode advertises two functions. Search with `search_editor_tools` and `{"query":"overlay"}`. Search an exact name such as `inspect_frames` to receive the full schema. Call `run_editor_tool` with `{"name":"inspect_frames","argumentsJson":"{\"frames\":[0,24]}"}`. The shim forwards the named call to the running editor. Path checks, approval policy, error messages and image results still travel through the desktop server. Treat the run function as capable of destructive edits. For clients that manage approvals by individual tool name, use the default full catalog.
 
+## Inspect a cut without moving the playhead
+
+Call `inspect_frames` with `{"times":[3.49,3.5,3.532],"maxSize":416}` or request zero-based sequence frames with `{"frames":[104,105]}`. A timeline sample keeps the requested `time` and returns `frame` and `sampleTimeSec` for the picture on the monitor. At 30 fps, both 3.5 and 3.532 seconds show frame 105 at 3.5 seconds. Set `includeImage` to `false` for measurements and IDs alone.
+
+When a dissolve is rendered, `clipIds` includes both inputs, even if one is outside its regular range. Each entry in `transitions` gives the transition ID, type, track ID, `clipAId`, and either `clipBId` or the fade `edge`. Its `progress` runs from 0 to 1 before easing. A blend can still be covered by a higher track.
+
+To match titles, graphics and captions, pass the returned `sampleTimeSec` as `timeSec` to `list_overlays` with `visibleOnly` enabled. For an original media seek, pass `mediaId` and seconds to `inspect_frames`. This preserves the requested source time even for variable frame rates and omits sequence IDs.
+
 ## Claude Code
 
 ```bash

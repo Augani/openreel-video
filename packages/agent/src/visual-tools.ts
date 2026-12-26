@@ -182,7 +182,7 @@ export const visualTools = [
       return { ok: true, summary: "Listed overlays", data };
     }),
   tool("inspect_frames", "read", "Inspect frames",
-    "See the composited timeline including pending edits or pass mediaId for original footage. Supply times in seconds OR zero-based integer frames (1-9), default playhead or source start. Returns an ordered contact sheet and per-frame IDs and luma. compareEffects shows pairs with clip effects and grading bypassed then enabled (up to 4 times). maxSize is the longest tile edge, 96-1280. Set includeImage=false for text-only models. No seek or file export.",
+    "See the composited timeline including pending edits or pass mediaId for original footage. Supply times in seconds OR zero-based integer frames (1-9), default playhead or source start. Returns an ordered contact sheet, luma, requested time and sampleTimeSec. Timeline frames use the sequence grid. clipIds includes both sides of a rendered transition. transitions gives IDs, type, trackId and progress before easing. Use sampleTimeSec for list_overlays. compareEffects shows pairs with clip effects and grading bypassed then enabled (up to 4 times). maxSize is the longest tile edge, 96-1280. Set includeImage=false for text-only models. No seek or file export.",
     (args, host) => {
       if (!host.inspectFrames) throw new Error("Frame inspection requires the live web or desktop editor");
       const { times, frames, compareEffects, mediaId } = args as FrameRequest;
