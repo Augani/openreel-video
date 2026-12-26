@@ -49,6 +49,44 @@ describe("caching the first visit", () => {
     vi.unstubAllEnvs();
   });
 
+  it.each(["waiting", "installing"] as const)("activates the expected upgrade when registration is already %s", async stage => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const active = { scriptURL: location.origin + "/sw.js", postMessage: vi.fn() };
+    const next = Object.assign(new EventTarget(), {
+      scriptURL: location.origin + "/sw.js?v=81e4f07af2351234",
+      state: stage === "waiting" ? "installed" : "installing",
+      postMessage: vi.fn(),
+    });
+    const registration = Object.assign(new EventTarget(), {
+      active,
+      waiting: stage === "waiting" ? next : null,
+      installing: stage === "installing" ? next : null,
+    });
+    worker.controller = active;
+    worker.register.mockResolvedValueOnce(registration);
+    await registerServiceWorker();
+    if (stage === "installing") {
+      expect(next.postMessage).not.toHaveBeenCalled();
+      registration.installing = null;
+      registration.waiting = next;
+      next.state = "installed";
+      next.dispatchEvent(new Event("statechange"));
+    }
+    expect(next.postMessage).toHaveBeenCalledOnce();
+    expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(active.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves a different release's waiting worker alone", async () => {
+    const { worker } = setup(true);
+    vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+    const waiting = { scriptURL: location.origin + "/sw.js?v=another", postMessage: vi.fn() };
+    worker.register.mockResolvedValueOnce(Object.assign(new EventTarget(), { waiting }));
+    await registerServiceWorker();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+  });
+
   it("matches the original module and font request modes without running the scripts", async () => {
     const { initial, fetchAsset, claim } = setup();
     vi.spyOn(DOMTokenList.prototype, "supports").mockImplementation((rel) => rel === "prefetch");

@@ -9,6 +9,7 @@ const source = readFileSync(join(__dirname, "../../public/sw.js"), "utf8");
 const origin = "https://editor.invalid";
 type FetchEvent = {
   request: Request;
+  resultingClientId?: string;
   respondWith: (result: Promise<Response | undefined>) => void;
   waitUntil: (work: Promise<unknown>) => void;
 };
@@ -18,10 +19,11 @@ function loadWorker(
   {
     header = origin, vary = "Origin", online = false, full = false,
     cache = "default" as Request["cache"], destination = "", authenticated = false, lookup = "hit",
-    cachedType = "",
+    cachedType = "", networkType = "", fallbackType = "",
   } = {},
 ) {
-  const saved = new Response("module", { headers: { Vary: vary, "Content-Type": cachedType } });
+  const mime = url.endsWith(".css") ? "text/css" : "application/javascript";
+  const saved = new Response("module", { headers: { Vary: vary, "Content-Type": cachedType || fallbackType || mime } });
   const match = vi.fn().mockResolvedValue(saved);
   const put = vi.fn(async () => {
     if (full) throw new Error("quota exceeded");
@@ -34,10 +36,10 @@ function loadWorker(
     if (options?.cache === "only-if-cached") {
       if (lookup === "miss") return new Response(null, { status: 504 });
       if (lookup === "unsupported") throw new TypeError("unsupported cache mode");
-      return new Response("cached module");
+      return new Response("cached module", { headers: { "Content-Type": lookup === "html" ? "text/html" : mime } });
     }
     if (!online) throw new Error("offline");
-    return new Response("network");
+    return new Response("network", { headers: { "Content-Type": networkType || mime } });
   });
   let handle!: (event: FetchEvent) => void;
   const self = {
@@ -80,22 +82,24 @@ describe("editor upgrades while the service worker stays installed", () => {
     });
     const caches = { match, open: async () => ({ match, put }) };
     let handle!: (event: FetchEvent) => void;
+    let message!: (event: { source: { id: string }; data: { type: string }; waitUntil: FetchEvent["waitUntil"] }) => void;
     const self = {
       location: { origin },
-      addEventListener(type: string, listener: typeof handle) {
-        if (type === "fetch") handle = listener;
+      addEventListener(type: string, listener: typeof handle | typeof message) {
+        if (type === "fetch") handle = listener as typeof handle;
+        if (type === "message") message = listener as typeof message;
       },
     };
     const fetch = vi.fn(async (): Promise<Response> => { throw new Error("offline"); });
     runInNewContext(source, { self, caches, fetch, URL, Response });
-    async function navigate(path = "/", network?: Response) {
+    async function navigate(path = "/", network?: Response, resultingClientId?: string) {
       if (network) fetch.mockResolvedValueOnce(network);
       const request = new Request(new URL(path, origin));
       Object.defineProperty(request, "mode", { value: "navigate" });
       const background: Promise<unknown>[] = [];
       let result!: Promise<Response | undefined>;
       handle({
-        request,
+        request, resultingClientId,
         respondWith: (response) => { result = response; },
         waitUntil: (work) => { background.push(work); },
       });
@@ -103,8 +107,39 @@ describe("editor upgrades while the service worker stays installed", () => {
       await Promise.all(background);
       return response?.text();
     }
-    return { navigate, put };
+    async function ready(id: string) {
+      const background: Promise<unknown>[] = [];
+      message({
+        source: { id }, data: { type: "EDITOR_READY" },
+        waitUntil: work => { background.push(work); },
+      });
+      await Promise.all(background);
+    }
+    return { navigate, put, ready };
   }
+
+  it("keeps the working shell until the navigation that received the update starts", async () => {
+    const { navigate, put, ready } = navigationCache();
+    const html = () => new Response("new editor", { headers: { "Content-Type": "text/html" } });
+    await expect(navigate("/", html(), "tab-a")).resolves.toBe("new editor");
+    await ready("tab-b");
+    expect(put).not.toHaveBeenCalled();
+    await expect(navigate()).resolves.toBe("old editor");
+    await ready("tab-a");
+    await ready("tab-a");
+    expect(put).toHaveBeenCalledOnce();
+    await expect(navigate("/index.html")).resolves.toBe("new editor");
+  });
+
+  it("does not roll the saved page back when an older tab finishes late", async () => {
+    const { navigate, ready } = navigationCache();
+    const html = (name: string) => new Response(name, { headers: { "Content-Type": "text/html" } });
+    await navigate("/index.html", html("first shell"), "a");
+    await navigate("/", html("second shell"), "b");
+    await ready("b");
+    await ready("a");
+    await expect(navigate()).resolves.toBe("second shell");
+  });
 
   it("opens the last successful editor offline, including SPA fallbacks", async () => {
     const { navigate } = navigationCache();
@@ -131,6 +166,60 @@ describe("editor upgrades while the service worker stays installed", () => {
   });
 });
 
+describe("build assets during a deployment", () => {
+  const entry = "/assets/index-wsR2MUb9.js";
+  const style = "/assets/index-YkZ9_FtD.css";
+
+  it.each([entry, style])("never saves an HTML fallback for %s", async path => {
+    const { result, background, put } = loadWorker(path, {
+      destination: "script", networkType: "text/html; charset=utf-8", online: true,
+    });
+    expect((await result)?.headers.get("Content-Type")).toContain("text/html");
+    await Promise.all(background);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [entry, "text/html", "text/javascript"],
+    [entry, "text/plain", "application/javascript; charset=utf-8"],
+    [style, "text/javascript", "text/css"],
+  ])("replaces a bad cached %s response on the very first online request", async (path, cachedType, networkType) => {
+    const { result, background, put, request, fetch } = loadWorker(path, {
+      cachedType, networkType, online: true, destination: "script",
+    });
+    expect(await (await result)?.text()).toBe("network");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(request, { cache: "reload" });
+    await Promise.all(background);
+    expect(put).toHaveBeenCalledOnce();
+  });
+
+  it("rejects the wrong response from the HTTP cache before saving an initial module", async () => {
+    const { result, background, put, request, fetch } = loadWorker(entry, {
+      lookup: "html", online: true,
+    });
+    expect(await (await result)?.text()).toBe("network");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenLastCalledWith(request, { cache: "reload" });
+    await Promise.all(background);
+    expect(put).toHaveBeenCalledOnce();
+  });
+
+  it("does not replace valid code with an HTML response during a background refresh", async () => {
+    const { result, background, put, saved } = loadWorker(entry, {
+      cache: "reload", cachedType: "text/javascript", networkType: "text/html", online: true,
+    });
+    expect(await result).toBe(saved);
+    await Promise.all(background);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("does not reuse an HTML fallback for a missing offline Vary variant", async () => {
+    const { result } = loadWorker(entry, { destination: "script", fallbackType: "text/html" });
+    await expect(result).rejects.toThrow("offline");
+  });
+});
+
 describe("first-visit service worker responses", () => {
   it.each([
     ["/assets/main-BF4_CX12.js", "application/javascript"],
@@ -148,8 +237,6 @@ describe("first-visit service worker responses", () => {
     ["/assets/main-qMPLaa98.js?rev=2", {}],
     ["/assets/main-qMPLaa98.js", { authenticated: true }],
     ["/assets/main-qMPLaa98.js", { cache: "reload" }],
-    ["/assets/main-qMPLaa98.js", { cachedType: "text/html" }],
-    ["/assets/style-qMPLaa98.css", { cachedType: "text/javascript" }],
     ["https://other.invalid/assets/main-qMPLaa98.js", {}],
   ] as const)("continues revalidating %s with %o", async (path, options) => {
     const { result, request, fetch, background } = loadWorker(path, {

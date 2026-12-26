@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { startupRecovery } from "./vite-plugins/startup-recovery";
 import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -42,7 +43,7 @@ export default defineConfig({
   define: {
     "import.meta.env.OPENREEL_SW_REVISION": JSON.stringify(workerRevision),
   },
-  plugins: [react(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
+  plugins: [react(), !isDesktop && startupRecovery(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
   assetsInclude: ["**/*.wasm"],
   resolve: {
     // onnxruntime-web's own switch for "do not bundle the .wasm": every ONNX user fetches the one runtime under ort/ instead.

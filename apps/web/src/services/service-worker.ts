@@ -79,10 +79,7 @@ class ServiceWorkerManager {
 
       this.registration = registration;
 
-      // Set up update handlers
-      registration.addEventListener("updatefound", () => {
-        this.handleUpdateFound(registration);
-      });
+      this.watchUpdates(registration, script);
 
       // Check for updates periodically (every hour)
       setInterval(
@@ -137,17 +134,6 @@ class ServiceWorkerManager {
     } catch (error) {
       console.error("[SW Manager] Update check failed:", error);
     }
-  }
-
-  /**
-   * Skip waiting and activate new service worker
-   */
-  async skipWaiting(): Promise<void> {
-    if (!this.registration?.waiting) {
-      return;
-    }
-
-    this.sendMessage({ type: "SKIP_WAITING" });
   }
 
   /**
@@ -210,16 +196,6 @@ class ServiceWorkerManager {
   }
 
   /**
-   * Send message to service worker
-   */
-  private sendMessage(message: { type: string; payload?: unknown }): void {
-    if (!this.registration?.active) {
-      return;
-    }
-    this.registration.active.postMessage(message);
-  }
-
-  /**
    * Send message and wait for response
    */
   private sendMessageWithResponse<T>(message: {
@@ -244,23 +220,29 @@ class ServiceWorkerManager {
     });
   }
 
-  /**
-   * Handle update found
-   */
-  private handleUpdateFound(registration: ServiceWorkerRegistration): void {
-    const newWorker = registration.installing;
-    if (!newWorker) {
-      return;
-    }
+  // Registration can resolve after updatefound or even after installation.
+  // Watch a worker already in flight as well as later checks. Ask only the
+  // waiting revision requested by this page to claim the existing scope.
+  private watchUpdates(registration: ServiceWorkerRegistration, script: string): void {
+    const expected = new URL(script, location.origin).href;
+    let observed: ServiceWorker | null = null;
+    const watch = () => {
+      const worker = registration.installing ?? registration.waiting;
+      if (!worker || worker === observed) return;
+      observed = worker;
 
-    newWorker.addEventListener("statechange", () => {
-      if (
-        newWorker.state === "installed" &&
-        navigator.serviceWorker.controller
-      ) {
+      const installed = () => {
+        if (worker.state !== "installed" || !navigator.serviceWorker.controller) return;
+        if (registration.waiting === worker && worker.scriptURL === expected) {
+          worker.postMessage({ type: "SKIP_WAITING" });
+        }
         this.emit("updated", { registration });
-      }
-    });
+      };
+      worker.addEventListener("statechange", installed);
+      installed();
+    };
+    registration.addEventListener("updatefound", watch);
+    watch();
   }
 
   /**
