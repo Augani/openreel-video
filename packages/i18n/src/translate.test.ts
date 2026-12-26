@@ -29,6 +29,23 @@ describe("translate", () => {
     expect(translate(locale, "Example without a translation")).toBe("Example without a translation");
   });
 
+  it("uses editing and mixer terms in Vietnamese", () => {
+    expect(translate("vi", "Add stroke")).toBe("Thêm đường viền");
+    expect(translate("vi", "Add bus")).toBe("Thêm bus");
+    expect(translate("vi", "Add track")).toBe("Thêm track");
+    expect(translate("vi", "Dialogue")).toBe("Lời thoại");
+    expect(translate("vi", "Mask controls effects only")).toBe("Mặt nạ chỉ điều khiển hiệu ứng");
+  });
+
+  it("keeps Vietnamese audio and sync controls consistent with their current states", () => {
+    const track = { name: "A1" };
+    expect(translate("vi", "Mute {name}", track)).toBe("Tắt tiếng A1");
+    expect(translate("vi", "Unmute {name}", track)).toBe("Bật tiếng A1");
+    expect(translate("vi", "Clear solo {name}", track)).toBe("Tắt chế độ solo của A1");
+    expect(translate("vi", "Sync Lock on: ripple edits keep this track in sync. Click to turn off (Shift+Y)"))
+      .toMatch(/^Khóa đồng bộ đang bật.*Nhấp để tắt \(Shift\+Y\)$/);
+  });
+
   it("falls back to English", () => {
     expect(translate("zh-CN", "Not in dictionary")).toBe("Not in dictionary");
   });
