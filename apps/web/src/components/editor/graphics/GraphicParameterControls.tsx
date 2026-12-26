@@ -9,6 +9,7 @@ import {
   type GraphicParamValue,
   type GraphicParameter,
 } from "@openreel/core";
+import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import {
   clearParamKeyframesCommand,
@@ -176,6 +177,25 @@ const KeyframeControls: React.FC<{ instance: GraphicInstance; parameter: Graphic
   );
 };
 
+function GraphicFont({ instance, parameter, value }: ControlProps) {
+  const t = useT();
+  const intent = useRef(0);
+  useEffect(() => () => { intent.current++; }, [instance.id, parameter.id, value]);
+  return <FontPicker
+    ariaLabel={t(parameter.label)}
+    value={String(value)}
+    suggestedFonts={parameter.options}
+    onChange={async font => {
+      const current = ++intent.current;
+      const owner = useProjectStore.getState().actionExecutor;
+      await ensureFontFamily(font, 700);
+      if (current !== intent.current || useProjectStore.getState().actionExecutor !== owner) return false;
+      const result = await setGraphicValue(instance.id, parameter.id, font);
+      return result.ok;
+    }}
+  />;
+}
+
 const GraphicControl: React.FC<ControlProps> = ({ instance, parameter, value }) => {
   const t = useT();
   const playhead = useTimelineStore((state) => state.playheadPosition);
@@ -200,16 +220,7 @@ const GraphicControl: React.FC<ControlProps> = ({ instance, parameter, value }) 
         <ColorControl label={parameter.label} value={String(value)} onCommit={set} />
       );
     case "font":
-      return (
-        <FontPicker
-          ariaLabel={t(parameter.label)}
-          value={String(value)}
-          suggestedFonts={parameter.options}
-          onChange={(font) => {
-            void ensureFontFamily(font, 700).finally(() => set(font));
-          }}
-        />
-      );
+      return <GraphicFont instance={instance} parameter={parameter} value={value} />;
     case "checkbox":
       return <Switch aria-label={t(parameter.label)} checked={value === true} onCheckedChange={set} />;
     case "number":

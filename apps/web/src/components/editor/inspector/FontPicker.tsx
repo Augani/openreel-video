@@ -1,322 +1,261 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, HardDrive, Loader2, Search, Star } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronDown, Download, HardDrive, Loader2, Search, Star } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger, cn } from "@openreel/ui";
+import { useT } from "@openreel/i18n/react";
 import { FONT_CATEGORIES, useCustomFonts } from "./font-options";
-import { ensureFontFamily } from "../../../services/project-fonts";
-import {
-  downloadGoogleFont,
-  hideSystemFonts,
-  isSystemFontAccessSupported,
-  loadSystemFonts,
-  useSystemFonts,
-} from "../../../services/system-fonts";
+import { downloadGoogleFont, hideSystemFonts, isSystemFontAccessSupported, loadSystemFonts, useSystemFonts } from "../../../services/system-fonts";
 import { useFavorites, useFavoritesStore, useRecents } from "../../../stores/favorites-store";
+import previewUrl from "./font-previews.webp";
+import previews from "./font-previews.json";
 import { toast } from "../../../stores/notification-store";
-
-interface FontSection {
-  title: string;
-  fonts: readonly string[];
-}
-
-const previewRequested = new Set<string>();
-
-const SHORTCUT_TAGS: Record<string, string | undefined> = {
-  Favourites: "favourite",
-  Recent: "recent",
-  Suggested: "suggested",
-};
-
-/** Load a catalog font only once its row scrolls into view. */
-function useLazyFontPreview(family: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current;
-    // Without an observer (tests, old engines) rows fall back to the system face.
-    if (!node || previewRequested.has(family) || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      if (previewRequested.has(family)) return;
-      previewRequested.add(family);
-      void ensureFontFamily(family, 400, family).catch(() => previewRequested.delete(family));
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [family]);
-  return ref;
-}
-
-const FontRow: React.FC<{
-  family: string;
-  /** Shortcut sections repeat families listed below them; tag their options so names stay unique. */
-  tag?: string;
-  selected: boolean;
-  favorite: boolean;
-  onSelect: (family: string) => void;
-  onToggleFavorite: (family: string) => void;
-}> = ({ family, tag, selected, favorite, onSelect, onToggleFavorite }) => {
-  const ref = useLazyFontPreview(family);
-  return (
-    <div
-      ref={ref}
-      role="option"
-      aria-label={tag ? `${family}, ${tag}` : family}
-      aria-selected={selected}
-      className={cn(
-        "group flex h-8 cursor-pointer items-center gap-2 rounded-[6px] px-2 text-fg-2 hover:bg-bg-3 hover:text-fg",
-        selected && "bg-accent/15 text-fg",
-      )}
-      style={{ contentVisibility: "auto", containIntrinsicSize: "32px" }}
-      onClick={() => onSelect(family)}
-    >
-      <span
-        className="min-w-0 flex-1 truncate text-[15px] leading-none"
-        style={{ fontFamily: `${JSON.stringify(family)}, system-ui, sans-serif` }}
-        title={family}
-      >
-        {family}
-      </span>
-      <button
-        type="button"
-        aria-label={favorite ? `Unpin ${family}` : `Pin ${family} to favourites`}
-        aria-pressed={favorite}
-        className={cn(
-          "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-fg-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-ring",
-          favorite ? "text-amber-400 hover:text-amber-300" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-        )}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggleFavorite(family);
-        }}
-      >
-        <Star size={13} fill={favorite ? "currentColor" : "none"} />
-      </button>
-    </div>
-  );
-};
 
 export interface FontPickerProps {
   value: string;
-  onChange: (family: string) => void;
+  onChange: (family: string) => void | boolean | Promise<void | boolean>;
   ariaLabel?: string;
   triggerClassName?: string;
-  /** Trigger content; defaults to the family name rendered in its own font. */
-  triggerContent?: React.ReactNode;
+  triggerContent?: ReactNode;
   disabled?: boolean;
-  /** Families listed first, e.g. the fonts a graphic template was designed with. */
   suggestedFonts?: readonly string[];
   id?: string;
 }
 
-/**
- * Searchable font list with live previews, pinned favourites, recent picks,
- * installed system fonts and a Google Fonts downloader.
- */
-export const FontPicker: React.FC<FontPickerProps> = ({
-  value,
-  onChange,
-  ariaLabel = "Font",
-  triggerClassName,
-  triggerContent,
-  disabled,
-  suggestedFonts,
-  id,
-}) => {
-  const [open, setOpen] = useState(false);
+const catalog: readonly string[] = Object.values(FONT_CATEGORIES).flat();
+const previewIndex = new Map(previews.families.map((family, row) => [family, row]));
+const rowHeight = 34;
+const visible = 8;
+const overscan = 4;
+const familyStyle = (family: string) => ({ fontFamily: JSON.stringify(family) + ", system-ui, sans-serif" });
+const smallButton = "flex min-h-7 items-center justify-center gap-1.5 rounded px-2 text-[11px] text-fg-2 hover:bg-hover hover:text-fg focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50";
+type View = "all" | "favorites" | "recent";
+
+/** Label samples are local. Keep names legible if the optional sheet is offline. */
+function FontLabel({ name, ready, custom }: { name: string; ready: boolean; custom: boolean }) {
+  const row = custom ? undefined : previewIndex.get(name);
+  if (!ready || row === undefined) {
+    return <span className="min-w-0 flex-1 truncate" style={row === undefined ? familyStyle(name) : undefined}>{name}</span>;
+  }
+  return (
+    <span className="min-w-0 flex-1 truncate">
+      <span className="sr-only">{name}</span>
+      <span aria-hidden className="block bg-current" style={{
+        height: previews.lineHeight, maskImage: "url(" + JSON.stringify(previewUrl) + ")",
+        maskSize: previews.width + "px auto", maskPosition: "0 -" + row * previews.lineHeight + "px", maskRepeat: "no-repeat",
+      }} />
+    </span>
+  );
+}
+
+function FontMenu({ value, suggestedFonts, ariaLabel, choose }: {
+  value: string;
+  suggestedFonts?: readonly string[];
+  ariaLabel: string;
+  choose: (family: string) => void;
+}) {
+  const t = useT();
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const download = useRef<AbortController | null>(null);
+  const [view, setView] = useState<View>("all");
   const [query, setQuery] = useState("");
-  const [downloadName, setDownloadName] = useState("");
+  const [highlighted, setHighlighted] = useState(value);
+  const [first, setFirst] = useState(0);
+  const [ready, setReady] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [loadingSystem, setLoadingSystem] = useState(false);
-  const customFonts = useCustomFonts();
-  const systemFonts = useSystemFonts();
+  const custom = useCustomFonts();
+  const installed = useSystemFonts();
   const favorites = useFavorites("font");
-  const recents = useRecents("font");
-  const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
-  const pushRecent = useFavoritesStore((state) => state.pushRecent);
-  const systemSupported = useMemo(() => isSystemFontAccessSupported(), []);
+  const recent = useRecents("font");
+  const toggle = useFavoritesStore(s => s.toggleFavorite);
+  const pinned = useMemo(() => new Set(favorites), [favorites]);
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
-
-  const sections = useMemo<FontSection[]>(() => {
-    const builtIn = new Set<string>(Object.values(FONT_CATEGORIES).flat());
-    const custom = new Set(customFonts);
-    const installed = systemFonts.filter((font) => !builtIn.has(font) && !custom.has(font));
-    const list: FontSection[] = [
-      { title: "Favourites", fonts: favorites },
-      { title: "Recent", fonts: recents.filter((font) => !favorites.includes(font)) },
-      { title: "Suggested", fonts: suggestedFonts ?? [] },
-      ...Object.entries(FONT_CATEGORIES).map(([title, fonts]) => ({ title, fonts })),
-      { title: "Custom & downloaded", fonts: customFonts },
-      { title: "Installed on this computer", fonts: installed },
-    ];
+  // Rank once per library change. Searching and scrolling do not enumerate
+  // device fonts, load a stylesheet, or create one observer per row.
+  const available = useMemo(() => new Set([...(suggestedFonts ?? []), ...custom, ...catalog, ...installed]),
+    [suggestedFonts, custom, installed]);
+  const items = useMemo(() => {
+    const source = view === "all" ? [...new Set([...favorites, ...recent, ...available])]
+      : view === "favorites" ? favorites : recent;
     const needle = query.trim().toLowerCase();
-    const filtered = needle
-      ? list
-          .filter((section) => section.title !== "Recent")
-          .map((section) => ({ ...section, fonts: section.fonts.filter((font) => font.toLowerCase().includes(needle)) }))
-      : list;
-    return filtered.filter((section) => section.fonts.length > 0);
-  }, [customFonts, systemFonts, favorites, recents, query, suggestedFonts]);
+    return source.filter(name => available.has(name) && (!needle || name.toLowerCase().includes(needle)));
+  }, [available, favorites, recent, query, view]);
+  const index = Math.max(0, items.indexOf(highlighted));
+  const active = items[index];
+  const start = Math.max(0, first - overscan);
+  const rows = items.slice(start, first + visible + overscan);
+  const options = rows.map((name, i) => ({ name, position: start + i }));
+  const optionId = (position: number) => listId + "-" + position;
 
-  const firstMatch = sections[0]?.fonts[0];
+  useEffect(() => () => download.current?.abort(), []);
+  useLayoutEffect(() => {
+    const box = viewport.current;
+    if (!box) return;
+    const top = index * rowHeight;
+    const height = box.clientHeight || visible * rowHeight;
+    if (box.scrollTop > top) box.scrollTop = top;
+    else if (top + rowHeight > box.scrollTop + height) box.scrollTop = top + rowHeight - height;
+    setFirst(Math.floor(box.scrollTop / rowHeight));
+  }, [index, items]);
 
-  const select = useCallback(
-    (family: string) => {
-      pushRecent("font", family);
-      onChange(family);
-      setOpen(false);
-    },
-    [onChange, pushRecent],
-  );
+  const navigate = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || !active) return;
+    const positions: Record<string, number> = {
+      ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1,
+      PageDown: index + visible, PageUp: index - visible,
+    };
+    if (event.key === "Enter") {
+      event.preventDefault();
+      choose(active);
+    } else if (Object.hasOwn(positions, event.key)) {
+      event.preventDefault();
+      setHighlighted(items[Math.max(0, Math.min(items.length - 1, positions[event.key]))]);
+    } else return;
+    event.stopPropagation();
+  };
 
-  const handleFavorite = useCallback((family: string) => toggleFavorite("font", family), [toggleFavorite]);
-
-  const handleSystemFonts = useCallback(async () => {
+  async function showInstalled() {
+    if (installed.length) { hideSystemFonts(); return; }
     setLoadingSystem(true);
     try {
       const fonts = await loadSystemFonts();
-      toast.success("Installed fonts added", `${fonts.length} font families are now listed.`);
-    } catch (error) {
-      toast.error("Could not list installed fonts", error instanceof Error ? error.message : "Try again.");
+      if (!fonts.length) toast.error(t("No installed fonts found"));
+    } catch {
+      toast.error(t("Could not list installed fonts. Check font access in your browser settings."));
     } finally {
       setLoadingSystem(false);
     }
-  }, []);
+  }
 
-  const handleDownload = useCallback(async () => {
-    const name = downloadName.trim() || query.trim();
-    if (!name || downloading) return;
+  async function saveFont() {
+    if (!query.trim() || download.current) return;
+    const controller = new AbortController();
+    download.current = controller;
     setDownloading(true);
     try {
-      const family = await downloadGoogleFont(name);
-      toast.success("Font downloaded", `${family} is saved and ready to use offline.`);
-      setDownloadName("");
-      select(family);
-    } catch (error) {
-      toast.error("Font download failed", error instanceof Error ? error.message : "Check the name and your connection.");
+      const family = await downloadGoogleFont(query, controller.signal);
+      if (controller.signal.aborted) return;
+      setQuery(family);
+      setHighlighted(family);
+      setView("all");
+      toast.success(t("Font ready"), t("{fontFamily} is ready to use.", { fontFamily: family }));
+    } catch {
+      if (!controller.signal.aborted) toast.error(t("Font unavailable"), t("Check the family name and your connection, or import a font file."));
     } finally {
-      setDownloading(false);
+      download.current = null;
+      if (!controller.signal.aborted) setDownloading(false);
     }
-  }, [downloadName, downloading, query, select]);
+  }
+  const activeInView = active && index >= start && index < start + rows.length;
+  const canDownload = view === "all" && query.trim().length > 0 && !items.length;
+  const tabs = [["all", t("All")], ["favorites", t("Favorites")], ["recent", t("Recent")]] as const;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <PopoverContent align="end" aria-label={ariaLabel} collisionPadding={8}
+      onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus(); }}
+      className="flex w-[312px] max-w-[calc(100vw-16px)] flex-col gap-2 overflow-hidden border-border bg-bg-1 p-2 shadow-xl"
+      style={{ maxHeight: "min(490px, var(--radix-popover-content-available-height))" }}>
+      <img alt="" className="hidden" src={previewUrl}
+        onLoad={() => setReady(CSS.supports("mask-image", "url(x)") && !matchMedia("(forced-colors: active)").matches)} />
+      <div className="flex h-8 shrink-0 items-center gap-2 rounded-md border border-border bg-bg-2 px-2 focus-within:border-accent">
+        <Search size={13} className="shrink-0 text-fg-muted" aria-hidden />
+        <input ref={input} type="search" autoComplete="off" spellCheck={false}
+          aria-label={t("Search fonts")} placeholder={t("Search fonts")}
+          aria-controls={listId} aria-activedescendant={activeInView ? optionId(index) : undefined}
+          value={query} disabled={downloading} maxLength={80}
+          onChange={event => { setHighlighted(""); setQuery(event.target.value); }} onKeyDown={navigate}
+          className="min-w-0 flex-1 bg-transparent text-[12px] text-fg outline-none placeholder:text-fg-muted" />
+        <span className="text-[10px] tabular-nums text-fg-muted" aria-live="polite">{items.length}</span>
+      </div>
+      <div className="flex shrink-0 gap-1 rounded-md bg-bg-2 p-0.5">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={view === id} className={cn(smallButton, "flex-1 aria-pressed:bg-hover aria-pressed:text-fg")}
+            onClick={() => { setView(id); setHighlighted(""); input.current?.focus(); }}>
+            {id === "favorites" && <Star size={11} aria-hidden />}{label}
+          </button>
+        ))}
+      </div>
+
+      <div ref={viewport} className="min-h-0 overflow-y-auto overscroll-contain"
+        style={{ height: Math.min(visible, Math.max(2, items.length)) * rowHeight }} onScroll={event => setFirst(Math.floor(event.currentTarget.scrollTop / rowHeight))}>
+        {items.length === 0 && <p className="px-2 py-5 text-center text-[12px] text-fg-muted">{t("No fonts found")}</p>}
+        <div className="relative" style={{ height: items.length * rowHeight }}>
+          <div role="listbox" id={listId} aria-label={ariaLabel}>
+            {options.map(({ name, position }) => (
+              <div key={name} role="option" id={optionId(position)} aria-label={name} aria-selected={value === name}
+                aria-setsize={items.length} aria-posinset={position + 1}
+                className={cn("absolute inset-x-0 flex cursor-pointer items-center gap-2 rounded-md pl-2 pr-9 text-[14px] text-fg hover:bg-hover",
+                  position === index && "bg-accent-soft", value === name && "text-accent")}
+                style={{ top: position * rowHeight, height: rowHeight }}
+                onClick={() => choose(name)}>
+                <FontLabel name={name} ready={ready} custom={custom.includes(name)} />
+                {value === name && <Check size={13} aria-hidden />}
+              </div>
+            ))}
+          </div>
+          {/* The star is a separate control, outside both the option and the listbox. */}
+          {options.map(({ name, position }) => (
+            <button key={name} type="button" aria-pressed={pinned.has(name)} tabIndex={position === index ? 0 : -1}
+              aria-label={pinned.has(name) ? t("Unpin {name}", { name }) : t("Pin {name}", { name })}
+              className="absolute right-0.5 grid size-7 place-items-center rounded text-fg-muted hover:bg-hover hover:text-fg focus-visible:ring-1 focus-visible:ring-accent aria-pressed:text-accent"
+              style={{ top: position * rowHeight + 3 }}
+              onClick={() => { setHighlighted(name); toggle("font", name); input.current?.focus(); }}>
+              <Star size={13} fill={pinned.has(name) ? "currentColor" : "none"} aria-hidden />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {canDownload && (
+        <div className="shrink-0 rounded-md bg-bg-2 p-2">
+          <p className="mb-1 text-[11px] leading-4 text-fg-2">{t("Download the regular Latin font? This sends the family name to Google Fonts.")}</p>
+          <button type="button" className={cn(smallButton, "w-full text-accent")} onClick={() => void saveFont()} disabled={downloading}>
+            {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+            <span className="truncate">{t("Download {name}", { name: query.trim() })}</span>
+          </button>
+        </div>
+      )}
+      {isSystemFontAccessSupported() && (
+        <div className="flex shrink-0 border-t border-border pt-1">
+          <button type="button" className={cn(smallButton, "w-full")} onClick={() => void showInstalled()} disabled={loadingSystem}>
+            {loadingSystem ? <Loader2 className="animate-spin" size={13} /> : <HardDrive size={13} />}
+            {installed.length ? t("Hide installed fonts") : t("Show installed fonts")}
+          </button>
+        </div>
+      )}
+    </PopoverContent>
+  );
+}
+
+export function FontPicker({ value, onChange, ariaLabel, triggerClassName, triggerContent, disabled, suggestedFonts, id }: FontPickerProps) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const label = ariaLabel ?? t("Font");
+  const choose = async (name: string) => {
+    setOpen(false);
+    try {
+      if (await onChange(name) !== false) useFavoritesStore.getState().pushRecent("font", name);
+    } catch {
+      toast.error(t("Font unavailable"), t("Choose another font or import it in advanced text settings."));
+    }
+  };
+  return (
+    <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          id={id}
-          role="combobox"
-          aria-label={ariaLabel}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onKeyDown={(event) => {
+        <button type="button" id={id} role="combobox" aria-label={label} aria-expanded={open && !disabled} aria-haspopup="dialog"
+          onKeyDown={event => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               setOpen(true);
             }
           }}
-          className={cn(
-            "flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-[7px] border border-border bg-bg-1 px-2.5 text-[12px] font-medium text-fg-2 outline-none transition-colors hover:border-fg-muted focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-50",
-            triggerClassName,
-          )}
-        >
-          <span className="min-w-0 truncate" style={triggerContent ? undefined : { fontFamily: `${JSON.stringify(value)}, system-ui, sans-serif` }}>
-            {triggerContent ?? value}
-          </span>
-          <span aria-hidden="true" className="text-fg-muted">▾</span>
+          className={cn("flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-bg-1 px-2.5 text-[12px] text-fg-2 outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50", triggerClassName)}>
+          <span className="min-w-0 truncate" style={triggerContent ? undefined : familyStyle(value)}>{triggerContent ?? value}</span>
+          <ChevronDown size={12} className="shrink-0 text-fg-muted" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="flex w-[280px] flex-col gap-2 border-border bg-bg-1 p-2"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>("input")?.focus();
-        }}
-      >
-        <div className="flex h-8 items-center gap-1.5 rounded-[7px] border border-border bg-bg-2 px-2 focus-within:border-accent">
-          <Search size={13} className="shrink-0 text-fg-muted" aria-hidden="true" />
-          <input
-            aria-label="Search fonts"
-            placeholder="Search fonts"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && firstMatch) {
-                event.preventDefault();
-                select(firstMatch);
-              }
-            }}
-            className="min-w-0 flex-1 bg-transparent text-[12px] text-fg outline-none placeholder:text-fg-muted"
-          />
-        </div>
-        <div role="listbox" aria-label={ariaLabel} className="max-h-[320px] overflow-y-auto pr-0.5">
-          {sections.length === 0 ? (
-            <p className="px-2 py-4 text-center text-[11px] text-fg-muted">
-              No font matches “{query}”. Download it from Google Fonts below.
-            </p>
-          ) : (
-            sections.map((section) => (
-              <div key={section.title} role="group" aria-label={section.title} className="mb-1">
-                <div className="sticky top-0 z-[1] flex items-center gap-1 bg-bg-1 px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-fg-muted">
-                  {section.title === "Favourites" && <Star size={10} fill="currentColor" aria-hidden="true" />}
-                  {section.title}
-                </div>
-                {section.fonts.map((family) => (
-                  <FontRow
-                    key={`${section.title}:${family}`}
-                    family={family}
-                    tag={SHORTCUT_TAGS[section.title]}
-                    selected={family === value}
-                    favorite={favorites.includes(family)}
-                    onSelect={select}
-                    onToggleFavorite={handleFavorite}
-                  />
-                ))}
-              </div>
-            ))
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5 border-t border-border pt-2">
-          <form
-            className="flex items-center gap-1.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handleDownload();
-            }}
-          >
-            <input
-              aria-label="Google Fonts family to download"
-              placeholder={query.trim() ? `Download “${query.trim()}”` : "Google Fonts name…"}
-              value={downloadName}
-              onChange={(event) => setDownloadName(event.target.value)}
-              className="h-7 min-w-0 flex-1 rounded-[7px] border border-border bg-bg-2 px-2 text-[12px] text-fg outline-none placeholder:text-fg-muted focus:border-accent"
-            />
-            <button
-              type="submit"
-              disabled={downloading || !(downloadName.trim() || query.trim())}
-              aria-label="Download from Google Fonts"
-              title="Download from Google Fonts"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg disabled:opacity-50"
-            >
-              {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-            </button>
-          </form>
-          {systemSupported && (
-            <button
-              type="button"
-              disabled={loadingSystem}
-              onClick={() => (systemFonts.length ? hideSystemFonts() : void handleSystemFonts())}
-              className="flex h-7 items-center justify-center gap-1.5 rounded-[7px] border border-border bg-bg-2 text-[11px] font-medium text-fg-2 hover:bg-bg-3 hover:text-fg disabled:opacity-50"
-            >
-              {loadingSystem ? <Loader2 size={12} className="animate-spin" /> : <HardDrive size={12} />}
-              {systemFonts.length ? `Hide installed fonts (${systemFonts.length})` : "Show installed system fonts"}
-            </button>
-          )}
-        </div>
-      </PopoverContent>
+      {open && !disabled && <FontMenu value={value} suggestedFonts={suggestedFonts} ariaLabel={label} choose={name => void choose(name)} />}
     </Popover>
   );
-};
+}

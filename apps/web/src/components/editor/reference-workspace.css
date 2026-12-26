@@ -1747,7 +1747,7 @@ button.workspace-track-badge:hover {
 .workspace-sound-row:hover .workspace-sound-favorite,
 .workspace-sound-row .workspace-sound-favorite:focus-visible,
 .workspace-sound-row .workspace-sound-favorite.is-favorite { opacity: 1; }
-.workspace-sound-row .workspace-sound-favorite.is-favorite { color: #f5b301; }
+.workspace-sound-row .workspace-sound-favorite.is-favorite { color: var(--accent); }
 .workspace-sound-waveform { height: 20px; width: 100%; display: flex; align-items: center; gap: 1px; overflow: hidden; }
 .workspace-sound-waveform span { width: 2px; flex-shrink: 0; background: var(--sound-wave-color, color-mix(in srgb, var(--accent, #34D399) 45%, var(--fg-muted))); border-radius: 1px; }
 .workspace-sound-waveform span.is-played { background: var(--accent); }

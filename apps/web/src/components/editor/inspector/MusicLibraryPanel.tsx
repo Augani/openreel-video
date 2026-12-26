@@ -45,6 +45,7 @@ import { translateNow } from "@openreel/i18n/translate";
 import { pinFavorites, useFavorites, useFavoritesStore, useRecents } from "../../../stores/favorites-store";
 
 type TabType = "music" | "sfx";
+type SoundFilter = "all" | "favorites" | "recent";
 type PreviewStatus = "loading" | "playing" | "paused" | "resuming";
 
 interface SoundCardProps {
@@ -207,8 +208,8 @@ function SoundCard({
             size="icon-sm"
             className={`workspace-sound-favorite${isFavorite ? " is-favorite" : ""}`}
             aria-pressed={isFavorite}
-            aria-label={isFavorite ? `Unpin ${sound.name}` : `Pin ${sound.name} to favourites`}
-            title={isFavorite ? "Unpin" : "Pin to favourites"}
+            aria-label={isFavorite ? t("Unpin {name}", { name: sound.name }) : t("Pin {name}", { name: sound.name })}
+            title={isFavorite ? t("Unpin {name}", { name: sound.name }) : t("Pin {name}", { name: sound.name })}
             onClick={onToggleFavorite}
           >
             <Star size={12} fill={isFavorite ? "currentColor" : "none"} />
@@ -269,7 +270,9 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
   >("all");
   const [selectedMoods, setSelectedMoods] = useState<MoodTag[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [pinnedView, setPinnedView] = useState<"all" | "favorites" | "recent">("all");
+  const [filters, setFilters] = useState<Record<TabType, SoundFilter>>({ music: "all", sfx: "all" });
+  const pinnedView = filters[activeTab];
+  const setPinnedView = (next: SoundFilter) => setFilters(previous => ({ ...previous, [activeTab]: next }));
   const favoriteIds = useFavorites(activeTab);
   const recentIds = useRecents(activeTab);
   const toggleFavorite = useFavoritesStore((state) => state.toggleFavorite);
@@ -599,6 +602,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
           target?.id,
           useTimelineStore.getState().playheadPosition,
         );
+        if (!isCurrent()) return;
         if (!placed.success)
           toast.error(translateNow("Could not add sound"), placed.error?.message);
         else pushRecent(sound.category === "sfx" ? "sfx" : "music", sound.id);
@@ -677,9 +681,10 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                     (activeTab === "music"
                       ? selectedGenre
                       : selectedSfxCategory) === "all" &&
-                    selectedMoods.length === 0
+                    selectedMoods.length === 0 && pinnedView === "all"
                   }
                   onClick={() => {
+                    setPinnedView("all");
                     if (activeTab === "music") setSelectedGenre("all");
                     else setSelectedSfxCategory("all");
                     setSelectedMoods([]);
@@ -690,8 +695,8 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                 <Button
                   variant="ghost"
                   aria-pressed={pinnedView === "favorites"}
-                  aria-label="Show favourites only"
-                  onClick={() => setPinnedView((view) => (view === "favorites" ? "all" : "favorites"))}
+                  aria-label={t("Favorites")} title={t("Favorites")}
+                  onClick={() => setPinnedView(pinnedView === "favorites" ? "all" : "favorites")}
                 >
                   <Star size={11} fill={pinnedView === "favorites" ? "currentColor" : "none"} aria-hidden="true" />
                   {favoriteIds.length ? ` ${favoriteIds.length}` : ""}
@@ -700,9 +705,9 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
                   <Button
                     variant="ghost"
                     aria-pressed={pinnedView === "recent"}
-                    onClick={() => setPinnedView((view) => (view === "recent" ? "all" : "recent"))}
+                    onClick={() => setPinnedView(pinnedView === "recent" ? "all" : "recent")}
                   >
-                    Recent
+                    {t("Recent")}
                   </Button>
                 )}
                 {activeTab === "music" ? (
@@ -818,6 +823,7 @@ export const MusicLibraryPanel: React.FC<{ source?: "music" | "sfx" }> = ({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onSelect={() => {
+                  setPinnedView("all");
                   setSelectedGenre("all");
                   setSelectedSfxCategory("all");
                   setSelectedMoods([]);

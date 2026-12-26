@@ -1,3 +1,4 @@
+import { ensureFontFamily } from "../../../services/project-fonts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CAPTION_ANIMATION_STYLES, type CueSettings, getAnimationStyleDisplayName, type CaptionAnimationStyle, type Subtitle, type SubtitleStyle } from "@openreel/core";
 import { Button, Card, ColorPicker, Input, Label, RadioGroup, RadioGroupItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@openreel/ui";
@@ -153,7 +154,16 @@ export function SubtitleInspector({ subtitle }: { subtitle: Subtitle }) {
     </div></Section>
     <Section title={t("Font")}><div className="space-y-3">
       <Field label={t("Font Family")}><div className="w-40 min-w-0"><FontPicker ariaLabel={t("Font family")} value={style.fontFamily}
-        onChange={fontFamily => { fontIntent.current += 1; updateStyle({ fontFamily }); }} /></div></Field>
+        onChange={async fontFamily => {
+          const intent = ++fontIntent.current;
+          const initial = currentSubtitle();
+          if (!initial) return false;
+          await ensureFontFamily(fontFamily, 700, initial.text);
+          const current = currentSubtitle();
+          if (fontIntent.current !== intent || !current || current.style?.fontFamily !== initial.style?.fontFamily) return false;
+          updateStyle({ fontFamily });
+          return true;
+        }} /></div></Field>
       <Input ref={fontFile} type="file" aria-label={t("Subtitle font file")} accept={FONT_FILE_ACCEPT} className="sr-only" tabIndex={-1}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadFont(file); }} />
       <Button type="button" variant="outline" className="h-8 w-full gap-2 text-xs" onClick={() => fontFile.current?.click()}><Upload size={13} aria-hidden />{t("Upload Custom Font")}</Button>

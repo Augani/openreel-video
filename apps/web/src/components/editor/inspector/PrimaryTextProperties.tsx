@@ -61,12 +61,13 @@ export function PrimaryTextProperties({ clipId }: { clipId: string }) {
             const edit = beginFontEdit();
             try {
               await ensureFontFamily(fontFamily, style.fontWeight, text.text);
-              edit.commit({ fontFamily });
+              return edit.commit({ fontFamily });
             } catch {
               if (edit.isCurrent()) toast.error(
                 t("Font unavailable"),
                 t("Choose another font or import it in advanced text settings."),
               );
+              return false;
             } finally {
               edit.cancel();
             }

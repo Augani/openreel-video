@@ -148,7 +148,7 @@ const ToggleButtonGroup: React.FC<{
 
 const FontSelector: React.FC<{
   value: string;
-  onChange: (font: string) => void;
+  onChange: (font: string) => Promise<boolean | undefined>;
 }> = ({ value, onChange }) => {
   const t = useT();
   return (
@@ -246,11 +246,10 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
           } catch {
             // Preserve advanced font fallback when the selected face is unavailable.
           }
-          edit.commit(changes);
+          return edit.commit(changes);
         } finally {
           edit.cancel();
         }
-        return;
       }
       if (isBatch) beginHistoryGroup("Update selected text properties");
       try {

@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 /** Library kinds that support pinning favourites and remembering recent picks. */
-export type FavoriteKind = "font" | "music" | "sfx" | (string & {});
+const kinds = ["font", "music", "sfx"] as const;
+export type FavoriteKind = (typeof kinds)[number];
 
 export const MAX_RECENTS = 8;
 
@@ -12,6 +13,18 @@ interface FavoritesState {
   toggleFavorite: (kind: FavoriteKind, id: string) => void;
   pushRecent: (kind: FavoriteKind, id: string) => void;
   clearRecents: (kind: FavoriteKind) => void;
+}
+
+function restoreLibrary(value: unknown, limit?: number): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  if (!value || typeof value !== "object") return result;
+  for (const kind of kinds) {
+    const ids = (value as Record<string, unknown>)[kind];
+    if (!Array.isArray(ids)) continue;
+    const valid = ids.filter((item): item is string => typeof item === "string" && !!item.trim());
+    result[kind] = [...new Set(valid)].slice(0, limit);
+  }
+  return result;
 }
 
 export const useFavoritesStore = create<FavoritesState>()(
@@ -34,7 +47,31 @@ export const useFavoritesStore = create<FavoritesState>()(
         }),
       clearRecents: (kind) => set((state) => ({ recents: { ...state.recents, [kind]: [] } })),
     }),
-    { name: "openreel-favorites", version: 1 },
+    {
+      name: "openreel-favorites",
+      version: 1,
+      merge(saved, current) {
+        if (!saved || typeof saved !== "object") return current;
+        return {
+          ...current,
+          favorites: restoreLibrary("favorites" in saved ? saved.favorites : undefined),
+          recents: restoreLibrary("recents" in saved ? saved.recents : undefined, MAX_RECENTS),
+        };
+      },
+      // A full or restricted browser store must never turn a successful
+      // edit into a failed one. In that case keep pins for this session.
+      storage: createJSONStorage(() => ({
+        getItem(key) {
+          try { return localStorage.getItem(key); } catch { return null; }
+        },
+        setItem(key, value) {
+          try { localStorage.setItem(key, value); } catch { /* session only */ }
+        },
+        removeItem(key) {
+          try { localStorage.removeItem(key); } catch { /* session only */ }
+        },
+      })),
+    },
   ),
 );
 

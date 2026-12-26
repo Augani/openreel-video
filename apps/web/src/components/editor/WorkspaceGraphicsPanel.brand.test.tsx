@@ -57,7 +57,10 @@ describe("source brand action", () => {
     open();
     const font = screen.getByRole("combobox", { name: "Brand title font" });
     fireEvent.keyDown(font, { key: "ArrowDown" });
-    expect(await screen.findAllByRole("option")).toHaveLength(59);
+    const options = await screen.findAllByRole("option");
+    expect(options[0]).toHaveAttribute("aria-setsize", "59");
+    expect(options.length).toBeLessThan(59);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search fonts" }), { target: { value: "fraun" } });
     fireEvent.click(screen.getByRole("option", { name: "Fraunces" }));
     expect(localStorage.getItem("openreel-brand-font")).toBe("Fraunces");
     apply();
