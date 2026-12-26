@@ -8,10 +8,12 @@ const root = location.origin + "/";
 const now = new Date("2026-12-26T02:00:00Z").getTime();
 const stamp = (ms: number) => new Date(ms).toUTCString();
 
-function setup(overrides: {
+interface Options {
   path?: string; url?: string; status?: number; redirected?: boolean;
   headers?: Record<string, string>; timelineType?: string; savedAt?: number;
-} = {}) {
+}
+
+function setup(overrides: Options = {}) {
   const shell = new Response('<script data-openreel-entry type="module" crossorigin src="' + (overrides.path ?? entry) + '"></script>', {
     status: overrides.status ?? 200,
     headers: { "Content-Type": "text/html; charset=utf-8", Date: stamp(now), ...overrides.headers },
@@ -75,13 +77,14 @@ describe("one-time migration of an unversioned worker's offline page", () => {
     expect(keys.mock.calls.length).toBeLessThanOrEqual(5);
     expect(put).not.toHaveBeenCalled();
   });
-  it.each([
+  const unsafe: Options[] = [
     { path: "/assets/index-older.js" }, { url: root + "?private=1" }, { url: "https://other.invalid/" },
     { redirected: true }, { status: 503 }, { headers: { "Cache-Control": "private" } },
     { headers: { "Cache-Control": "no-store" } }, { headers: { Vary: "Origin, Cookie" } },
     { headers: { "Content-Type": "application/json" } }, { headers: { Date: "" } },
     { timelineType: "text/html" }, { savedAt: now + 1000 }, { savedAt: now },
-  ])("does not promote an unsafe or older candidate %j", async (overrides) => {
+  ];
+  it.each(unsafe)("does not promote an unsafe or older candidate %j", async (overrides) => {
     const { run, put } = setup(overrides);
     await run();
     expect(put).not.toHaveBeenCalled();
