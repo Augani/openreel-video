@@ -101,6 +101,18 @@ describe("sound library loading", () => {
 });
 
 describe("sound library workflow", () => {
+  it("toggles favorites from the sound menu without previewing the clip", async () => {
+    render(<MusicLibraryPanel source="music" />);
+    const preview = await screen.findByRole("button", { name: "Preview Cinematic Bed" });
+    fireEvent.contextMenu(preview);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add to favorites" }));
+    expect(screen.getByRole("button", { name: "Unpin Cinematic Bed" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.contextMenu(preview);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from favorites" }));
+    expect(screen.getByRole("button", { name: "Pin Cinematic Bed" })).toHaveAttribute("aria-pressed", "false");
+    expect(engine.previewSound).not.toHaveBeenCalled();
+  });
+
   it("pins sounds without playing them and combines favorites with search", async () => {
     engine.getMusic.mockReturnValue([sound, { ...sound, id: "second", name: "Second Bed" }]);
     render(<MusicLibraryPanel source="music" />);

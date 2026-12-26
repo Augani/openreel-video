@@ -243,7 +243,7 @@ function SoundCard({
           {t("Stop preview")}
         </ContextMenuItem>
         <ContextMenuItem onSelect={onToggleFavorite}>
-          {isFavorite ? "Unpin from favourites" : "Pin to favourites"}
+          {isFavorite ? t("Remove from favorites") : t("Add to favorites")}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
