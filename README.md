@@ -129,8 +129,9 @@ To edit by chatting with OpenAI, Anthropic, or any OpenAI-compatible endpoint, f
 git clone https://github.com/Augani/openreel-video.git
 cd openreel-video
 
-# Install dependencies (requires Node.js 18+)
-pnpm install
+# Use Node.js 22.13+ and pnpm 11.7.0
+pnpm install --frozen-lockfile
+pnpm build:wasm
 
 # Start development server
 pnpm dev
