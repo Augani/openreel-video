@@ -55,6 +55,19 @@ export function StepReviewCard({ review }: { review: StepReview }): JSX.Element 
   const t = useT();
   const resolveConfirm = useChatStore(s => s.resolveConfirm);
   const stop = useChatStore(s => s.stop);
+  // Reuse only a contact sheet already shown to the model in this turn.
+  // A review must never render a new frame or reveal a previous project's media.
+  const sheet = useChatStore(s => {
+    const calls = s.messages.at(-1)?.toolCalls ?? [];
+    for (let i = calls.length - 1; i >= 0; --i) {
+      const call = calls[i];
+      if (call.name !== "inspect_frames" && call.name !== "inspect_preview") continue;
+      const image = call.result?.image;
+      if (!call.args.mediaId && image?.mimeType === "image/jpeg" && image.dataUrl.startsWith("data:image/jpeg;base64,")) {
+        return image.dataUrl;
+      }
+    }
+  });
   return (
     <section aria-label={t("Draft paused")} className="workspace-chat-confirm rounded-lg border border-border bg-bg-2 p-3 text-[12px]">
       <div role="status" className="space-y-1 leading-5 text-fg-2">
@@ -64,6 +77,10 @@ export function StepReviewCard({ review }: { review: StepReview }): JSX.Element 
         })}</p>
         {review.finalBatch && <p className="text-status-warning">{t("This is the last batch. If the edit is still unfinished, the draft will be discarded.")}</p>}
       </div>
+      {sheet && <figure className="mt-2">
+        <figcaption className="mb-1 text-[11px] text-fg-muted">{t("Last timeline inspection")}</figcaption>
+        <img className="h-24 w-full rounded bg-black object-contain" src={sheet} alt={t("Last timeline inspection")} />
+      </figure>}
       <div className="mt-2 flex flex-wrap gap-2">
         <Button type="button" size="sm" className="h-8 px-3 text-xs" onClick={() => resolveConfirm("continue")}>
           {t("Continue editing")}

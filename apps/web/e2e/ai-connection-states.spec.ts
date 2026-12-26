@@ -142,12 +142,15 @@ test("a long edit waits for explicit approval, supports discard, and commits onc
     await expect(prompt).toBeVisible({ timeout: 30_000 });
     await expect(prompt).toContainText("12 model steps");
     await expect(prompt).toContainText("provider may charge");
+    await expect(prompt.getByRole("img")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add marker Draft", exact: true })).toBeVisible();
     expect(await markers()).toEqual(original);
     expect(steps).toBe(12);
     await prompt.getByRole("button", { name: decision }).click();
     await expect(prompt).toBeHidden();
     if (decision === "Discard draft") {
       await expect(page.getByText("Cancelled. Pending edits were discarded.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add marker Discarded", exact: true }).first()).toBeVisible();
       expect(steps).toBe(12);
       expect(await markers()).toEqual(original);
     }

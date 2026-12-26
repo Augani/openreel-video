@@ -51,6 +51,8 @@ export interface ChatMessage {
   readonly text: string;
   readonly toolCalls: ToolCallView[];
   readonly notice?: string;
+  /** Uncommitted edits must never look like applied timeline actions. */
+  readonly editState?: "draft" | "discarded" | "preview";
   readonly editSummary?: {
     readonly beforeDuration: number;
     readonly afterDuration: number;
@@ -241,6 +243,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       id: genId(),
       createdAt,
       role: "assistant",
+      editState: "draft",
       text: "",
       toolCalls: [],
     };
@@ -327,6 +330,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       apiKey,
       signal: controller.signal,
     }); } catch (error) {
+      updateAssistant(m => ({ ...m, editState: "discarded" }));
       set({ status: "error", error: error instanceof Error ? error.message : "Invalid connection settings", abortController: null });
       return;
     }
@@ -397,6 +401,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     } catch (error) {
       if (activeSeq !== seq) return;
+      updateAssistant(m => ({ ...m, editState: "discarded" }));
       set({ status: controller.signal.aborted ? "idle" : "error", error: controller.signal.aborted ? null : error instanceof Error ? error.message : "The AI turn failed.", abortController: null, pendingConfirm: null, conversation: [] });
       saveConversationSnapshot(get()); return;
     } finally {
@@ -428,6 +433,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return {
           ...message,
           text: finalText,
+          editState: !result.committed ? "discarded" : dryRun ? "preview" : undefined,
           notice: stopNotice ?? emptyNotice,
           ...(result.committed && host.committed && Number.isFinite(beforeDuration) && Number.isFinite(useProjectStore.getState().project.timeline?.duration)
             ? { editSummary: { beforeDuration, afterDuration: useProjectStore.getState().project.timeline.duration,

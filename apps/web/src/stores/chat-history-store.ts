@@ -44,6 +44,8 @@ function compactValue(value: unknown, depth = 0): unknown {
 function compactMessages(messages: ChatMessage[]): ChatMessage[] {
   return messages.slice(-MAX_MESSAGES_PER_CONVERSATION).map((message) => ({
     ...message,
+    // A saved transcript cannot resume an in-memory transaction.
+    editState: message.editState === "draft" ? "discarded" : message.editState,
     toolCalls: message.toolCalls.map((call) => ({
       ...call,
       args: compactValue(call.args) as Record<string, unknown>,
