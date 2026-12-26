@@ -134,6 +134,7 @@ export function createExportQueueBridge(): ExportQueueBridge {
           truePeakCeilingDb: request.truePeakCeilingDb,
           maxBitrateKbps: request.maxBitrateKbps,
           rateControl: request.rateControl,
+          bitrateMode: request.bitrateMode,
         },
         project.settings,
         { ...base, ...(request.codec ? { codec: request.codec } : {}), ...(request.format ? { format: request.format } : {}) },

@@ -50,6 +50,7 @@ export interface ExportRequestInput {
   readonly bitrateKbps?: number;
   readonly maxBitrateKbps?: number;
   readonly rateControl?: "quality" | "vbr" | "vbr2";
+  readonly bitrateMode?: "cbr" | "vbr1" | "vbr2";
   readonly audioChannels?: "mono" | "stereo" | "5.1";
   readonly timecode?: boolean;
   readonly targetLufs?: number;
@@ -129,6 +130,7 @@ export function parseExportRequest(args: Record<string, unknown>): { ok: true; v
     if (args.bitrateMode !== "cbr" && args.bitrateMode !== "vbr1" && args.bitrateMode !== "vbr2") return bad("bitrateMode", "must be cbr, vbr1 or vbr2");
     const implied = args.bitrateMode === "vbr2" ? "vbr2" : "vbr";
     if (out.rateControl !== undefined && out.rateControl !== implied) return bad("bitrateMode", `conflicts with rateControl '${out.rateControl}'`);
+    out.bitrateMode = args.bitrateMode;
     out.rateControl = implied;
     if (args.bitrateMode === "cbr") {
       if (typeof bitrate !== "number") return bad("bitrateMode cbr", "needs bitrateKbps");

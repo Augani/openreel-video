@@ -239,14 +239,18 @@ test("a queued job renders the project as it was when queued; cancel, retry, reo
   await page.screenshot({ path: join(workDir, "queue-running.png") });
   console.log(`[queue] screenshot: ${join(workDir, "queue-running.png")}`);
 
+  // While the heavy job is running, cancel the last queued item. Waiting for
+  // that item to complete would consume the entire timeout on every success.
+  await panel.getByRole("button", { name: `Cancel ${names[1].outputName}` }).click();
+  await waitStatus(page, mid, "cancelled", 20_000);
+
   // Cancel the running job from the panel; the next one starts by itself.
   await panel.getByRole("button", { name: `Cancel ${names[0].outputName}` }).click();
   await waitStatus(page, slow, "cancelled", 20_000);
   await waitStatus(page, last, "running", 30_000);
 
-  // A queued job can be cancelled too.
-  await panel.getByRole("button", { name: `Cancel ${names[1].outputName}` }).click().catch(() => undefined);
-  await waitStatus(page, mid, "completed", 120_000).catch(() => undefined);
+  await waitStatus(page, last, "completed");
+  expect((await jobById(page, mid)).status).toBe("cancelled");
 
   // Retry the cancelled job: it is queued again and completes.
   await panel.getByRole("button", { name: `Retry ${names[0].outputName}` }).click();

@@ -307,9 +307,9 @@ describe("ExportEngine: smart render audio", () => {
     setEncoderBackendFactory(() => backend);
   };
 
-  async function run(p: Project): Promise<ExportResult> {
+  async function run(p: Project, overrides: Partial<typeof DEFAULT_VIDEO_SETTINGS> = {}): Promise<ExportResult> {
     await engine.initialize();
-    const generator = engine.exportVideo(p, { ...DEFAULT_VIDEO_SETTINGS, format: "mp4", codec: "h264", frameRate: 30, width: 640, height: 360, audioSettings: { ...DEFAULT_VIDEO_SETTINGS.audioSettings, format: "aac", sampleRate: 48000, channels: 2, bitrate: 192 } }, {} as FileSystemWritableFileStream);
+    const generator = engine.exportVideo(p, { ...DEFAULT_VIDEO_SETTINGS, format: "mp4", codec: "h264", frameRate: 30, width: 640, height: 360, audioSettings: { ...DEFAULT_VIDEO_SETTINGS.audioSettings, format: "aac", sampleRate: 48000, channels: 2, bitrate: 192 }, ...overrides }, {} as FileSystemWritableFileStream);
     while (true) {
       const { done, value } = await generator.next();
       if (done) return value;
@@ -332,6 +332,14 @@ describe("ExportEngine: smart render audio", () => {
   afterEach(() => {
     setEncoderBackendFactory(null);
     engine.dispose();
+  });
+
+  it("re-encodes matching video when the user requests constant bitrate", async () => {
+    const result = await run(project(), { bitrateMode: "cbr", rateControl: "vbr", bitrate: 3000, maxBitrate: 3000 });
+    expect(result.success).toBe(true);
+    expect(result.stats?.smartRender?.active).not.toBe(true);
+    expect(events).toContain("video");
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it("copies the audio of an export that is one untouched AAC source: nothing is mixed and the report says so", async () => {

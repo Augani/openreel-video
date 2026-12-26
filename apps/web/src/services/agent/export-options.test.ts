@@ -77,6 +77,17 @@ describe("findVideoPreset", () => {
 });
 
 describe("extendedSettingsPatch rate control", () => {
+  it("keeps the selected WebCodecs mode through preset overrides and queue patches", () => {
+    for (const bitrateMode of ["cbr", "vbr1"] as const) {
+      const parsed = parseExportRequest({ bitrateMode, presetId: "youtube-4k", bitrateKbps: 8000, maxBitrateKbps: 8000 });
+      if (!parsed.ok) throw new Error(parsed.issue.message);
+      const settings = buildVideoExportSettings(parsed.value, project, 10).settings;
+      expect(settings).toMatchObject({ bitrate: 8000, bitrateMode, rateControl: "vbr", maxBitrate: 8000 });
+      expect(extendedSettingsPatch(parsed.value, project, { bitrateMode: "vbr2" })).toMatchObject({ bitrateMode });
+    }
+    expect(extendedSettingsPatch({ rateControl: "vbr" }, project, { bitrateMode: "cbr" })).toMatchObject({ bitrateMode: "vbr1" });
+  });
+
   it("maxBitrateKbps implies VBR; quality and vbr are explicit", () => {
     expect(extendedSettingsPatch({ maxBitrateKbps: 12000 }, project)).toMatchObject({ rateControl: "vbr", maxBitrate: 12000 });
     expect(extendedSettingsPatch({ rateControl: "vbr" }, project)).toEqual({ rateControl: "vbr" });

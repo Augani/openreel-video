@@ -950,6 +950,7 @@ export interface QueueExportRequest {
   readonly hdr?: "sdr" | "pq" | "hlg";
   readonly maxBitrateKbps?: number;
   readonly rateControl?: "quality" | "vbr" | "vbr2";
+  readonly bitrateMode?: "cbr" | "vbr1" | "vbr2";
   readonly audioChannels?: "mono" | "stereo" | "5.1";
   /** Write the sequence start timecode into the file (MOV / MXF). */
   readonly timecode?: boolean;
