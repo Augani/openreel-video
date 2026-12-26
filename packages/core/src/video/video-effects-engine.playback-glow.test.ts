@@ -68,6 +68,63 @@ describe("opaque playback glow", () => {
     expect(cpu.contexts).toHaveLength(0);
   });
 
+  it("keeps opaque export glow and Gaussian blur on surfaces in authored order", async () => {
+    const { engine, fallback, contexts } = makeEngine();
+    const shader = vi.spyOn(engine as unknown as {
+      applyProEffectGpu(ctx: unknown, type: string, params: unknown, width: number, height: number): boolean;
+    }, "applyProEffectGpu").mockReturnValue(true);
+    const blur = { ...glow, id: "blur", type: "gaussian-blur", params: { blurX: 4, blurY: 2 } };
+    const result = await engine.applyEffects(input, [glow, blur], { opaqueExport: true });
+    expect(fallback).not.toHaveBeenCalled();
+    expect(contexts).toHaveLength(2);
+    expect(shader).toHaveBeenCalledWith(contexts[0], "gaussian-blur", blur.params, input.width, input.height);
+    expect(contexts[1].drawImage.mock.invocationCallOrder[0]).toBeLessThan(shader.mock.invocationCallOrder[0]);
+    expect(result.image).not.toBe(input);
+    expect(contexts[0].canvas.transferToImageBitmap).toHaveBeenCalledOnce();
+    expect(shader.mock.invocationCallOrder[0]).toBeLessThan(contexts[0].canvas.transferToImageBitmap.mock.invocationCallOrder[0]);
+    shader.mockReturnValue(false);
+    await engine.applyEffects(input, [glow, blur], { opaqueExport: true });
+    expect(fallback).toHaveBeenCalledWith(input, [glow, blur]);
+    expect(contexts[0].canvas.transferToImageBitmap).toHaveBeenCalledOnce();
+  });
+
+  it("keeps transparent frames, unrecognized stacks and forced software exports on the reference path", async () => {
+    const { engine, normal, contexts } = makeEngine();
+    const blur = { ...glow, id: "blur", type: "gaussian-blur", params: { blurX: 4, blurY: 2 } };
+    expect((await engine.applyEffects(input, [glow], { opaqueExport: false })).image).toBe(normal);
+    expect((await engine.applyEffects(input, [glow, { ...glow, type: "mask" }], { opaqueExport: true })).image).toBe(normal);
+    expect((await engine.applyEffects(input, [blur, glow], { opaqueExport: true })).image).toBe(normal);
+    expect((await engine.applyEffects(input, [glow, blur], opaque)).image).toBe(normal);
+    expect(contexts).toHaveLength(0);
+    const cpu = makeEngine(false);
+    expect((await cpu.engine.applyEffects(input, [glow], { opaqueExport: true })).image).toBe(cpu.normal);
+    expect(cpu.contexts).toHaveLength(0);
+  });
+
+  it("does not draw glow twice when the Gaussian shader is already unavailable", async () => {
+    const { engine, contexts, normal } = makeEngine();
+    const blur = { ...glow, type: "gaussian-blur", params: { blurX: 10, blurY: 10 } };
+    (engine as unknown as { _proGpuFailed: Set<string> })._proGpuFailed.add("gaussian-blur");
+    const result = await engine.applyEffects(input, [glow, blur], { opaqueExport: true });
+    expect(result.image).toBe(normal);
+    expect(contexts).toHaveLength(0);
+  });
+
+  it("skips a neutral blur and retries the whole frame if a draw loses its context", async () => {
+    const { engine, contexts, normal } = makeEngine();
+    const shader = vi.spyOn(engine as unknown as { applyProEffectGpu(): boolean }, "applyProEffectGpu");
+    const blur = { ...glow, type: "gaussian-blur", params: { blurX: 0, blurY: 0 } };
+    const frame = await engine.applyEffects(input, [glow, blur], { opaqueExport: true });
+    expect(frame.image).not.toBe(normal);
+    expect(shader).not.toHaveBeenCalled();
+    contexts[0].isContextLost.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const retry = await engine.applyEffects(input, [glow], { opaqueExport: true });
+    expect(retry.image).toBe(normal);
+    expect(contexts[0].canvas.transferToImageBitmap).toHaveBeenCalledOnce();
+    expect((await engine.applyEffects(input, [glow], { opaqueExport: true })).image).not.toBe(normal);
+    expect(contexts).toHaveLength(4);
+  });
+
   it("recovers from lost contexts and failed transfers on the same frame", async () => {
     const { engine, contexts, normal } = makeEngine();
     await engine.applyEffects(input, [glow], opaque);

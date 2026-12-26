@@ -273,6 +273,41 @@ describe("VideoEngine export frame effects", () => {
     engine.dispose();
   });
 
+  it.each([
+    { alpha: false, exporting: true, useSurfaces: true },
+    { alpha: true, exporting: true, useSurfaces: false },
+    { alpha: undefined, exporting: true, useSurfaces: false },
+    { alpha: false, exporting: false, useSurfaces: false },
+  ])("uses known opaque decoder frames only (alpha=$alpha, export=$exporting)", async ({ alpha, exporting, useSurfaces }) => {
+    const media = await import("../media/mediabunny-engine");
+    const getContextAttributes = alpha === undefined ? undefined : () => ({ alpha });
+    const canvas = { getContext: () => ({ getContextAttributes }) };
+    const getFrame = vi.fn().mockResolvedValue(canvas);
+    const decoder = vi.spyOn(media, "getMediaEngine").mockReturnValue({
+      isAvailable: () => true,
+      getExportDecoder: () => ({ getFrame }),
+    } as unknown as ReturnType<typeof media.getMediaEngine>);
+    const source = makeBitmap("decoded");
+    const rendered = makeBitmap("rendered");
+    vi.stubGlobal("createImageBitmap", vi.fn(async image => image === canvas ? source : rendered));
+    mocks.effectsApply.mockResolvedValue({ image: rendered, processingTime: 0, gpuAccelerated: false });
+    const { VideoEngine } = await import("./video-engine");
+    const engine = new VideoEngine();
+    try {
+      Object.assign(engine, { initialized: true, mediabunny: {} });
+      engine.exportMode = exporting;
+      const glow: Effect = { id: "bloom", type: "glow", enabled: true, params: { radius: 24 } };
+      await engine.renderFrame(makeProject(makeClip([glow], {})), 1, 640, 360);
+      expect(getFrame).toHaveBeenCalledOnce();
+      expect(mocks.effectsApply).toHaveBeenCalledOnce();
+      expect(mocks.effectsApply.mock.calls[0][0]).toBe(source);
+      expect(mocks.effectsApply.mock.calls[0][2]).toEqual(useSurfaces ? { opaqueExport: true } : undefined);
+    } finally {
+      decoder.mockRestore();
+      engine.dispose();
+    }
+  });
+
   it("exports active clip effects and every color-grading stage", async () => {
     const sourceBitmap = makeBitmap("source");
     const effectsBitmap = makeBitmap("effects");
