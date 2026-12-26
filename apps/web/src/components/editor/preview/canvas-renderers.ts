@@ -2115,7 +2115,7 @@ export const applyEffectsToFrameCanvas = async (
   }
 };
 
-interface TransitionRenderInfo {
+export interface TransitionRenderInfo {
   clipA: {
     id: string;
     startTime: number;
@@ -2139,23 +2139,38 @@ interface TransitionRenderInfo {
   progress: number;
 }
 
-export const getTransitionAtTime = (
+interface TransitionTrack {
+  id: string;
+  type: string;
+  hidden?: boolean;
+  clips: Clip[];
+}
+
+export interface TrackTransition {
+  trackIndex: number;
+  clipA: Clip;
+  clipB?: Clip;
+  info: TransitionRenderInfo;
+}
+
+/** Like the export compositor, resolve at most one transition on each visible track. */
+export const getTransitionsAtTime = (
   time: number,
-  tracks: Array<{
-    id: string;
-    type: string;
-    clips: Clip[];
-  }>,
+  tracks: readonly TransitionTrack[],
   isEligibleClip: (clip: Clip) => boolean = () => true,
   clipById?: ReadonlyMap<string, Clip>,
-): TransitionRenderInfo | null => {
+  firstOnly = false,
+): TrackTransition[] => {
+  const results: TrackTransition[] = [];
   try {
     const transitionBridge = getTransitionBridge();
     if (!transitionBridge.isInitialized()) {
-      return null;
+      return results;
     }
 
-    for (const track of tracks) {
+    for (let trackIndex = 0; trackIndex < tracks.length; trackIndex++) {
+      const track = tracks[trackIndex];
+      if (track.hidden || !track.clips.length) continue;
       const transitions = transitionBridge.getTransitionsForTrack(track.id);
 
       if (!transitions.length) continue;
@@ -2182,7 +2197,7 @@ export const getTransitionAtTime = (
             clipA as Parameters<typeof transitionBridge.calculateProgress>[1],
             time,
           );
-          return {
+          const info: TransitionRenderInfo = {
             clipA: {
               id: clipA.id,
               startTime: clipA.startTime,
@@ -2207,15 +2222,26 @@ export const getTransitionAtTime = (
             transitionId: transition.id,
             progress,
           };
+          results.push({ trackIndex, clipA, clipB, info });
+          if (firstOnly) return results;
+          break;
         }
       }
     }
-
-    return null;
   } catch {
-    return null;
+    // A bridge being torn down can no longer resolve the rest of the timeline.
+    return results;
   }
+  return results;
 };
+
+export const getTransitionAtTime = (
+  time: number,
+  tracks: readonly TransitionTrack[],
+  isEligibleClip: (clip: Clip) => boolean = () => true,
+  clipById?: ReadonlyMap<string, Clip>,
+): TransitionRenderInfo | null =>
+  getTransitionsAtTime(time, tracks, isEligibleClip, clipById, true)[0]?.info ?? null;
 
 export const renderTransitionFrame = async (
   transitionInfo: TransitionRenderInfo,
