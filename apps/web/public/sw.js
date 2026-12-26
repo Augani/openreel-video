@@ -86,8 +86,9 @@ function isBuildResponse(path, response) {
     : type === "text/javascript" || type === "application/javascript";
 }
 
-// Only replace the last working offline shell once that navigation's entry
-// has loaded. Limit outstanding responses in case a tab closes or fails.
+// Only replace the last working offline shell once the matching editor
+// and engine modules load and their cache writes succeed. Limit outstanding
+// responses in case a tab closes or fails.
 // A worker restart simply leaves the last confirmed shell in place.
 const pendingShells = new Map();
 
@@ -95,7 +96,7 @@ function saveAfterStartup(event, response) {
   const id = event.resultingClientId;
   if (id) {
     if (pendingShells.size >= 4) pendingShells.delete(pendingShells.keys().next().value);
-    pendingShells.set(id, response);
+    pendingShells.set(id, { response, writes: new Set(), failed: false });
   } else {
     // Older engines do not expose a client ID for the navigation.
     event.waitUntil(saveShell(response));
@@ -110,14 +111,24 @@ function saveShell(response) {
 
 function confirmStartup(event) {
   const id = event.source?.id;
-  const shell = pendingShells.get(id);
-  if (!shell) return;
-  // A slower tab from an earlier deployment must not undo this update.
-  for (const key of pendingShells.keys()) {
-    pendingShells.delete(key);
-    if (key === id) break;
-  }
-  event.waitUntil(saveShell(shell));
+  const pending = pendingShells.get(id);
+  if (!pending) return;
+  event.waitUntil((async () => {
+    // Serving an online request never waits on cache storage. An immediate
+    // offline navigation can still use the previous shell while writes finish.
+    await Promise.all(pending.writes);
+    if (pendingShells.get(id) !== pending) return;
+    if (pending.failed) {
+      pendingShells.delete(id);
+      return;
+    }
+    // A slower tab from an earlier deployment must not undo this update.
+    for (const key of pendingShells.keys()) {
+      pendingShells.delete(key);
+      if (key === id) break;
+    }
+    await saveShell(pending.response);
+  })());
 }
 
 /**
@@ -311,15 +322,19 @@ self.addEventListener("fetch", (event) => {
           response = fetch(request);
         }
         return response.then((networkResponse) => {
+          const pending = buildFile && pendingShells.get(event.clientId);
           if (networkResponse.ok && usable(networkResponse)) {
             const responseClone = networkResponse.clone();
-            // The first client may navigate away before the write finishes.
-            // Keep the worker alive without delaying the response on disk I/O.
-            event.waitUntil(
-              caches.open(DYNAMIC_CACHE_NAME)
-                .then((cache) => cache.put(request, responseClone))
-                .catch(() => undefined)
-            );
+            const saving = caches.open(DYNAMIC_CACHE_NAME)
+              .then((cache) => cache.put(request, responseClone))
+              .catch(() => { if (pending) pending.failed = true; });
+            if (pending) {
+              pending.writes.add(saving);
+              saving.then(() => pending.writes.delete(saving));
+            }
+            event.waitUntil(saving);
+          } else if (pending) {
+            pending.failed = true;
           }
           return networkResponse;
         }, async (error) => {

@@ -155,6 +155,8 @@ test("a confirmed web update becomes the next offline start page", async ({ page
   const response = await page.goto("/");
   expect(response?.fromServiceWorker()).toBe(true);
   await expect(welcome(page)).toBeVisible();
+  await welcome(page).click();
+  await expect(page.locator("[data-timeline-ruler]").first()).toBeVisible();
   await expect.poll(() => page.evaluate(async () =>
     (await (await caches.match("/"))?.text())?.includes("<title>OpenReel updated</title>"))).toBe(true);
   await context.setOffline(true);
@@ -181,4 +183,46 @@ test("a missing startup dependency retries in the editor language", async ({ pag
   await expect(page.getByRole("button", { name: "Créer un projet Paysage" })).toBeVisible();
   expect(visits).toBe(2);
   await expect.poll(() => page.evaluate(() => performance.getEntriesByName("openreel:entry").length)).toBe(1);
+});
+
+test("a valid welcome page with a missing editor module keeps the previous offline timeline", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await welcome(page).click();
+  await expect(page.locator("[data-timeline-ruler]").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  const entry = entryPath();
+  const html = readFileSync(join(dist!, "index.html"), "utf8");
+  const main = readFileSync(join(dist!, entry), "utf8");
+  const update = "/assets/index-PARTIAL0.js";
+  const missing = "/assets/EditorInterface-PARTIAL0.js";
+  const code = main.replace(/EditorInterface-[\w-]{8}\.js/g, missing.slice("/assets/".length));
+  expect(code).not.toBe(main);
+  let offline = false;
+  const outage = new Set(["/", update, missing]);
+  await context.route(url => outage.has(url.pathname), route => {
+    if (offline) return route.abort("internetdisconnected");
+    const path = new URL(route.request().url()).pathname;
+    const script = path === update;
+    return route.fulfill({
+      status: 200, contentType: script ? "application/javascript" : "text/html",
+      headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" },
+      body: script ? code : html.replace(entry, update),
+    });
+  });
+
+  const failed = page.waitForResponse(response => new URL(response.url()).pathname === missing);
+  await page.goto("/");
+  await expect(welcome(page)).toBeVisible();
+  await failed;
+  await page.waitForLoadState("networkidle");
+  const saved = await page.evaluate(async () => (await caches.match("/"))?.text());
+  expect(saved).toContain(entry);
+  offline = true;
+  await context.setOffline(true);
+  await page.goto("/");
+  await welcome(page).click();
+  await expect(page.locator("[data-timeline-ruler]").first()).toBeVisible();
 });

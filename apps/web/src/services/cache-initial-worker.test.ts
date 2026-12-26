@@ -10,6 +10,7 @@ const origin = "https://editor.invalid";
 type FetchEvent = {
   request: Request;
   resultingClientId?: string;
+  clientId?: string;
   respondWith: (result: Promise<Response | undefined>) => void;
   waitUntil: (work: Promise<unknown>) => void;
 };
@@ -115,7 +116,17 @@ describe("editor upgrades while the service worker stays installed", () => {
       });
       await Promise.all(background);
     }
-    return { navigate, put, ready };
+    async function fetchScript(clientId: string, cacheControl = "public") {
+      const request = new Request(origin + "/assets/EditorInterface-12345678.js");
+      Object.defineProperty(request, "destination", { value: "script" });
+      fetch.mockResolvedValueOnce(new Response("editor", {
+        headers: { "Content-Type": "application/javascript", "Cache-Control": cacheControl },
+      }));
+      let result!: Promise<Response | undefined>;
+      handle({ request, clientId, respondWith: work => { result = work; }, waitUntil: () => {} });
+      return (await result)?.text();
+    }
+    return { navigate, put, ready, fetchScript };
   }
 
   it("keeps the working shell until the navigation that received the update starts", async () => {
@@ -129,6 +140,29 @@ describe("editor upgrades while the service worker stays installed", () => {
     await ready("tab-a");
     expect(put).toHaveBeenCalledOnce();
     await expect(navigate("/index.html")).resolves.toBe("new editor");
+  });
+
+  it("serves the editor immediately but waits for pending module writes to promote the offline shell", async () => {
+    const { navigate, ready, fetchScript, put } = navigationCache();
+    await navigate("/", new Response("new editor", { headers: { "Content-Type": "text/html" } }), "tab");
+    let finish!: () => void;
+    put.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    expect(await fetchScript("tab")).toBe("editor");
+    const confirming = ready("tab");
+    await expect(navigate()).resolves.toBe("old editor");
+    expect(put).toHaveBeenCalledOnce();
+    finish();
+    await confirming;
+    await expect(navigate()).resolves.toBe("new editor");
+  });
+
+  it.each(["quota", "private", "no-store"])("keeps the working shell when a module cannot be saved (%s)", async reason => {
+    const { navigate, ready, fetchScript, put } = navigationCache();
+    await navigate("/", new Response("new editor", { headers: { "Content-Type": "text/html" } }), "tab");
+    if (reason === "quota") put.mockRejectedValueOnce(new Error("quota exceeded"));
+    expect(await fetchScript("tab", reason)).toBe("editor");
+    await ready("tab");
+    await expect(navigate()).resolves.toBe("old editor");
   });
 
   it("does not roll the saved page back when an older tab finishes late", async () => {

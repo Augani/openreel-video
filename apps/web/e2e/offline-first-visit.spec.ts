@@ -29,6 +29,15 @@ test("one online visit can open an editable timeline offline", async ({ page, co
     localStorage.setItem("openreel-onboarding-complete", "true");
     localStorage.setItem("openreel-mograph-tour-complete", "true");
   });
+  // Resource Timing stops recording when its buffer fills. Include late
+  // chunks such as the editor itself even when many assets were preloaded.
+  const modules = new Set<string>();
+  page.on("response", response => {
+    const url = new URL(response.url());
+    if (url.origin === new URL(page.url()).origin && /^\/assets\/.*\.(js|css)$/.test(url.pathname)) {
+      modules.add(url.href);
+    }
+  });
   // Routing disables Chromium's HTTP cache. Only the application's own cache
   // should keep the second navigation working.
   await page.route("**/*", (route) => route.continue());
@@ -41,10 +50,8 @@ test("one online visit can open an editable timeline offline", async ({ page, co
   // Include modules still downloading when the ruler first appeared.
   await page.waitForLoadState("networkidle");
 
-  const missingAssets = () => page.evaluate(async () => {
-    const urls = performance.getEntriesByType("resource")
-      .map((entry) => entry.name)
-      .filter((url) => url.startsWith(location.origin + "/assets/") && /\.(js|css)$/.test(url));
+  expect([...modules].some(url => url.includes("/EditorInterface-"))).toBe(true);
+  const missingAssets = () => page.evaluate(async (urls) => {
     const keys = await caches.keys();
     const entries = await Promise.all(keys.map(async (key) => {
       const cache = await caches.open(key);
@@ -52,7 +59,7 @@ test("one online visit can open an editable timeline offline", async ({ page, co
     }));
     const stored = new Set(entries.flat());
     return urls.filter((url) => !stored.has(url));
-  });
+  }, [...modules]);
   await expect.poll(missingAssets, { timeout: 20_000 }).toEqual([]);
 
   await context.setOffline(true);

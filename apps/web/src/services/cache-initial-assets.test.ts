@@ -81,9 +81,12 @@ describe("caching the first visit", () => {
   it("leaves a different release's waiting worker alone", async () => {
     const { worker } = setup(true);
     vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
-    const waiting = { scriptURL: location.origin + "/sw.js?v=another", postMessage: vi.fn() };
-    worker.register.mockResolvedValueOnce(Object.assign(new EventTarget(), { waiting }));
-    await registerServiceWorker();
+    const waiting = Object.assign(new EventTarget(), {
+      scriptURL: location.origin + "/sw.js?v=another", state: "installed", postMessage: vi.fn(),
+    });
+    const registration = Object.assign(new EventTarget(), { waiting });
+    worker.register.mockResolvedValueOnce(registration);
+    await expect(registerServiceWorker()).resolves.toBe(registration);
     expect(waiting.postMessage).not.toHaveBeenCalled();
   });
 

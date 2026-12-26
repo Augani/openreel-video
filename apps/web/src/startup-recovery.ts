@@ -74,9 +74,6 @@ function onEntry(event: Event) {
   document.removeEventListener("error", onEntry, true);
   document.removeEventListener("load", onEntry, true);
   if (event.type === "load") {
-    try {
-      navigator.serviceWorker?.controller?.postMessage({ type: "EDITOR_READY" });
-    } catch { /* Storage may be disabled or the old worker has shut down. */ }
     try { sessionStorage.removeItem(retryKey); } catch { /* No storage. */ }
   } else if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", showRetry, { once: true });
