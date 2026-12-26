@@ -1823,6 +1823,8 @@ const drawLaidOutFrame = (
 };
 
 export interface PreviewEffectFrame {
+  /** Match by identity so replacing the input with a matte or warped frame revokes the opaque hint. */
+  opaquePlaybackSource?: ImageBitmap;
   clip: VideoEffectSource & { startTime: number } & Partial<Pick<import("@openreel/core").Clip, "objectRemoval" | "speed" | "reversed" | "speedKeyframes" | "freezeFrames">>;
   time: number;
 }
@@ -2005,10 +2007,14 @@ const applyEffectsToFrameGraded = async (
 
     if (enabledEffects.length > 0) {
       try {
-        const effectsResult = animated
-          ? { image: await effectsBridge.processEffectList(processedFrame, animated) }
-          : await effectsBridge.processEffects(clipId, processedFrame);
-        adopt(effectsResult.image);
+        if (animated) {
+          adopt(await effectsBridge.processEffectList(processedFrame, animated));
+        } else {
+          const result = effectFrame?.opaquePlaybackSource === processedFrame
+            ? await effectsBridge.processEffects(clipId, processedFrame, true)
+            : await effectsBridge.processEffects(clipId, processedFrame);
+          adopt(result.image);
+        }
       } catch {}
     }
 

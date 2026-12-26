@@ -551,6 +551,7 @@ export class EffectsBridge {
   async processEffects(
     clipId: string,
     image: ImageBitmap,
+    opaquePlayback = false,
   ): Promise<{ image: ImageBitmap; processingTime: number }> {
     if (!this.initialized || !this.videoEffectsEngine) {
       return { image, processingTime: 0 };
@@ -579,6 +580,7 @@ export class EffectsBridge {
       const result = await this.videoEffectsEngine.applyEffects(
         image,
         engineEffects,
+        { opaquePlayback },
       );
 
       // Validate the result
