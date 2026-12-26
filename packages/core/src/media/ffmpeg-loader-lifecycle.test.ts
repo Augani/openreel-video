@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { FFmpegFallback } from "./ffmpeg-fallback";
 
@@ -27,6 +30,25 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("FFmpeg loader resources", () => {
+  it("matches each download to the installed ESM build before starting the worker", async () => {
+    const require = createRequire(import.meta.url);
+    await new FFmpegFallback().load();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [url, options] of fetchMock.mock.calls) {
+      const filename = new URL(url).pathname.split("/").pop();
+      const file = require.resolve(`@ffmpeg/core/dist/esm/${filename}`);
+      const digest = createHash("sha256").update(readFileSync(file)).digest("base64");
+      expect(options.integrity).toBe("sha256-" + digest);
+    }
+  });
+
+  it("preserves errors returned as strings by the worker", async () => {
+    worker.load.mockRejectedValueOnce("Invalid WebAssembly module");
+    await expect(new FFmpegFallback().load()).rejects.toThrow("Invalid WebAssembly module");
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(revoked).toHaveBeenCalledTimes(2);
+  });
+
   it("can retry after cancellation before the dynamically imported worker exists", async () => {
     const fallback = new FFmpegFallback();
     const controller = new AbortController();

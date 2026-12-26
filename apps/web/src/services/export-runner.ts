@@ -3,7 +3,7 @@ import { prepareObjectRemovalForExport } from "./export-object-removal";
 import { ensureProjectFonts } from "./project-fonts";
 import { toast } from "../stores/notification-store";
 import { reportExportLoudness } from "./export-loudness-report";
-import { createExportFrameSource, getUseExportPreviews } from "./export-queue/export-queue-activity";
+import { createExportFrameSource, getUseExportPreviews, isExportActive } from "./export-queue/export-queue-activity";
 import {
   describeExportSource,
   getExportEngine,
@@ -460,9 +460,10 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
   }, []);
 
   const beginExport = useCallback((writable?: FileSystemWritableFileStream) => {
-    if (running.current) {
+    // The Save dialog can stay open while an agent or the queue starts an export.
+    if (running.current || isExportActive()) {
       void writable?.abort().catch(() => undefined);
-      throw new Error("The previous export is still finishing. Please retry in a moment.");
+      throw new Error(running.current ? "The previous export is still finishing. Please retry in a moment." : "An export is already running");
     }
     if (resetTimer.current) clearTimeout(resetTimer.current);
     epoch.current += 1;

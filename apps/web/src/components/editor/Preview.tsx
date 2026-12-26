@@ -8578,6 +8578,9 @@ export const Preview: React.FC = () => {
       onKeyDown={handlePreviewKeyDown}
       onPointerDownCapture={(event) => {
         const target = event.target as HTMLElement;
+        // React also sends pointer events from portaled menus through this
+        // handler. Focusing the canvas would dismiss a submenu before click.
+        if (!event.currentTarget.contains(target)) return;
         if (!target.closest("input, textarea, select, button")) {
           containerRef.current?.focus({ preventScroll: true });
         }

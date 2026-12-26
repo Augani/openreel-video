@@ -34,7 +34,7 @@ import { renderCacheService } from "../services/render-cache-service";
 import { ExportJobCancelled, cancelRunningExportJob, runExportJob } from "../services/export-queue/export-queue-runner";
 import { cancelRunningStemsJob, runStemsJob } from "../services/export-queue/stems-job-runner";
 import { canRetryInSoftware, hardwareEncoderFailureMessage, isTransientEncoderError, runWithEncoderRetry } from "../services/export-queue/transient-encoder-error";
-import { isExportQueueRunning, setExportQueueRunning } from "../services/export-queue/export-queue-activity";
+import { isExportActive, isExportQueueRunning, setExportQueueRunning } from "../services/export-queue/export-queue-activity";
 import {
   deleteBrowserOutput,
   loadQueueState,
@@ -161,7 +161,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => {
   };
 
   const otherExportActive = (): boolean =>
-    useUIStore.getState().exportState.isExporting || renderCacheService.isRenderingNow();
+    useUIStore.getState().exportState.isExporting || isExportActive() || renderCacheService.isManualRenderActive();
 
   async function runOne(job: ExportJob): Promise<void> {
     const startedAt = Date.now();

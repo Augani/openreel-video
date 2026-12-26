@@ -8,9 +8,49 @@ import type { ExportFrameSource, Project } from "@openreel/core";
 let running = false;
 
 export const isExportQueueRunning = (): boolean => running;
-export const setExportQueueRunning = (value: boolean): void => {
+
+// MCP and the in-app agent can export directly without starting the queue or
+// opening the dialog. Only the first start and the last finish affect previews.
+let agentExports = 0;
+const listeners = new Set<() => void>();
+export const isExportActive = (): boolean => running || agentExports > 0;
+
+export function subscribeExportActivity(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function notifyIfChanged(wasActive: boolean): void {
+  if (wasActive !== isExportActive()) {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch (error) {
+        // A preview observer must never leave an export marked busy.
+        console.warn("Export activity listener failed", error);
+      }
+    }
+  }
+}
+
+export function setExportQueueRunning(value: boolean): void {
+  const wasActive = isExportActive();
   running = value;
-};
+  notifyIfChanged(wasActive);
+}
+
+export function beginAgentExport(): () => void {
+  const wasActive = isExportActive();
+  agentExports++;
+  notifyIfChanged(wasActive);
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    agentExports--;
+    notifyIfChanged(true);
+  };
+}
 
 /** "Use previews" preference shared by the Export dialog, direct exports and queued jobs. */
 let usePreviews = true;
