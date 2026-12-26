@@ -331,3 +331,41 @@ test("the keyframe graph controls stereo pan and gain in the rendered WAV", asyn
   expect(centered.lastRight / centered.first).toBeCloseTo(1, 2);
   expect(centered.firstRight / centered.first).toBeCloseTo(1, 2);
 });
+
+test("a dense gain line keeps every vertex and Alt-click removes only the nearest point", async ({ page }) => {
+  const { clipId, trackId } = await buildToneClip(page);
+  const count = 15_001;
+  const result = await page.evaluate(async ({ clipId, count }) => {
+    const points = Array.from({ length: count }, (_, i) => ({ time: i * 4 / (count - 1), value: 1 }));
+    const action = await E().project.getState().executeAction({
+      id: crypto.randomUUID(), timestamp: Date.now(), type: "audio/addAutomation", params: { clipId, points },
+    });
+    return action.success;
+  }, { clipId, count });
+  expect(result).toBe(true);
+  await showGainLine(page, trackId);
+  const svg = clipLocator(page, clipId).locator("[data-clip-gain-line] svg");
+  await expect(svg.locator("[data-gain-handles]")).toHaveCount(1);
+  expect(await svg.locator("*").count()).toBeLessThan(20);
+  const vertices = () => svg.locator("[data-gain-curve]").evaluate(el =>
+    el.getAttribute("points")?.trim().split(" ").length);
+  expect(await vertices()).toBe(count);
+
+  const box = await gainBox(page, clipId);
+  const x = Math.round(box.x + box.width / 2);
+  const index = Math.round((x - box.x) / box.width * (count - 1));
+  const around = () => page.evaluate(({ clipId, index }) => {
+    const points = E().project.getState().getClip(clipId)?.automation?.volume;
+    return { length: points?.length, time: points?.[index]?.time };
+  }, { clipId, index });
+  const before = await around();
+  expect(before).toEqual({ length: count, time: index * 4 / (count - 1) });
+  await page.keyboard.down("Alt");
+  await page.mouse.click(x, box.y + box.height * yFraction(0));
+  await page.keyboard.up("Alt");
+  await expect.poll(around).toEqual({ length: count - 1, time: (index + 1) * 4 / (count - 1) });
+  await expect.poll(vertices).toBe(count - 1);
+  await undo(page);
+  await expect.poll(around).toEqual(before);
+  await expect.poll(vertices).toBe(count);
+});

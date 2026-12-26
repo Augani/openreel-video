@@ -68,9 +68,11 @@ export function movePoint(
   if (!point || !Number.isFinite(dt) || !Number.isFinite(dv)) return list;
   const previous = list[index - 1];
   const next = list[index + 1];
-  const lower = previous ? previous.time + MIN_POINT_GAP : 0;
+  // Imported lanes may already be denser than the editing gap. A vertical
+  // drag must leave the timestamp intact and never jump past a neighbor.
+  const lower = previous ? Math.min(point.time, previous.time + MIN_POINT_GAP) : 0;
   const upper = Math.min(
-    next ? next.time - MIN_POINT_GAP : Infinity,
+    next ? Math.max(point.time, next.time - MIN_POINT_GAP) : Infinity,
     bounds.maxTime ?? Infinity,
   );
   const time = Math.max(lower, Math.min(Math.max(lower, upper), point.time + dt));

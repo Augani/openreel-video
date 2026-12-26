@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { denseGainHandles } from "./dense-gain-handles";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   GAIN_DB_MAX,
   GAIN_DB_MIN,
@@ -8,6 +9,7 @@ import {
   getVolumeAutomationPointsForRange,
   insertAutomationPoint,
   moveAutomationPoint,
+  sampleClipAutomation,
   scaleAutomationRange,
   volumeToDb,
   type AutomationPoint,
@@ -80,20 +82,12 @@ function curveVertices(points: readonly AutomationPoint[], clip: Clip): Automati
 }
 
 function valueOnCurve(vertices: readonly AutomationPoint[], time: number): number {
-  for (let i = 1; i < vertices.length; i += 1) {
-    const a = vertices[i - 1];
-    const b = vertices[i];
-    if (time <= b.time) {
-      const span = b.time - a.time;
-      return span <= 0 ? b.value : a.value + ((b.value - a.value) * (time - a.time)) / span;
-    }
-  }
-  return vertices[vertices.length - 1]?.value ?? 1;
+  return sampleClipAutomation(vertices, time, 1).value;
 }
 
 function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit = defaultCommit }: ClipGainLineProps) {
   const t = useT();
-  const stored = clipGainPoints(clip);
+  const stored = useMemo(() => clipGainPoints(clip), [clip]);
   const [draft, setDraftState] = useState<AutomationPoint[] | null>(null);
   // The latest preview, readable synchronously when the pointer is released.
   const draftRef = useRef<AutomationPoint[] | null>(null);
@@ -113,14 +107,21 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
 
   const shown = draft ?? stored;
   const graph = getClipAudioGraph(clip, "volume");
-  const ramps = graph && draft
-    ? getClipAudioGraph({ keyframes: editAudioGraph(clip, "volume", draft) }, "volume")?.points
-    : graph?.points;
-  const vertices = curveVertices(ramps ?? shown, clip);
   const w = Math.max(width, 1);
   const px = (time: number) => (clip.duration > 0 ? (time / clip.duration) * w : 0);
   const py = (value: number) => dbToFraction(volumeToDb(value)) * height;
-  const line = vertices.map((v) => `${px(v.time)},${py(v.value)}`).join(" ");
+  // Tooltip updates do not change the underlying geometry.
+  const vertices = useMemo(() => {
+    const ramps = graph && draft
+      ? getClipAudioGraph({ keyframes: editAudioGraph(clip, "volume", draft, () => "preview") }, "volume")?.points
+      : graph?.points;
+    return curveVertices(ramps ?? shown, clip);
+  }, [clip, graph, draft, shown]);
+  const line = useMemo(() => {
+    const scale = clip.duration > 0 ? w / clip.duration : 0;
+    return vertices.map(v => `${v.time * scale},${dbToFraction(volumeToDb(v.value)) * height}`).join(" ");
+  }, [clip.duration, w, height, vertices]);
+  const handles = useMemo(() => denseGainHandles(shown, clip.duration, w, height), [shown, clip.duration, w, height]);
   const color = music ? "var(--c-music-waveform)" : "var(--c-audio-waveform)";
 
   const rectOf = () => {
@@ -256,10 +257,10 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
     }
     // Drag the segment between two vertices. The implicit ends become real points if the drag commits.
     const full = curveVertices(stored, clip);
-    if (graph) {
+    if (graph || handles) {
       full[0] = vertices[0];
       full[full.length - 1] = vertices[vertices.length - 1];
-      segment = Math.max(0, full.findIndex((p, i) => i > 0 && t <= p.time) - 1);
+      segment = Math.max(0, sampleClipAutomation(full, t, clip.volume).nextIndex - 1);
     }
     begin(
       { kind: "segment", segment, start: full, x: event.clientX, y: event.clientY, db: volumeToDb(valueOnCurve(vertices, t)), moved: false },
@@ -298,6 +299,15 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
     if (!p || gesture.current) return;
     setHoverIndex(index);
     setTip({ x: px(p.time), y: py(p.value), text: `${formatGainDb(volumeToDb(p.value))}  ${p.time.toFixed(2)}s` });
+  };
+
+  const pointerIndex = (event: React.PointerEvent) => {
+    const box = rectOf();
+    if (!box || !handles) return;
+    return handles.nearest(
+      (event.clientX - box.left) * w / box.width,
+      (event.clientY - box.top) * height / box.height,
+    );
   };
 
   if (width <= 24 || clip.duration <= 0) return null;
@@ -347,7 +357,7 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
           vectorEffect="non-scaling-stroke"
           style={{ filter: "drop-shadow(0 0 1px rgba(0,0,0,.6))" }}
         />
-        {graph ? (
+        {graph || handles ? (
           <polyline
             data-gain-segment={0}
             points={line}
@@ -386,7 +396,39 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
             />
           );
         })}
-        {real.map((p, index) => {
+        {handles ? (
+          <g fill="none" strokeLinecap="round">
+            <path d={handles.path} stroke={color} strokeWidth={8.4} />
+            <path d={handles.path} stroke="var(--c-bg, #111)" strokeWidth={5.2} />
+            <path
+              data-gain-handles
+              d={handles.path}
+              stroke="transparent"
+              strokeWidth={19}
+              style={{ pointerEvents: "stroke", cursor: locked ? "not-allowed" : "grab" }}
+              onPointerDown={event => {
+                const index = pointerIndex(event);
+                if (index === undefined || event.metaKey || event.ctrlKey) pressLine(event, 0);
+                else pressPoint(event, index);
+              }}
+              onPointerMove={event => {
+                if (gesture.current) return;
+                const index = pointerIndex(event);
+                if (index === undefined) {
+                  setHoverIndex(null);
+                  hoverLine(event);
+                } else if (index !== hoverIndex) hoverPoint(index);
+              }}
+              onPointerLeave={() => {
+                setHoverIndex(null);
+                if (!gesture.current) setTip(null);
+              }}
+              onMouseDown={swallow}
+              onClick={swallow}
+              onDoubleClick={swallow}
+            />
+          </g>
+        ) : real.map((p, index) => {
           const cx = Math.max(5, Math.min(w - 5, px(p.time)));
           return (
             <g key={`${index}-${p.time}`}>
