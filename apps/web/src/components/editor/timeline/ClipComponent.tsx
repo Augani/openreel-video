@@ -6,6 +6,7 @@ import { useTimelineTouchGesture, listenTimelineGesture } from "./touch-gestures
 import { TimelineTouchMoveHandle } from "./TimelineTouchMoveHandle";
 import { pinTimelineClip } from "./visible-clips";
 import { moveLinkedCaptions } from "../../../utils/linked-caption-edit";
+import { buildClipIndex } from "../../../utils/clip-index";
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { ContextMenu, ContextMenuTrigger } from "@openreel/ui";
@@ -197,10 +198,8 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
   // Snapshot of every additional selected clip at drag start. Multi-clip
   // drag applies the same time delta to each entry so they stay locked
   // together as the dragged clip moves.
-  const batchDragSnapshotRef = useRef<Array<{ clipId: string; startTime: number }> | null>(null);
-  const multiDragSnapshotRef = useRef<
-    Array<{ clipId: string; startTime: number; trackId: string }>
-  >([]);
+  const batchDragSnapshotRef = useRef<DragPosition[] | null>(null);
+  const multiDragSnapshotRef = useRef<DragPosition[]>([]);
   const dragStartTimeRef = useRef(clip.startTime);
   // Every clip's track/start when the drag began: the drop resolves overlaps
   // (overwrite / insert / copy) against it. See planClipDropResolution.
@@ -342,8 +341,6 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
     const dragSelection = rawSelection.includes(clip.id) ? rawSelection : [clip.id];
     const editable = editableTimelineIds(dragSelection);
     if (!editable.includes(clip.id)) return false;
-    const earliest = Math.min(...editable.map((id) => state.getClip(id)?.startTime ?? clip.startTime));
-    dragMinimumTimeRef.current = clip.startTime - earliest;
 
     const rect = clipRef.current?.parentElement?.getBoundingClientRect();
     const clipRect = clipRef.current?.getBoundingClientRect();
@@ -366,19 +363,26 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
     setDragYOffset(0);
     setIsInvalidDrop(false);
 
-    // If this clip is part of a multi-selection, snapshot the other
-    // selected clips' start positions so we can drag them as a group.
-    const selectedIds = timelineDragRepresentatives(state.project, editable, clip.id);
-    multiDragSnapshotRef.current = selectedIds.flatMap((id) => {
-      const companion = state.getClip(id);
-      return companion ? [{ clipId: id, startTime: companion.startTime, trackId: companion.trackId }] : [];
-    });
-    batchDragSnapshotRef.current = editable.length - 1 >= BATCH_DRAG_COMPANIONS
-      ? editable.flatMap((id) => {
-          const member = state.getClip(id);
-          return member ? [{ clipId: id, startTime: member.startTime }] : [];
-        })
+    // The batch already includes every linked member. Re-expanding each
+    // group or scanning the store for each id makes drag setup quadratic.
+    const batch = editable.length - 1 >= BATCH_DRAG_COMPANIONS;
+    const index = batch ? buildClipIndex(state.project.timeline.tracks).clips : null;
+    const representatives = !batch && editable.length > 1
+      ? new Set(timelineDragRepresentatives(state.project, editable, clip.id))
       : null;
+    const positions: DragPosition[] = [];
+    let earliest = clip.startTime;
+    for (const id of editable) {
+      if (!batch && id === clip.id) continue;
+      const member = index ? index.get(id) : state.getClip(id);
+      if (!member) continue;
+      // Even partners moved through a representative constrain the earliest start.
+      earliest = Math.min(earliest, member.startTime);
+      if (batch || representatives?.has(id)) positions.push({ clipId: id, startTime: member.startTime });
+    }
+    dragMinimumTimeRef.current = clip.startTime - earliest;
+    batchDragSnapshotRef.current = batch ? positions : null;
+    multiDragSnapshotRef.current = batch ? [] : positions;
     // Install gesture listeners before native input can deliver move/up in a burst.
     // Only gesture entry and activation flush; ordinary moves remain RAF-coalesced.
     flushSync(() => setIsPendingDrag(true));
@@ -1390,13 +1394,15 @@ function areClipPropsEqual(prev: ClipProps, next: ClipProps): boolean {
   return true;
 }
 
+type DragPosition = { clipId: string; startTime: number };
+
 /** Companions at or above this count move through one batched store action instead of one per clip. */
 const BATCH_DRAG_COMPANIONS = 8;
 
 let batchQueue: Promise<unknown> = Promise.resolve();
 /** Serialised, one-history-entry-per-drag batch move of a big selection (media clips; overlays follow singly). */
 function moveSelectionBatch(
-  moves: ReadonlyArray<{ clipId: string; startTime: number }>,
+  moves: readonly DragPosition[],
   coalesceKey: string,
 ): Promise<void> {
   const run = batchQueue.then(async () => {

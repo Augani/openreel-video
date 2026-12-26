@@ -6,6 +6,7 @@ import { createEmptyProject } from "../../../stores/project/project-helpers";
 import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import { useUIStore } from "../../../stores/ui-store";
+import * as linkedEdits from "../../../services/linked-timeline-edit";
 import { ClipContextMenu } from "./ClipContextMenu";
 import { ClipComponent } from "./ClipComponent";
 import { openContextMenu } from "../../../test/open-context-menu";
@@ -129,6 +130,47 @@ describe("timeline playback rendering", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: /Select clip/ }));
     expect(screen.queryByRole("menuitem", { name: "Separate Audio" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Copy Audio Effects" })).toBeInTheDocument();
+  });
+
+  it("starts a batch drag without rescanning each selected clip and clamps the whole group at zero", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 1200, 500));
+    const clips = Array.from({ length: 9 }, (_, i) => ({
+      ...clip, id: `video-${i}`, startTime: 2 + 2 * i, duration: 1, outPoint: 1,
+    }));
+    const primary = clips[4];
+    const locked = { ...clip, id: "locked", trackId: "locked-track" };
+    const tracks = [
+      { ...track, clips },
+      { ...track, id: locked.trackId, locked: true, clips: [locked] },
+    ];
+    const { project } = useProjectStore.getState();
+    useProjectStore.setState({ project: { ...project, timeline: { ...project.timeline, tracks } } });
+    useUIStore.getState().selectMultiple(
+      [...clips, locked].map(({ id, trackId }) => ({ type: "clip", id, trackId })),
+    );
+    const positions = vi.spyOn(useProjectStore.getState(), "moveClips").mockResolvedValue({ success: true });
+    const viewport = { current: null as HTMLDivElement | null };
+    const view = render(
+      <div ref={(node) => { viewport.current = node; }}>
+        <ClipComponent clip={primary} track={tracks[0]} allTracks={tracks}
+          pixelsPerSecond={50} scrollX={0} viewportWidth={1200} isSelected
+          trackHeights={new Map([[track.id, 64], [locked.trackId, 64]])} timelineRef={viewport}
+          onSelect={noop} onMoveClip={noop} onSnapIndicator={noop} />
+      </div>,
+    );
+    const lookup = vi.spyOn(useProjectStore.getState(), "getClip");
+    const representatives = vi.spyOn(linkedEdits, "timelineDragRepresentatives");
+    fireEvent.mouseDown(view.getByRole("button", { name: /Select clip video/ }),
+      { button: 0, clientX: 520, clientY: 20 });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(representatives).not.toHaveBeenCalled();
+    fireEvent.mouseMove(window, { clientX: 220, clientY: 20 });
+    await act(async () => { fireEvent.mouseUp(window); });
+    expect(positions).toHaveBeenCalledTimes(1);
+    expect(positions.mock.calls[0][0]).toEqual(
+      clips.map(({ id, startTime }) => ({ clipId: id, startTime: startTime - 2 })),
+    );
   });
 
   it("preserves selected clip offsets across drag updates and leaves locked clips alone", async () => {
