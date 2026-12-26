@@ -39,6 +39,7 @@ vi.mock("../../components/editor/ExportDialog", () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  useUIStore.getState().closeModal();
   Object.assign(runner.state, { isExporting: false, progress: 0, phase: "idle", error: null, complete: false });
   runner.showSavePicker.mockResolvedValue({ abort: vi.fn() });
   const empty = createEmptyProject("Export regression");
@@ -50,6 +51,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); setEncoderBackendFactory(null); });
 describe("Native export entry points", () => {
+  it("accepts a committed export review without starting the native encoder", async () => {
+    render(<DesktopExportButton />);
+    act(() => useUIStore.getState().openModal("export"));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+    expect(runner.showSavePicker).not.toHaveBeenCalled();
+    expect(runner.runExport).not.toHaveBeenCalled();
+    act(() => useUIStore.getState().closeModal());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("keeps cancellation available and ignores a second native Export menu command while busy", () => {
     Object.assign(runner.state, { isExporting: true, progress: 42.3 });
     render(<DesktopExportButton />);

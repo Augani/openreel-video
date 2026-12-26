@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect } from "react";
 import type { VideoExportSettings } from "@openreel/core";
 import { desktopExportRequiresNativeEncoder, encoderChoiceForcesNative, setEncoderBackendFactory, WebCodecsBackend, webCodecsEncoderOptions } from "@openreel/core";
 import { useUIStore } from "../../stores/ui-store";
@@ -52,11 +52,18 @@ function shouldUseWebCodecs(settings: QuickVideoExportSettings): boolean {
   );
 }
 
+function openExportDialog() {
+  const ui = useUIStore.getState();
+  if (!ui.exportState.isExporting && ui.activeModal !== "export") ui.openModal("export");
+}
+
 export function DesktopExportButton({ compact = false }: { compact?: boolean } = {}): JSX.Element {
   const project = useProjectStore((state) => state.project);
   const loopStart = useTimelineStore((s) => s.loopStart);
   const loopEnd = useTimelineStore((s) => s.loopEnd);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const isDialogOpen = useUIStore((state) => state.activeModal === "export");
+  const exportSettings = useUIStore((state) => state.modalData?.exportSettings);
+  const closeModal = useUIStore((state) => state.closeModal);
 
   const {
     state,
@@ -82,14 +89,13 @@ export function DesktopExportButton({ compact = false }: { compact?: boolean } =
   }, [state.isExporting, state.progress, state.phase]);
 
   useEffect(() => {
-    const open = () => { if (!useUIStore.getState().exportState.isExporting) setIsDialogOpen(true); };
-    window.addEventListener("openreel:menu:export", open);
-    return () => window.removeEventListener("openreel:menu:export", open);
+    window.addEventListener("openreel:menu:export", openExportDialog);
+    return () => window.removeEventListener("openreel:menu:export", openExportDialog);
   }, []);
 
   const handleExport = useCallback(
     async (settings: QuickVideoExportSettings) => {
-      setIsDialogOpen(false);
+      if (useUIStore.getState().activeModal === "export") closeModal();
       if (project.timeline.duration <= 0 || useUIStore.getState().exportState.isExporting) return;
       if (isExportQueueBusy()) {
         addDialogExportToQueue(settings as VideoExportSettings, { presetLabel: "Custom", usePreviews: getUseExportPreviews() });
@@ -141,7 +147,9 @@ export function DesktopExportButton({ compact = false }: { compact?: boolean } =
             );
             try {
               await writable.abort?.();
-            } catch {}
+            } catch {
+              // The browser may already have closed the failed writer.
+            }
             setEncoderBackendFactory(
               () => new NativeFFmpegBackend(resolveExportOutputPath),
             );
@@ -161,6 +169,7 @@ export function DesktopExportButton({ compact = false }: { compact?: boolean } =
     },
     [
       project,
+      closeModal,
       runExport,
       showSavePicker,
       beginExport,
@@ -198,12 +207,14 @@ export function DesktopExportButton({ compact = false }: { compact?: boolean } =
   return (
     <>
       <EditorExportControl state={state} disabled={false} compact={compact}
-        style={NO_DRAG} onOpen={() => setIsDialogOpen(true)} onCancel={cancel} onDismissError={resetError} />
+        style={NO_DRAG} onOpen={openExportDialog} onCancel={cancel} onDismissError={resetError} />
 
       <Suspense fallback={null}>
       <ExportDialog
+        key={exportSettings ? "prepared" : "manual"}
+        initialSettings={exportSettings}
         isOpen={isDialogOpen}
-        onClose={() => setIsDialogOpen(false)}
+        onClose={closeModal}
         onExport={handleExport}
         onExportAudio={(id) => window.dispatchEvent(new CustomEvent("openreel:menu:quick-export", { detail: { preset: id } }))}
         onAddToQueue={addDialogExportToQueue}

@@ -1,8 +1,11 @@
 import { create } from "zustand";
+import type { VideoExportSettings } from "@openreel/core";
 import { subscribeWithSelector, persist } from "zustand/middleware";
 import type { PreviewQuality } from "../components/editor/preview/preview-resolution";
 import { MOTION_CREATOR_ENABLED } from "../config/features";
 import { useEditPointStore } from "./edit-point-store";
+
+type ModalData = Record<string, unknown> & { exportSettings?: VideoExportSettings };
 
 type PanelId =
   | "mediaLibrary"
@@ -93,7 +96,7 @@ export interface UIState {
   /** Level axis of the waveforms: IRE percent, or nits for PQ / HLG footage. */
   scopesScale: "ire" | "pq" | "hlg";
   activeModal: string | null;
-  modalData: Record<string, unknown> | null;
+  modalData: ModalData | null;
   contextMenu: {
     visible: boolean;
     x: number;
@@ -148,7 +151,7 @@ export interface UIState {
   setScopesKind: (kind: UIState["scopesKind"]) => void;
   setScopesScale: (scale: UIState["scopesScale"]) => void;
   toggleTimelineMaximized: () => void;
-  openModal: (modalId: string, data?: Record<string, unknown>) => void;
+  openModal: (modalId: string, data?: ModalData) => void;
   closeModal: () => void;
   showContextMenu: (x: number, y: number, items: ContextMenuItem[]) => void;
   hideContextMenu: () => void;
@@ -550,7 +553,7 @@ export const useUIStore = create<UIState>()(
         setScopesKind: (kind) => set({ scopesKind: kind }),
         setScopesScale: (scale) => set({ scopesScale: scale }),
 
-        openModal: (modalId: string, data?: Record<string, unknown>) => {
+        openModal: (modalId: string, data?: ModalData) => {
           set({
             activeModal: modalId,
             modalData: data || null,

@@ -61,6 +61,7 @@ export const Toolbar: React.FC = () => {
   const activeModal = useUIStore((state) => state.activeModal);
   const closeModal = useUIStore((state) => state.closeModal);
   const isExportDialogOpen = activeModal === "export";
+  const exportSettings = useUIStore((state) => state.modalData?.exportSettings);
   const openExportDialog = useCallback(() => {
     if (useUIStore.getState().exportState.isExporting) return;
     if (window.openreel?.platform === "desktop") window.dispatchEvent(new CustomEvent("openreel:menu:export"));
@@ -347,8 +348,10 @@ export const Toolbar: React.FC = () => {
           />
         </Suspense>
       )}
-      <Suspense fallback={null}>
+      {!isDesktop && <Suspense fallback={null}>
       <ExportDialog
+        key={exportSettings ? "prepared" : "manual"}
+        initialSettings={exportSettings}
         isOpen={isExportDialogOpen}
         onClose={closeModal}
         onExport={handleCustomExport}
@@ -362,7 +365,7 @@ export const Toolbar: React.FC = () => {
         hasAudio={projectHasAudio}
         markedRange={loopEnd > loopStart && exportProject === project ? { startTime: loopStart, endTime: loopEnd } : null}
       />
-      </Suspense>
+      </Suspense>}
 
       <ExportQueuePanel />
 

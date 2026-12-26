@@ -152,6 +152,8 @@ const WEB_EXPORT_GUARDRAIL_MESSAGE =
 
 interface ExportDialogProps {
   isOpen: boolean;
+  /** A fresh, editable review for this opening only. Never starts an export. */
+  initialSettings?: VideoExportSettings;
   onClose: () => void;
   onExport: (
     settings: VideoExportSettings,
@@ -448,6 +450,7 @@ const SmartRenderToggle: React.FC<{ checked: boolean; onCheckedChange: (value: b
 
 export const ExportDialog: React.FC<ExportDialogProps> = ({
   isOpen,
+  initialSettings,
   onClose,
   onExport,
   onAddToQueue,
@@ -462,7 +465,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 }) => {
   const t = useT();
   const phone = usePhoneEditor();
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(!!initialSettings);
   useEffect(() => {
     if (!isOpen) setAdvanced(false);
   }, [isOpen]);
@@ -525,7 +528,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
     null,
   );
   const [activeTab, setActiveTab] = useState<"presets" | "custom" | "reduce" | "stills">(
-    "presets",
+    initialSettings ? "custom" : "presets",
   );
   const [loudness, setLoudness] = useState<LoudnessTargetSettings>(
     DEFAULT_LOUDNESS_TARGET,
@@ -596,9 +599,9 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
   const aspectType = getAspectRatioType(projectWidth, projectHeight);
 
-  const [bitrateDraft, setBitrateDraft] = useState("15000");
+  const [bitrateDraft, setBitrateDraft] = useState(String(initialSettings?.bitrate ?? 15000));
   const [encoderBlocked, setEncoderBlocked] = useState(false);
-  const [customSettings, setCustomSettings] = useState<VideoExportSettings>({
+  const [customSettings, setCustomSettings] = useState<VideoExportSettings>(initialSettings ?? {
     format: "mp4",
     codec: "h264",
     encodeMode: "balanced",
@@ -628,7 +631,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   const sequenceHdr = useProjectStore((state) => sequenceHdrTransfer(state.project.settings));
   const exportSequenceKey = useProjectStore((state) => state.project.activeSequenceId ?? "project");
   useEffect(() => {
-    if (!isOpen || !sequenceHdr || !hdrSupport?.supported) return;
+    if (!isOpen || initialSettings || !sequenceHdr || !hdrSupport?.supported) return;
     // An explicit SDR choice made earlier for this sequence stays, also across closing and reopening the dialog.
     if (hasExportSdrChoice(exportSequenceKey)) return;
     setCustomSettings((prev) =>
@@ -636,16 +639,17 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         ? prev
         : { ...prev, hdr: sequenceHdr, codec: "h265", format: prev.format === "webm" || prev.format === "mkv" ? "mp4" : prev.format },
     );
-  }, [isOpen, sequenceHdr, hdrSupport?.supported, exportSequenceKey]);
+  }, [isOpen, initialSettings, sequenceHdr, hdrSupport?.supported, exportSequenceKey]);
 
   useEffect(() => {
+    if (initialSettings) return;
     setCustomSettings((current) => ({
       ...current,
       width: projectWidth,
       height: projectHeight,
       frameRate,
     }));
-  }, [projectWidth, projectHeight, frameRate]);
+  }, [initialSettings, projectWidth, projectHeight, frameRate]);
 
   const resolutionOptions = useMemo(() => {
     const options = [

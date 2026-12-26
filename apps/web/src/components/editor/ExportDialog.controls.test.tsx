@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_VIDEO_SETTINGS,
   checkBrowserExportCapability,
   getDeviceProfile,
   runBenchmark,
@@ -71,6 +72,18 @@ function chooseTab(name: string) {
     ctrlKey: false,
   });
 }
+it("shows prepared settings on Custom, lets the user edit them and waits for confirmation", () => {
+  const initialSettings = { ...DEFAULT_VIDEO_SETTINGS, width: 960, height: 540, frameRate: 25, bitrate: 5250, bitrateMode: "cbr" as const, rateControl: "vbr" as const };
+  const { onExport } = mount({ initialSettings });
+  expect(screen.getByRole("tab", { name: "Custom Settings" })).toHaveAttribute("aria-selected", "true");
+  const input = screen.getByRole("spinbutton", { name: "Bitrate (kbps)" });
+  expect(input).toHaveValue(5250);
+  expect(onExport).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "6150" } });
+  fireEvent.click(screen.getByRole("button", { name: "Export Video" }));
+  expect(onExport.mock.calls[0][0]).toMatchObject({ width: 960, height: 540, frameRate: 25, bitrate: 6150, maxBitrate: 6150 });
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((yes) => {

@@ -4,7 +4,7 @@ import { CAPABILITY_MANIFEST } from "@openreel/core/capabilities/manifest";
 import { editSnapshot, type EditSnapshot } from "@openreel/core/actions/handlers/edit-snapshot";
 import { createPortableEdit } from "@openreel/core/editing/portable-project";
 import { TitleEngine } from "@openreel/core/text/title-engine";
-import type { Project, Action } from "@openreel/core";
+import type { Project, Action, VideoExportSettings } from "@openreel/core";
 import type { EditingHost, TxnHandle, TextOverlayOptions, UpdateTextOverlayOptions } from "@openreel/agent";
 import { relinkedSourceDuration } from "../relinked-source-duration";
 import { useProjectStore } from "../../stores/project-store";
@@ -31,7 +31,7 @@ export class EditingSession implements EditingHost {
   private owner?: ActionExecutorLike;
   private executor = new ActionExecutor();
   private hasChanges = false;
-  private exportRequested = false;
+  private exportReview?: { settings?: VideoExportSettings };
   private portable = false;
   committed = false;
   constructor(private signal?: AbortSignal) {}
@@ -78,6 +78,7 @@ export class EditingSession implements EditingHost {
   async commitTransaction(_handle: TxnHandle, label: string): Promise<void> {
     if (this.signal?.aborted) throw new Error("Edit cancelled");
     this.assertCurrentProject();
+    if (this.exportReview) this.assertExportAvailable();
     if (this.hasChanges) {
       const store = useProjectStore.getState();
       store.beginHistoryGroup(label);
@@ -87,11 +88,23 @@ export class EditingSession implements EditingHost {
         this.committed = true;
       } finally { store.endHistoryGroup(); }
     }
-    if (this.exportRequested) useUIStore.getState().openModal("export");
+    if (this.exportReview) {
+      const { settings } = this.exportReview;
+      this.exportReview = undefined;
+      useUIStore.getState().openModal("export", settings ? { exportSettings: settings } : undefined);
+    }
   }
-  async rollbackTransaction(): Promise<void> { this.hasChanges = false; this.exportRequested = false; }
+  async rollbackTransaction(): Promise<void> { this.hasChanges = false; this.exportReview = undefined; }
   async runJob() { return { ok: false, error: "This job is unavailable in the local AI workspace" }; }
-  requestExport(): void { this.exportRequested = true; }
+  private assertExportAvailable(): void {
+    const ui = useUIStore.getState();
+    if (ui.exportState.isExporting) throw new Error("An export is already in progress");
+    if (ui.activeModal) throw new Error("Close the current dialog before preparing an export");
+  }
+  requestExport(settings?: VideoExportSettings): void {
+    this.assertExportAvailable();
+    this.exportReview = { settings };
+  }
   replaceDraft(project: Project): void { this.draft = project; this.hasChanges = true; }
   async relinkMedia(mediaId: string, file: File): Promise<void> {
     const old = this.draft.mediaLibrary.items.find((m) => m.id === mediaId);
