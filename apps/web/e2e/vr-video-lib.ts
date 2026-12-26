@@ -108,8 +108,10 @@ export function psnr(a: ArrayLike<number>, b: ArrayLike<number>): number {
 }
 
 /** Renders the program frame through the preview (exportMode false) or export (true) engine path; RGBA bytes. */
-export async function renderRgba(page: Page, t: number, exportMode: boolean, w: number, h: number, stripEffects = false): Promise<number[]> {
-  return page.evaluate(
+export async function renderRgba(page: Page, t: number, exportMode: boolean, w: number, h: number, stripEffects = false): Promise<Uint8ClampedArray> {
+  // Playwright transfers typed arrays as binary data. A 1024 x 512 frame
+  // otherwise serializes over two million individual numbers per render.
+  const pixels = await page.evaluate(
     async ([time, exp, ww, hh, strip]) => {
       const e = (window as unknown as { __openreelE2E: Hook }).__openreelE2E;
       const engine = e.video.getVideoEngine();
@@ -123,16 +125,18 @@ export async function renderRgba(page: Page, t: number, exportMode: boolean, w: 
         const c = new OffscreenCanvas(frame.image.width, frame.image.height);
         const g = c.getContext("2d", { willReadFrequently: true })!;
         g.drawImage(frame.image, 0, 0);
-        return Array.from(g.getImageData(0, 0, c.width, c.height).data);
+        return g.getImageData(0, 0, c.width, c.height).data;
       } finally {
         engine.exportMode = false;
       }
     },
     [t, exportMode, w, h, stripEffects] as const,
   );
+  expect(pixels.byteLength, "full RGBA frame").toBe(w * h * 4);
+  return pixels;
 }
 
-export async function programPixels(page: Page): Promise<{ w: number; h: number; data: number[] }> {
+export async function programPixels(page: Page): Promise<{ w: number; h: number; data: Uint8ClampedArray }> {
   return page.evaluate(() => {
     const c = document.querySelector('canvas[aria-label^="Program frame"]') as HTMLCanvasElement;
     const t = document.createElement("canvas");
@@ -140,7 +144,7 @@ export async function programPixels(page: Page): Promise<{ w: number; h: number;
     t.height = c.height;
     const g = t.getContext("2d", { willReadFrequently: true })!;
     g.drawImage(c, 0, 0);
-    return { w: c.width, h: c.height, data: Array.from(g.getImageData(0, 0, c.width, c.height).data) };
+    return { w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data };
   });
 }
 
@@ -367,7 +371,7 @@ export function registerVrVideoTests(): void {
     // Direction yaw 40 / pitch 10 is the centre of the view. Grid colour there (bilinear of the generated grid).
     const sx = (0.5 + 40 / 360) * W - 0.5;
     const sy = (0.5 - 10 / 180) * H - 0.5;
-    const expectedCentre = box(Array.from(grid), W, sx, sy, 1);
+    const expectedCentre = box(grid, W, sx, sy, 1);
     const gotCentre = box(flat, 1280, 640, 360, 1);
     notes.push(`Reframe centre ${gotCentre.map((v) => v.toFixed(0))} vs analytic grid colour ${expectedCentre.map((v) => v.toFixed(0))}`);
     expect(dist(gotCentre, expectedCentre), "the reframed view is centred on yaw 40 / pitch 10").toBeLessThan(40);
