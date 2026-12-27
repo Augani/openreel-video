@@ -453,6 +453,23 @@ const isAcesProject = (): boolean => {
   return settings.colorManagement === "aces" || settings.colorManagement === "ocio" || settings.workingColorSpace === "rec2020";
 };
 
+function drawImportPrompt(ctx: CanvasRenderingContext2D, dark: boolean, label: string) {
+  const { width, height } = ctx.canvas;
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+  ctx.fillStyle = dark ? "#0f0f11" : "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = dark ? "#52525b" : "#a1a1aa";
+  ctx.font = "24px Inter, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(label, width / 2, height / 2);
+  ctx.restore();
+}
+
 const renderAllLayersWithGPU = async (
   renderer: Renderer,
   layers: GPULayer[],
@@ -1509,6 +1526,13 @@ export const Preview: React.FC = () => {
   const updateSettings = useProjectStore((state) => state.updateSettings);
   const [ocioDialogOpen, setOcioDialogOpen] = React.useState(false);
   const timelineTracks = project.timeline.tracks;
+  // Overlay-only timelines can have no media clips. A gap before or after
+  // a title, caption or generated layer is still part of an existing edit.
+  const emptyTimeline =
+    !allTextClips.length && !allShapeClips.length && !project.timeline.subtitles?.length &&
+    !project.motionInstances?.length && !project.particleEffects?.length &&
+    !project.graphicInstances?.length && !project.adjustmentLayers?.length &&
+    !project.nestedInstances?.length && timelineTracks.every((track) => !track.clips.length);
   const settings = project.settings;
   // Sequence pixel aspect: the monitor lays out and shows the frame in display space (stored width x PAR).
   const programPar = normalizeSequencePar(settings.pixelAspectRatio);
@@ -2905,6 +2929,19 @@ export const Preview: React.FC = () => {
         missingVisualFrame = true;
       }
 
+      // A new project needs only the prompt. Avoid creating and copying
+      // two full-size scratch canvases before the first edit.
+      if (request && !isPlaying && emptyTimeline && !needsCompositor && !transitionInfo) {
+        // Restoring the playhead can replace the request in the same task.
+        await Promise.resolve();
+        if (!canCommit()) return false;
+        drawImportPrompt(mainCtx, isDark, t("Import media to get started"));
+        presentedExact.markExact(playheadTime);
+        setPresentedFrameTime(playheadTime);
+        setPresentedFrameIsFallback(false);
+        return true;
+      }
+
       // Paused and playback renders must never draw into each other's workspace.
       const frameCanvas = new OffscreenCanvas(canvas.width, canvas.height);
       const ctx = frameCanvas.getContext("2d") as unknown as CanvasRenderingContext2D;
@@ -3476,6 +3513,8 @@ export const Preview: React.FC = () => {
       clipMasksById,
       drawClipFrame,
       fillPreviewBackground,
+      emptyTimeline,
+      t,
       isDark,
       isPlaying,
       project,
@@ -3568,8 +3607,6 @@ export const Preview: React.FC = () => {
         : emptyBg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      let hasRenderedContent = false;
-
       const allRenderableTracks = getVisibleTrackRenderOrder(timelineTracks);
 
       for (const { track } of allRenderableTracks) {
@@ -3582,7 +3619,6 @@ export const Preview: React.FC = () => {
             if (time >= clipStart && time < clipEnd) {
               const mediaItem = getMediaItem(clip.mediaId);
               if (mediaItem) {
-                hasRenderedContent = true;
                 ctx.fillStyle = textPrimary;
                 ctx.font = "bold 24px Inter, sans-serif";
                 ctx.textAlign = "center";
@@ -3599,7 +3635,6 @@ export const Preview: React.FC = () => {
                   canvas.height / 2 + 30,
                 );
               } else if ((clip as ClipWithPlaceholder).isPlaceholder) {
-                hasRenderedContent = true;
                 ctx.fillStyle = textSecondary;
                 ctx.font = "bold 20px Inter, sans-serif";
                 ctx.textAlign = "center";
@@ -3630,7 +3665,6 @@ export const Preview: React.FC = () => {
             canvas.height,
             time,
           );
-          hasRenderedContent = true;
         }
         const trackTextClips = activeTextClips.filter(
           (clip) => clip.trackId === track.id,
@@ -3646,7 +3680,6 @@ export const Preview: React.FC = () => {
             isPlaying,
             getBehindSubjectStreamId(timelineTracks, time, getMediaItem),
           );
-          hasRenderedContent = true;
         }
       }
 
@@ -3661,35 +3694,7 @@ export const Preview: React.FC = () => {
         );
       }
 
-      const audioTracks = timelineTracks.filter((track) => !track.hidden);
-      const hasActiveAudioClip = audioTracks.some((track) =>
-        track.clips.some(
-          (clip) =>
-            mediaClipHasAudio(clip) &&
-            time >= clip.startTime && time < clip.startTime + clip.duration,
-        ),
-      );
-
-      if (
-        !hasRenderedContent &&
-        activeTextClips.length === 0 &&
-        activeShapeClips.length === 0 &&
-        activeSubtitles.length === 0 &&
-        !hasActiveMotionInstances(time) &&
-        !hasActiveAudioClip &&
-        // Gaps and the playhead parked at the timeline end have nothing active
-        // either; only an empty timeline should invite an import.
-        !timelineTracks.some((track) => track.clips.length > 0)
-      ) {
-        ctx.fillStyle = emptyText;
-        ctx.font = "24px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          t("Import media to get started"),
-          canvas.width / 2,
-          canvas.height / 2,
-        );
-      }
+      if (emptyTimeline) drawImportPrompt(ctx, isDark, t("Import media to get started"));
       if (!canCommit()) return false;
       const mainCtx = canvas.getContext("2d");
       if (!mainCtx) return false;
@@ -3708,10 +3713,10 @@ export const Preview: React.FC = () => {
       allTextClips,
       allShapeClips,
       allSubtitles,
-      hasActiveMotionInstances,
+      emptyTimeline,
+      t,
       isDark,
       isPlaying,
-      mediaClipHasAudio,
       mediaClipHasVisual,
       project,
       proxySourceRevision,
@@ -8597,6 +8602,8 @@ export const Preview: React.FC = () => {
             height={previewRes.height}
             className="w-full h-full object-contain bg-[var(--screen-bg)] rounded-[10px]"
             style={{
+              // Keep canvas text metrics independent of the surrounding toolbar.
+              letterSpacing: "normal",
               cursor: hoveredGraphicClipId && !isPlaying ? "pointer" : "default",
             }}
           />

@@ -373,20 +373,36 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   // Clips use this same window for their bars and thumbnails, including the unreported scroll within the bucket.
   const cullViewportWidth = viewportWidth > 0 ? viewportWidth + LANE_SCROLL_BUCKET : viewportWidth;
   const cullOverscan = Math.max(0, viewportWidth / 2 - LANE_SCROLL_BUCKET / 2);
-  const previousVisible = useRef<Clip[]>([]);
-  const visibleClips = useMemo(() => {
+  // The media list is independent of scrolling and selection. A titles-only
+  // lane can skip building thousands of IDs on every jump.
+  const media = useMemo(() => {
+    if (!track.clips.length || (!textClips.length && !shapeClips.length)) return track.clips;
     const overlayIds = new Set<string>();
     for (const tc of textClips) overlayIds.add(tc.id);
     for (const sc of shapeClips) overlayIds.add(sc.id);
-    const media = overlayIds.size === 0
-      ? track.clips
-      : track.clips.filter((clip) => !overlayIds.has(clip.id));
+    return track.clips.filter((clip) => !overlayIds.has(clip.id));
+  }, [track.clips, textClips, shapeClips]);
+  const previousVisible = useRef<Clip[]>([]);
+  const visibleClips = useMemo(() => {
     const next = getVisibleClips(media, scrollX, cullViewportWidth, pixelsPerSecond, selectedClipIds, cullOverscan);
     // Same clips as before: hand back the same array so everything derived from it (lane infos, props) is reused.
     const prev = previousVisible.current;
     return prev.length === next.length && next.every((clip, i) => clip === prev[i]) ? prev : next;
-  }, [track.clips, textClips, shapeClips, scrollX, cullViewportWidth, cullOverscan, pixelsPerSecond, selectedClipIds]);
+  }, [media, scrollX, cullViewportWidth, cullOverscan, pixelsPerSecond, selectedClipIds]);
   previousVisible.current = visibleClips;
+
+  // Titles and graphics live outside track.clips. Keep their complete lists
+  // for selection, snapping and edits, and mount only the bars we can see.
+  const visibleOverlays = useMemo(() => {
+    // A very short overlay still draws a 40 px bar at low zoom.
+    const windowArgs = [scrollX, cullViewportWidth, pixelsPerSecond, selectedClipIds, Math.max(40, cullOverscan)] as const;
+    return {
+      text: getVisibleClips(textClips, ...windowArgs),
+      shapes: getVisibleClips(shapeClips, ...windowArgs),
+      graphics: graphics && getVisibleClips(graphics, ...windowArgs),
+      adjustments: getVisibleClips(adjustmentLayers, ...windowArgs),
+    };
+  }, [textClips, shapeClips, graphics, adjustmentLayers, scrollX, cullViewportWidth, pixelsPerSecond, selectedClipIds, cullOverscan]);
 
   // Cross-clip derived state (linked audio, J/L offsets, neighbour transitions, lane badge) is
   // folded into primitives once per commit, with identity preserved per clip when unchanged, so
@@ -500,12 +516,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
               onTrimClip={onTrimClip}
             />
           ))}
-        {textClips.map((textClip) => (
+        {visibleOverlays.text.map((textClip) => (
           <TextClipComponent
             key={textClip.id}
             textClip={textClip}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(textClip.id)}
+            isSelected={selectedClipSet.has(textClip.id)}
             onSelect={onSelectClip}
             onTrim={onTrimTextClip}
             onMoveClip={onMoveTextClip}
@@ -516,12 +532,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             trackTopInset={trackTopInset}
           />
         ))}
-        {shapeClips.map((shapeClip) => (
+        {visibleOverlays.shapes.map((shapeClip) => (
           <ShapeClipComponent
             key={shapeClip.id}
             shapeClip={shapeClip}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(shapeClip.id)}
+            isSelected={selectedClipSet.has(shapeClip.id)}
             onSelect={onSelectClip}
             onTrim={onTrimShapeClip}
             onMoveClip={onMoveClip}
@@ -532,18 +548,18 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             trackTopInset={trackTopInset}
           />
         ))}
-        {graphics?.map(({ instance, anchorId }) => (
+        {visibleOverlays.graphics?.map(({ instance, anchorId }) => (
           <GraphicClipComponent
             key={instance.id}
             instance={instance}
             anchorId={anchorId}
             pixelsPerSecond={pixelsPerSecond}
-            isSelected={selectedClipIds.includes(anchorId)}
+            isSelected={selectedClipSet.has(anchorId)}
             onSelect={onSelectClip}
             allTracks={allTracks}
           />
         ))}
-        {adjustmentLayers.map((layer) => {
+        {visibleOverlays.adjustments.map((layer) => {
           const ownerClip = track.clips.find(
             (clip) =>
               layer.startTime < clip.startTime + clip.duration &&
@@ -555,7 +571,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
               layer={layer}
               pixelsPerSecond={pixelsPerSecond}
               frameRate={frameRate}
-              isSelected={Boolean(ownerClip && selectedClipIds.includes(ownerClip.id))}
+              isSelected={Boolean(ownerClip && selectedClipSet.has(ownerClip.id))}
               onSelectOwner={() => ownerClip && onSelectClip(ownerClip.id, false)}
             />
           );

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useTimelineClipPin } from "./useTimelineClipPin";
 import { protectedDurations, type GraphicInstance, type Track } from "@openreel/core";
 import { useT } from "@openreel/i18n/react";
 import { Link2 } from "lucide-react";
@@ -51,10 +52,11 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
   const locked = allTracks.find((track) => track.id === instance.trackId)?.locked ?? false;
   const snapSettings = useUIStore((state) => state.snapSettings);
   const [live, setLive] = useState<{ startTime: number; duration: number } | null>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const moved = useRef(false);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useTimelineClipPin(instance.id, gesture !== null || menuOpen);
+  // Mouseup can follow a move before React paints the new position.
   const liveRef = useRef(live);
-  liveRef.current = live;
   const { intro, outro, minDuration } = protectedDurations(instance.template);
 
   const startTime = live?.startTime ?? instance.startTime;
@@ -66,11 +68,10 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     if (locked || event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
-    gesture.current = next;
-    moved.current = false;
+    liveRef.current = null;
+    setLive(null);
+    setGesture(next);
     onSelect(anchorId, event.shiftKey || event.metaKey || event.ctrlKey);
-    document.body.style.userSelect = "none";
-    if (next.kind !== "move") document.body.style.cursor = "ew-resize";
   };
 
   const snapTime = useCallback(
@@ -89,49 +90,61 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     [instance.id, pixelsPerSecond, snapSettings],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!gesture) return;
+    const current = gesture;
+    const { style } = document.body;
+    const { cursor, userSelect } = style;
+    style.userSelect = "none";
+    if (current.kind !== "move") style.cursor = "ew-resize";
+    const preview = (startTime: number, duration: number) => {
+      liveRef.current = { startTime, duration };
+      setLive(liveRef.current);
+    };
     const onMove = (event: MouseEvent) => {
-      const current = gesture.current;
-      if (!current) return;
       const dx = event.clientX - current.originX;
-      if (!moved.current && Math.abs(dx) < 3) return;
-      moved.current = true;
+      if (!liveRef.current && Math.abs(dx) < 3) return;
       const dt = dx / pixelsPerSecond;
       if (current.kind === "move") {
         const next = snapTime(current.startTime + dt, instance.duration);
-        setLive({ startTime: next, duration: instance.duration });
+        preview(next, instance.duration);
       } else if (current.kind === "left") {
         const end = current.startTime + current.duration;
         const next = Math.min(snapTime(current.startTime + dt, current.duration), end - minDuration);
-        setLive({ startTime: Math.max(0, next), duration: end - Math.max(0, next) });
+        preview(Math.max(0, next), end - Math.max(0, next));
       } else {
         const end = snapTime(current.startTime + current.duration + dt, current.duration);
-        setLive({ startTime: current.startTime, duration: Math.max(minDuration, end - current.startTime) });
+        preview(current.startTime, Math.max(minDuration, end - current.startTime));
       }
     };
+    const cancel = () => {
+      liveRef.current = null;
+      setGesture(null);
+      setLive(null);
+    };
     const onUp = () => {
-      const current = gesture.current;
-      gesture.current = null;
-      document.body.style.userSelect = "";
-      document.body.style.cursor = "";
+      setGesture(null);
       const result = liveRef.current;
-      if (!current || !moved.current || !result) {
-        setLive(null);
-        return;
-      }
+      if (!result) return;
       void (async () => {
         if (current.kind === "move") await moveGraphicCommand(instance.id, { startTime: result.startTime });
         else await resizeGraphicCommand(instance.id, { startTime: result.startTime, duration: result.duration });
-        setLive(null);
+        if (liveRef.current === result) setLive(null);
       })();
     };
+    window.addEventListener("blur", cancel);
+    window.addEventListener("pointercancel", cancel);
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => {
+      style.cursor = cursor;
+      style.userSelect = userSelect;
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
     };
-  }, [instance.id, instance.duration, minDuration, pixelsPerSecond, snapTime]);
+  }, [gesture, instance.id, instance.duration, minDuration, pixelsPerSecond, snapTime]);
 
   const introWidth = Math.min(width / 2, intro * pixelsPerSecond);
   const outroWidth = Math.min(width / 2, outro * pixelsPerSecond);
@@ -207,7 +220,7 @@ const GraphicClipComponentImpl: React.FC<GraphicClipComponentProps> = ({
     </div>
   );
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>{bar}</ContextMenuTrigger>
       <ContextMenuContent className="w-[230px] [&_[role=menuitem]]:text-xs" data-testid="graphic-bar-menu">
         {linkedId ? (

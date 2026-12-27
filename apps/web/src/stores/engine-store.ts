@@ -215,8 +215,6 @@ export const useEngineStore = create<EngineState>()(
         const coreTitleEngine = engines.titleEngine;
         const coreGraphicsEngine = engines.graphicsEngine;
 
-        coreTitleEngine.initialize(1920, 1080);
-
         initMark("start");
         await videoEngine.initialize();
         initMark("video");
@@ -438,7 +436,9 @@ export const useEngineStore = create<EngineState>()(
 // Hydrate the overlay engines as soon as the engine modules resolve (they are
 // not a static import: see services/lazy-engines). Does not start the load.
 onEngineModulesLoaded((engines) => {
-  engines.titleEngine.initialize(1920, 1080);
+  // This context measures fonts. The title renderer allocates its own
+  // output canvas for each requested resolution.
+  engines.titleEngine.initialize(1, 1);
   useEngineStore.setState((state) => ({
     titleEngine: state.titleEngine ?? engines.titleEngine,
     graphicsEngine: state.graphicsEngine ?? engines.graphicsEngine,

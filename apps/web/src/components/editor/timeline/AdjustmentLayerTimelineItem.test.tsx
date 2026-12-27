@@ -4,6 +4,7 @@ import type { AdjustmentLayer, Project } from "@openreel/core";
 import { createEmptyProject } from "../../../stores/project/project-helpers";
 import { useProjectStore } from "../../../stores/project-store";
 import { AdjustmentLayerTimelineItem } from "./AdjustmentLayerTimelineItem";
+import { isTimelineClipPinned } from "./visible-clips";
 
 const layer: AdjustmentLayer = {
   id: "adjustment-1",
@@ -67,8 +68,10 @@ describe("AdjustmentLayerTimelineItem", () => {
     expect(ribbon).toHaveStyle({ left: "60px", width: "180px" });
 
     fireEvent.mouseDown(ribbon, { button: 0, clientX: 80 });
+    expect(isTimelineClipPinned(layer.id)).toBe(true);
     fireEvent.mouseMove(window, { clientX: 140 });
     fireEvent.mouseUp(window);
+    expect(isTimelineClipPinned(layer.id)).toBe(false);
 
     await waitFor(() => {
       expect(useProjectStore.getState().project.adjustmentLayers?.[0]?.startTime).toBe(2);
