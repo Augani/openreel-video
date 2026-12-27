@@ -15,6 +15,42 @@ type FetchEvent = {
   waitUntil: (work: Promise<unknown>) => void;
 };
 
+describe("activating a replacement while the old worker is fetching modules", () => {
+  it.each(["fresh", "legacy", "ready", "closed"] as const)("handles a %s window", async mode => {
+    vi.useFakeTimers();
+    try {
+      const skipWaiting = vi.fn();
+      const cache = { match: async () => new Response("shell"), add: vi.fn().mockResolvedValue(undefined) };
+      const listeners: Record<string, (event: Partial<FetchEvent> & { data?: { type: string } }) => void> = {};
+      const self = {
+        registration: { active: mode === "fresh" ? null : {} },
+        location: new URL(mode === "legacy" ? "/sw.js" : "/sw.js?v=1234", origin),
+        addEventListener(type: string, listener: typeof listeners[string]) { listeners[type] = listener; },
+        skipWaiting,
+      };
+      runInNewContext(source, { self, caches: { open: async () => cache }, URL, setTimeout, clearTimeout });
+      let installing!: Promise<unknown>;
+      listeners.install({ waitUntil: p => { installing = p; } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cache.add).toHaveBeenCalledWith("/manifest.json");
+      if (mode === "ready" || mode === "closed") {
+        expect(skipWaiting).not.toHaveBeenCalled();
+        if (mode === "ready") {
+          listeners.message({ data: { type: "HANDOFF_READY" } });
+          await vi.advanceTimersByTimeAsync(0);
+        } else {
+          await vi.advanceTimersByTimeAsync(3000);
+        }
+      }
+      expect(skipWaiting).toHaveBeenCalledOnce();
+      await installing;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 function loadWorker(
   url = "/assets/main.js",
   {

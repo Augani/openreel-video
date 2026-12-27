@@ -255,6 +255,15 @@ test("the first visit after a worker handoff restores a missed timeline module",
     const ready = new Promise<void>(resolve => window.addEventListener("finish-update", () => resolve(), { once: true }));
     worker.register = async (url, options) => {
       await ready;
+      // A panel can keep requesting modules while the replacement installs.
+      // The old worker must finish this burst before it hands over the page.
+      const assets = performance.getEntriesByType("resource")
+        .map(entry => entry.name)
+        .filter(name => name.startsWith(location.origin + "/assets/") &&
+          name.endsWith(".js") && !name.includes("/EditorInterface-"));
+      assets.slice(0, 60).forEach((asset, i) => {
+        setTimeout(() => void fetch(asset).then(response => response.arrayBuffer()), i * 3);
+      });
       return register(url, options);
     };
   });

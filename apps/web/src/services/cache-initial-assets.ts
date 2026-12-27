@@ -49,7 +49,11 @@ async function waitForSavedShell(owner: ServiceWorker): Promise<void> {
  * the old worker's resource timings during registration, including entries
  * that would otherwise fall outside the browser's resource timing buffer.
  */
-export function watchInitialAssets(script: string): { stop: () => void; waitForQuiet?: () => Promise<void> } {
+export function watchInitialAssets(script: string): {
+  stop: () => void;
+  waitForQuiet?: () => Promise<void>;
+  prepareHandoff?: (registration: ServiceWorkerRegistration) => void;
+} {
   const workers = navigator.serviceWorker;
   const expected = new URL(script, location.origin).href;
   const owner = workers.controller;
@@ -96,17 +100,30 @@ export function watchInitialAssets(script: string): { stop: () => void; waitForQ
   // burst can leave the replacement installed but waiting. Reuse the timing
   // observer. Never delay the editor, and cap the wait on busy pages.
   async function waitForQuiet() {
-    if (owner?.scriptURL?.startsWith(location.origin + "/sw.js?v=")) {
-      await waitForSavedShell(owner);
-      return;
-    }
     for (let n = 0; n < 10; n++) {
       const count = early.length;
       await new Promise(resolve => setTimeout(resolve, 200));
       if (early.length === count) return;
     }
   }
-  return { stop, waitForQuiet };
+  // Registration can be slow enough for the next group of imports to start.
+  // Tell only our own replacement when it is safe to retire this controller.
+  function prepareHandoff(registration: ServiceWorkerRegistration) {
+    const next = registration.installing;
+    if (!owner || !next || next.scriptURL !== expected) return;
+    void waitForQuiet().then(() => {
+      if (workers.controller !== owner || registration.installing !== next ||
+          next.state !== "installing") return;
+      next.postMessage({ type: "HANDOFF_READY" });
+    }).catch(() => {
+      // The worker also has a deadline if this page closes or loses control.
+    });
+  }
+  return {
+    stop, prepareHandoff,
+    waitForQuiet: owner?.scriptURL?.startsWith(location.origin + "/sw.js?v=")
+      ? () => waitForSavedShell(owner) : waitForQuiet,
+  };
 }
 
 async function savedAssetURLs(): Promise<Set<string> | null> {

@@ -91,6 +91,7 @@ class ServiceWorkerManager {
       this.registration = registration;
 
       this.watchUpdates(registration, script);
+      initial.prepareHandoff?.(registration);
 
       if (upgradingLegacy) {
         // An old tab or navigation update can register /sw.js again during
