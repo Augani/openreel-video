@@ -4,10 +4,8 @@ pages_build_output_dir = "dist"
 
 # Cloudflare Pages configuration for OpenReel video editor
 # This app requires special headers for SharedArrayBuffer (used by FFmpeg.wasm)
-# Custom domains:
-# - app.openreel.video opens the standard video editor flow
-# - motion.openreel.video currently falls back to the standard editor while
-#   Motion Creator is disabled in the web app feature configuration
+# The hosted editor is https://openreel-3pq.pages.dev.
+# Only the media-sharing proxy uses the production Worker binding.
 
 [env.production]
 name = "openreel"

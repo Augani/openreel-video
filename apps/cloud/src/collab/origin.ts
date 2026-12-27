@@ -2,10 +2,8 @@
 export function isAllowedOrigin(origin: string): boolean {
   return (
     /^http:\/\/localhost:\d+$/.test(origin) ||
-    /\.openreel-studio\.pages\.dev$/.test(origin) ||
+    origin === 'https://openreel-3pq.pages.dev' ||
     origin === 'https://openreel-studio.pages.dev' ||
-    /\.openreel\.video$/.test(origin) ||
-    origin === 'https://app.openreel.video' ||
-    origin === 'https://studio.openreel.video'
+    /^https:\/\/[a-z0-9-]+\.openreel-studio\.pages\.dev$/.test(origin)
   );
 }
