@@ -309,7 +309,7 @@ See [LICENSE](LICENSE) for details.
 
 ## Support
 
-- **GitHub Issues** - Bug reports and feature requests
+- **[GitHub Issues](https://github.com/Augani/openreel-video/issues)** - Public bug reports, feature requests and source code requests. Leave out private project files, API keys and personal information.
 - **GitHub Discussions** - Questions and community chat
 - **Twitter/X** - [@python_xi](https://x.com/python_xi)
 

@@ -1,3 +1,3 @@
 # Sample clips
 
-Drop `.mp4` files referenced by `index.json` here for local dev. In production, the CDN serves these from R2 under `https://cdn.openreel.video/samples/`.
+Place the `.mp4` files listed in `index.json` here for local development. Serve the same paths under `/samples/` on your deployment.

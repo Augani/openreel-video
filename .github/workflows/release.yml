@@ -2,8 +2,9 @@ name: Release Desktop
 
 # Builds the OpenReel desktop app for macOS (arm64 + x64), Windows (x64) and
 # Linux (x64) and uploads the installers + electron-updater feed (latest*.yml,
-# blockmaps) and a landing manifest.json to the R2 bucket served at
-# https://dl.openreel.video. Signs + notarizes when the cert secrets are present
+# blockmaps) and a landing manifest.json to the configured R2 bucket.
+# The manifest points to the matching release on GitHub.
+# Signs + notarizes when the cert secrets are present
 # and otherwise builds unsigned (the unsigned macOS update feed is NOT uploaded,
 # since Squirrel.Mac rejects unsigned updates).
 #

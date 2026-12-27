@@ -405,14 +405,14 @@ const endCredits = make(
     label("line1", "Line 1", "Follow us @openreel", 960, 630, 1400, 60, { fontSize: 46, fontWeight: 500, textAlign: "center", color: "#e2e8f0" }, {
       motionIn: inM("slide-up", 1.1, 0.5, 30), motionOut: outM("fade", 0.4),
     }),
-    label("line2", "Line 2", "openreel.video", 960, 705, 1400, 56, { fontSize: 40, fontWeight: 400, textAlign: "center", color: "#94a3b8", letterSpacing: 2 }, {
+    label("line2", "Line 2", "OpenReel Video", 960, 705, 1400, 56, { fontSize: 40, fontWeight: 400, textAlign: "center", color: "#94a3b8", letterSpacing: 2 }, {
       motionIn: inM("slide-up", 1.25, 0.5, 30), motionOut: outM("fade", 0.4),
     }),
   ],
   [
     param("heading", "Heading", "text", "Thank you", [{ layerId: "heading", property: "text" }], "Text"),
     param("line1", "Line 1", "text", "Follow us @openreel", [{ layerId: "line1", property: "text" }], "Text"),
-    param("line2", "Line 2", "text", "openreel.video", [{ layerId: "line2", property: "text" }], "Text"),
+    param("line2", "Line 2", "text", "OpenReel Video", [{ layerId: "line2", property: "text" }], "Text"),
     param("showLine2", "Show line 2", "checkbox", true, [{ layerId: "line2", property: "visible" }], "Text"),
     param("accent", "Divider color", "color", "#38bdf8", [{ layerId: "divider", property: "fill" }], "Style"),
     param("dim", "Backdrop dim", "slider", 0.8, [{ layerId: "dim", property: "opacity" }], "Style", { min: 0, max: 1, step: 0.01 }),

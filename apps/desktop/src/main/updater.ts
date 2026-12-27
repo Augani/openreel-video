@@ -61,12 +61,8 @@ function wireAutoUpdater(autoUpdater: AppUpdater): void {
   // unsaved-changes guard first, so installing never bypasses the save prompt.
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
-  // allowPrerelease is left at electron-updater's default: true only while the
-  // installed version itself carries a prerelease tag (1.0.0-alpha.N), false for
-  // stable builds, so a stable user is never offered a prerelease. It only
-  // affects the GitHub provider anyway; this app uses the generic feed
-  // (latest*.yml on dl.openreel.video, channel "latest"), which alpha installs
-  // read just like stable ones, so 1.0.0 (semver-greater) reaches them.
+  // Both stable and prerelease installs read the generic latest*.yml feed
+  // on GitHub Releases configured in electron-builder.yml.
 
   // Renderer-driven actions: start the download on user consent, and "install"
   // by quitting through the normal (guarded) path so the save prompt still runs.
