@@ -212,11 +212,30 @@ async function waitForLegacyRepair() {
   }
 }
 
+// A fetch arriving as the old worker stops can restart it and strand the
+// replacement in "waiting". Let the upgrading editor signal a quiet window.
+// Fresh installs and legacy registrations have no handshake. An older or
+// closed tab must never hold up an update indefinitely.
+let releaseHandoff;
+function waitForHandoff() {
+  if (!self.registration.active || !self.location.search) return;
+  return new Promise(resolve => {
+    const timer = setTimeout(finish, 2500);
+    function finish() {
+      clearTimeout(timer);
+      releaseHandoff = undefined;
+      resolve();
+    }
+    releaseHandoff = finish;
+  });
+}
+
 /**
  * Install event - cache static assets
  */
 self.addEventListener("install", (event) => {
   console.log("[ServiceWorker] Installing...");
+  const handoff = waitForHandoff();
 
   event.waitUntil(
     caches
@@ -229,9 +248,9 @@ self.addEventListener("install", (event) => {
         }
         return cache.addAll(STATIC_ASSETS);
       })
-      .then(() => {
+      .then(async () => {
         console.log("[ServiceWorker] Static assets cached");
-        // Skip waiting to activate immediately
+        await handoff;
         return self.skipWaiting();
       })
       .catch((error) => {
@@ -460,6 +479,10 @@ self.addEventListener("message", (event) => {
 
     case "EDITOR_READY":
       confirmStartup(event);
+      break;
+
+    case "HANDOFF_READY":
+      releaseHandoff?.();
       break;
 
     case "SKIP_WAITING":

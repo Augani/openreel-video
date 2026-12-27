@@ -84,6 +84,38 @@ describe("caching the first visit", () => {
     expect(active.postMessage).not.toHaveBeenCalled();
   });
 
+  it.each(["same", "replaced", "finished", "different"] as const)(
+    "checks the installing worker again after the last startup requests (%s)",
+    async scenario => {
+      const { worker, finish } = setup(true);
+      vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
+      const active = { scriptURL: location.origin + "/sw.js" };
+      const update = Object.assign(new EventTarget(), {
+        scriptURL: location.origin + "/sw.js?v=" + (scenario === "different" ? "newer" : "81e4f07af2351234"),
+        state: "installing", postMessage: vi.fn(),
+      });
+      const registration = Object.assign(new EventTarget(), {
+        active, installing: update as typeof update | null, waiting: null,
+      });
+      worker.controller = active;
+      worker.register.mockResolvedValueOnce(registration);
+      await registerLegacyUpgrade();
+      await vi.advanceTimersByTimeAsync(150);
+      finish(resource("/assets/late.js"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(update.postMessage).not.toHaveBeenCalled();
+      if (scenario === "replaced") worker.controller = { scriptURL: location.origin + "/sw.js?v=newer" };
+      if (scenario === "finished") registration.installing = null;
+      await vi.advanceTimersByTimeAsync(500);
+      if (scenario === "same") {
+        expect(update.postMessage).toHaveBeenCalledOnce();
+        expect(update.postMessage).toHaveBeenCalledWith({ type: "HANDOFF_READY" });
+      } else {
+        expect(update.postMessage).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("waits for the old controller's startup fetches but bounds the wait on a busy page", async () => {
     const { worker, finish } = setup(true);
     vi.stubEnv("OPENREEL_SW_REVISION", "81e4f07af2351234");
