@@ -33,6 +33,9 @@ import { PathBand } from "../onboarding/shell/PathBand";
 import { isDesktopRuntime, useOnboardingGate } from "../onboarding/shell/useOnboardingGate";
 import { withUserProjectCreation } from "../onboarding/shell/project-intent";
 import { useT } from "@openreel/i18n/react";
+// Include the cards in the offline shell. A lazy boundary also delays the
+// first IndexedDB request by about 300 ms after clicking Recent projects.
+import { RecentProjects } from "./RecentProjects";
 
 const isDesktop =
   typeof window !== "undefined" && window.openreel?.platform === "desktop";
@@ -46,11 +49,6 @@ const MobileProjectHome = lazy(() =>
 const TemplateGallery = lazy(() =>
   import("./TemplateGallery").then((module) => ({
     default: module.TemplateGallery,
-  })),
-);
-const RecentProjects = lazy(() =>
-  import("./RecentProjects").then((module) => ({
-    default: module.RecentProjects,
   })),
 );
 
@@ -349,9 +347,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
           <div className="w-16" />
         </header>
         <div className="flex-1 overflow-y-auto p-6">
-          <Suspense fallback={<LoadingView />}>
-            <RecentProjects onProjectSelected={handleProjectSelected} />
-          </Suspense>
+          <RecentProjects onProjectSelected={handleProjectSelected} />
         </div>
       </div>
     );

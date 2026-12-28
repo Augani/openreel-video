@@ -160,6 +160,15 @@ test("an autosaved edit can be recovered on the first offline launch", async ({ 
   await page.getByRole("button", { name: "Recover Project", exact: true }).click({ timeout: 15_000 });
   await expect(ruler).toBeVisible();
   await expect(marker).toHaveAttribute("data-marker-id", id!);
+
+  // The first visit to Recent projects may also be offline. Open the same
+  // edit from the welcome screen without warming that view online.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Recent projects", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Open New Horizontal Video" }).press("Enter", { timeout: 10_000 });
+  await expect(ruler).toBeVisible();
+  await expect(marker).toHaveAttribute("data-marker-id", id!);
 });
 
 test("the first visit from a legacy worker uses the confirmed timeline offline", async ({ page, context }) => {

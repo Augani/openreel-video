@@ -1,14 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { autoSaveManager } from "../../services/auto-save";
+import { createEmptyProject } from "../../stores/project/project-helpers";
 import { RecentProjects } from "./RecentProjects";
 
-const mockCheckForRecovery = vi.fn();
 const mockRecoverFromAutoSave = vi.fn();
 const mockTrack = vi.fn();
-
-vi.mock("../../services/auto-save", () => ({
-  checkForRecovery: () => mockCheckForRecovery(),
-}));
 
 vi.mock("../../stores/project-store", () => ({
   useProjectStore: (selector: (state: unknown) => unknown) =>
@@ -23,93 +21,54 @@ vi.mock("../../hooks/useAnalytics", () => ({
 describe("RecentProjects", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("indexedDB", new IDBFactory());
   });
 
+  afterEach(() => {
+    cleanup();
+    autoSaveManager.destroy();
+    vi.unstubAllGlobals();
+  });
 
-
-
-  it("deduplicates projects by projectId showing most recent", async () => {
-    mockCheckForRecovery.mockResolvedValue([
-      {
-        id: "project-1-slot-1",
-        projectId: "project-1",
-        projectName: "Project v2",
-        timestamp: Date.now(),
-        slot: 1,
-        isRecovery: true,
-      },
-      {
-        id: "project-1-slot-0",
-        projectId: "project-1",
-        projectName: "Project v1",
-        timestamp: Date.now() - 3600000,
-        slot: 0,
-        isRecovery: true,
-      },
-    ]);
+  it("announces loading and shows the ten newest distinct projects", async () => {
+    for (let i = 0; i < 12; i++) {
+      const project = createEmptyProject("Draft " + i);
+      await autoSaveManager.forceSave(project);
+      await autoSaveManager.forceSave({ ...project, name: "Cut " + i });
+    }
 
     render(<RecentProjects />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Recent Projects (1)")).toBeInTheDocument();
-      expect(screen.getByText("Project v2")).toBeInTheDocument();
-      expect(screen.queryByText("Project v1")).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole("status")).toHaveTextContent("Loading recent projects...");
+    expect(await screen.findByText("Recent Projects (10)")).toBeInTheDocument();
+    const cards = screen.getAllByRole("button", { name: /^Open / });
+    expect(cards.map(card => card.getAttribute("aria-label"))).toEqual(
+      Array.from({ length: 10 }, (_, i) => "Open Cut " + (11 - i)),
+    );
   });
 
-  it("calls recoverFromAutoSave when project is selected", async () => {
-    mockCheckForRecovery.mockResolvedValue([
-      {
-        id: "project-1-slot-0",
-        projectId: "project-1",
-        projectName: "Test Project",
-        timestamp: Date.now(),
-        slot: 0,
-        isRecovery: true,
-      },
-    ]);
+  it("opens the latest save of the selected project", async () => {
+    const project = createEmptyProject("Draft");
+    await autoSaveManager.forceSave(project);
+    await autoSaveManager.forceSave({ ...project, name: "Final cut" });
     mockRecoverFromAutoSave.mockResolvedValue(true);
     const onProjectSelected = vi.fn();
 
     render(<RecentProjects onProjectSelected={onProjectSelected} />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Test Project")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Test Project"));
-
-    await waitFor(() => {
-      expect(mockRecoverFromAutoSave).toHaveBeenCalledWith("project-1-slot-0");
-      expect(onProjectSelected).toHaveBeenCalled();
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "Open Final cut" }));
+    await waitFor(() => expect(onProjectSelected).toHaveBeenCalledOnce());
+    expect(mockRecoverFromAutoSave).toHaveBeenCalledWith(project.id + "-slot-1");
+    expect(mockTrack).toHaveBeenCalledWith("project_opened", { source: "recent_projects" });
   });
 
-  it("removes project from list when delete is clicked", async () => {
-    mockCheckForRecovery.mockResolvedValue([
-      {
-        id: "project-1-slot-0",
-        projectId: "project-1",
-        projectName: "Project to Remove",
-        timestamp: Date.now(),
-        slot: 0,
-        isRecovery: true,
-      },
-    ]);
-
+  it("removes the card without deleting the underlying save", async () => {
+    const project = createEmptyProject("Project to Remove");
+    await autoSaveManager.forceSave(project);
     render(<RecentProjects />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Project to Remove")).toBeInTheDocument();
-    });
-
-    const removeButton = screen.getByTitle("Remove from recent");
-    fireEvent.click(removeButton);
-
-    await waitFor(() => {
-      expect(screen.queryByText("Project to Remove")).not.toBeInTheDocument();
-      expect(screen.getByText("No Recent Projects")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from recent" }));
+    expect(screen.getByText("No Recent Projects")).toBeInTheDocument();
+    expect(await autoSaveManager.getMostRecentSave(project.id)).toMatchObject({
+      projectName: project.name,
     });
   });
-
 });
