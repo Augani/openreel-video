@@ -8,9 +8,15 @@ describe("desktop welcome dependencies", () => {
     expect(chunk("tooltip")).toBe("shell-ui");
     expect(chunk("dialog")).toBe("ui-components");
     expect(chunk("select")).toBe("editor-controls");
+    expect(chunk("collapsible")).toBe("editor-controls");
     expect(desktopUiChunk("/repo/apps/web/src/desktop/shell/WindowControls.tsx")).toBe("shell-ui");
     expect(desktopUiChunk("/repo/apps/web/src/components/ErrorBoundary.tsx")).toBe("shell-ui");
-    expect(desktopUiChunk("/repo/apps/web/src/components/welcome/RecoveryDialog.tsx")).toBe(chunk("collapsible"));
+  });
+
+  it("keeps the recovery loader separate from the on-demand dialog", () => {
+    const web = "/repo/apps/web/src";
+    expect(desktopUiChunk(`${web}/desktop/DesktopRecoveryDialog.tsx`)).toBeUndefined();
+    expect(desktopUiChunk(`${web}/components/welcome/RecoveryDialog.tsx`)).toBe("editor-controls");
   });
 
   it("leaves shared Radix primitives available without pulling in the menus", () => {
