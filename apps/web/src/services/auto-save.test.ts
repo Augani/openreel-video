@@ -33,6 +33,64 @@ describe("persistent autosave history", () => {
     vi.restoreAllMocks();
   });
 
+  it("reads only the newest snapshot until an older page is requested", async () => {
+    const tab = openTab();
+    expect(await tab.getRecoverySummary()).toBeNull();
+    for (let n = 0; n < 56; n++) {
+      await tab.forceSave({ ...project("Cut " + n), id: "project-" + n });
+    }
+
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexValues = vi.spyOn(IDBIndex.prototype, "getAll");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const summary = (await tab.getRecoverySummary())!;
+    expect(summary.total).toBe(56);
+    expect(summary.latest.projectName).toBe("Cut 55");
+    expect(summary.latest).not.toHaveProperty("data");
+    expect(read).toHaveBeenCalledTimes(1);
+
+    const last = await summary.loadOlder(50, 50);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(last.map(row => row.projectName)).toEqual(["Cut 4", "Cut 3", "Cut 2", "Cut 1", "Cut 0"]);
+    expect((await summary.loadOlder(0, 50))[0].projectName).toBe("Cut 54");
+    expect(read).toHaveBeenCalledTimes(56);
+    expect(all).not.toHaveBeenCalled();
+    expect(indexValues).not.toHaveBeenCalled();
+    expect((await tab.recover(last[4].id))?.name).toBe("Cut 0");
+  });
+
+  it("keeps undated legacy records and skips slots removed while the dialog was open", async () => {
+    const tab = openTab();
+    await tab.initialize();
+    const db = (tab as unknown as { db: IDBDatabase }).db;
+    const legacy = { id: "old", projectId: "old", projectName: "Archive", slot: 0, data: "{}" };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("autosaves", "readwrite");
+      tx.objectStore("autosaves").put(legacy);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    expect((await tab.getRecoverySummary())?.latest.projectName).toBe("Archive");
+    await tab.forceSave(project("Current"));
+    const summary = (await tab.getRecoverySummary())!;
+    expect(summary.latest.projectName).toBe("Current");
+    expect(summary.total).toBe(2);
+    expect((await summary.loadOlder(0, 50))[0].projectName).toBe("Archive");
+    await tab.clearProjectSaves("old");
+    expect(await summary.loadOlder(0, 50)).toEqual([]);
+  });
+
+  it("uses the project index to check a single project's history", async () => {
+    const tab = openTab();
+    await tab.forceSave(project("Current"));
+    await tab.forceSave({ ...project("Another"), id: "different" });
+    const read = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const byProject = vi.spyOn(IDBIndex.prototype, "getAll");
+    expect((await tab.checkForRecovery("project-1")).map(s => s.projectName)).toEqual(["Current"]);
+    expect(byProject).toHaveBeenCalledWith("project-1");
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("keeps the two most recent versions when a restarted editor saves again", async () => {
     const first = openTab();
     await first.forceSave(project("First"));

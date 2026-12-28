@@ -19,6 +19,24 @@ export interface AutoSaveMetadata {
   preview?: ProjectPreview;
 }
 
+export interface RecoverySummary {
+  latest: AutoSaveMetadata;
+  total: number;
+  loadOlder: (offset: number, limit: number) => Promise<AutoSaveMetadata[]>;
+}
+
+function metadataFor(record: AutoSaveRecord): AutoSaveMetadata {
+  return {
+    id: record.id,
+    projectId: record.projectId,
+    projectName: record.projectName,
+    timestamp: record.timestamp,
+    slot: record.slot,
+    isRecovery: true,
+    ...(record.preview ? { preview: record.preview } : {}),
+  };
+}
+
 interface AutoSaveRecord {
   id: string;
   projectId: string;
@@ -375,7 +393,67 @@ export class AutoSaveManager {
     });
   }
 
-  private async getAllSaves(): Promise<AutoSaveRecord[]> {
+  // Keep the dialog's page order stable across clicks without retaining project
+  // data. The timestamp index returns the primary keys, oldest first.
+  async getRecoverySummary(): Promise<RecoverySummary | null> {
+    const tx = await this.createTransaction("readonly");
+    const store = tx.objectStore(AUTO_SAVE_STORE);
+    return new Promise((resolve, reject) => {
+      const count = store.count();
+      const dated = store.index("timestamp").getAllKeys();
+      let summary: RecoverySummary | null = null;
+
+      const readLatest = (ids: IDBValidKey[]) => {
+        const id = ids.shift();
+        if (id === undefined) return;
+        const request = store.get(id);
+        request.onsuccess = () => {
+          summary = this.recoveryPages(metadataFor(request.result), ids);
+        };
+      };
+
+      dated.onsuccess = () => {
+        const ids = dated.result.reverse();
+        if (count.result === ids.length) return readLatest(ids);
+
+        // IndexedDB omits undated legacy records from this index.
+        const all = store.getAllKeys();
+        all.onsuccess = () => {
+          const known = new Set(ids);
+          readLatest(ids.concat(all.result.filter(id => !known.has(id))));
+        };
+      };
+      tx.oncomplete = () => resolve(summary);
+      tx.onabort = () => reject(tx.error ?? new Error("Recovery scan aborted"));
+    });
+  }
+
+  private recoveryPages(latest: AutoSaveMetadata, ids: IDBValidKey[]): RecoverySummary {
+    return {
+      latest,
+      total: ids.length + 1,
+      loadOlder: async (offset, limit) => {
+        const page = ids.slice(offset, offset + limit);
+        if (!page.length) return [];
+        const tx = await this.createTransaction("readonly");
+        return new Promise<AutoSaveMetadata[]>((resolve, reject) => {
+          const store = tx.objectStore(AUTO_SAVE_STORE);
+          const rows: AutoSaveMetadata[] = [];
+          for (const id of page) {
+            const request = store.get(id);
+            request.onsuccess = () => {
+              // A second tab may have cleared this project since startup.
+              if (request.result) rows.push(metadataFor(request.result));
+            };
+          }
+          tx.oncomplete = () => resolve(rows);
+          tx.onabort = () => reject(tx.error ?? new Error("Recovery page aborted"));
+        });
+      },
+    };
+  }
+
+  private async getAllSaves(projectId?: string): Promise<AutoSaveRecord[]> {
     const tx = await this.createTransaction("readonly");
     return new Promise((resolve, reject) => {
       if (!this.db) {
@@ -384,7 +462,7 @@ export class AutoSaveManager {
       }
 
       const store = tx.objectStore(AUTO_SAVE_STORE);
-      const request = store.getAll();
+      const request = projectId ? store.index("projectId").getAll(projectId) : store.getAll();
 
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
@@ -398,24 +476,8 @@ export class AutoSaveManager {
     }
 
     try {
-      const allSaves = await this.getAllSaves();
-
-      let saves = allSaves;
-      if (projectId) {
-        saves = allSaves.filter((s) => s.projectId === projectId);
-      }
-
-      const metadata: AutoSaveMetadata[] = saves
-        .sort((a, b) => b.timestamp - a.timestamp)
-        .map((s) => ({
-          id: s.id,
-          projectId: s.projectId,
-          projectName: s.projectName,
-          timestamp: s.timestamp,
-          slot: s.slot,
-          isRecovery: true,
-          ...(s.preview ? { preview: s.preview } : {}),
-        }));
+      const saves = await this.getAllSaves(projectId);
+      const metadata = saves.sort((a, b) => b.timestamp - a.timestamp).map(metadataFor);
 
       if (metadata.length > 0) {
         this.emit("recoveryAvailable", { saves: metadata });

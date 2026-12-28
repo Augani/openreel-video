@@ -76,7 +76,7 @@ function App() {
   const [isRecovering, setIsRecovering] = useState(false);
   const createNewProject = useProjectStore((state) => state.createNewProject);
   const hasOpenProject = useProjectStore((state) => state.hasOpenProject);
-  const { isChecking, showDialog, availableSaves, recover, dismiss, clearAll } =
+  const { isChecking, showDialog, summary, recover, dismiss, clearAll } =
     useProjectRecovery();
 
   const { route, params, navigate, parsedDimensions, fps } = useRouter();
@@ -305,10 +305,10 @@ function App() {
           <SearchModal isOpen onClose={closeModal} />
         )}
       </Suspense>
-      {showDialog && availableSaves.length > 0 && (
+      {summary && (
         <Suspense fallback={null}>
           <RecoveryDialog
-            saves={availableSaves}
+            summary={summary}
             onRecover={async (saveId) => {
               // Loading a snapshot updates the store before the hash navigation
               // settles. Claim this /new visit so it cannot replace the snapshot.
