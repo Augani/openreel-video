@@ -57,6 +57,43 @@ async function importTone(page: Page) {
 }
 
 test.describe("Project panel", () => {
+  test("closing the column menu respects focus already moved to media search", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("openreel-onboarding-complete", "true");
+      localStorage.setItem("openreel-mograph-tour-complete", "true");
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Create Horizontal project" }).click();
+    const search = page.getByLabel("Search media");
+    const scope = page.getByRole("button", { name: "Search in column" });
+    await search.fill("rose");
+    await scope.click();
+    const choice = page.getByTestId("search-in-name");
+    await expect(choice).toBeVisible();
+    // Start editing as soon as the menu leaves the DOM, before the menu's
+    // deferred focus restoration runs. Do not wait for a particular timer.
+    await search.evaluate((input) => {
+      const menu = document.querySelector('[data-testid="search-in-name"]')!;
+      const observer = new MutationObserver(() => {
+        if (menu.isConnected) return;
+        observer.disconnect();
+        input.focus();
+        (input as HTMLInputElement).select();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await choice.click();
+    await expect(choice).toHaveCount(0);
+    await expect(search).toBeFocused({ timeout: 3_000 });
+    await page.keyboard.press("Backspace");
+    await expect(search).toHaveValue("");
+    // Escape still returns to the menu trigger when no new control has focus.
+    await scope.click();
+    await expect(choice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(scope).toBeFocused();
+  });
+
   test("bins, drag between bins, labels, list sort, subclip from Source marks, reveal, delete bin", async ({ page }) => {
     await openEditor(page);
     await importTone(page);
@@ -224,6 +261,7 @@ test.describe("Project panel", () => {
     await page.getByRole("button", { name: "Search in column" }).click();
     await page.getByTestId("search-in-all").click();
     await search.fill("");
+    await expect(search).toHaveValue("");
 
     // ---- (d) insert the subclip: Source monitor opens with its window marked ----
     await page.locator(`[data-testid="media-row"][data-media-id="${sub.id}"]`).dblclick();
