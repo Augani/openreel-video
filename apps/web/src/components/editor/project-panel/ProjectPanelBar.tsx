@@ -265,7 +265,18 @@ export const ProjectPanelBar: React.FC<{ data: ProjectPanelData; selectionCount:
             <Search size={14} aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-[320px] w-[170px] overflow-auto text-xs">
+        <DropdownMenuContent
+          align="end"
+          className="max-h-[320px] w-[170px] overflow-auto text-xs"
+          onCloseAutoFocus={(event) => {
+            // Radix restores focus after unmount. A fast edit can already
+            // have moved focus to the search field by then.
+            const active = document.activeElement;
+            if (active && active !== document.body && active !== document.documentElement) {
+              event.preventDefault();
+            }
+          }}
+        >
           <DropdownMenuLabel className="text-[11px]">{t("Search in")}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {([{ id: "all", title: "All columns" }, ...MEDIA_COLUMNS] as Array<{ id: MediaColumnId | "all"; title: string }>).map((c) => (

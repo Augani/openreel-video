@@ -3,7 +3,7 @@
     {
       "allowed": {
         "origins": [
-          "https://app.openreel.video",
+          "https://openreel-3pq.pages.dev",
           "http://localhost:5173",
           "http://localhost:3000"
         ],

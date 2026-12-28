@@ -298,7 +298,8 @@ describe('collaboration HTTP routes', () => {
     expect((await ws(`/v1/collab/rooms/${room}/ws`, { Upgrade: 'websocket', Origin: 'https://evil.example' })).status).toBe(403);
     expect((await ws(`/v1/collab/rooms/${room}/ws`, {})).status).toBe(426);
     expect((await ws(`/v1/collab/rooms/nope/ws`, { Upgrade: 'websocket' })).status).toBe(404);
-    expect((await ws(`/v1/collab/rooms/${room}/ws`, { Upgrade: 'websocket', Origin: 'https://app.openreel.video' })).status).toBe(200);
+    expect((await ws(`/v1/collab/rooms/${room}/ws`, { Upgrade: 'websocket', Origin: 'https://app.openreel.video' })).status).toBe(403);
+    expect((await ws(`/v1/collab/rooms/${room}/ws`, { Upgrade: 'websocket', Origin: 'https://openreel-3pq.pages.dev' })).status).toBe(200);
   });
 
   it('does not forward a client-supplied identity header to the room', async () => {

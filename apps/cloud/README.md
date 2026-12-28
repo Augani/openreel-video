@@ -44,14 +44,23 @@ cd apps/cloud
 npx wrangler r2 bucket create openreel-templates
 ```
 
-### 2. Deploy Worker
+### 2. Choose how clients reach the Worker
+
+The checked-in configuration uses the `SHARE_SERVICE` binding from the
+[Pages editor](../web/wrangler.toml). Media shares can use this binding
+without a public API hostname. Automatic workers.dev and preview URLs
+are disabled.
+
+If you operate a public API, configure a [route or custom domain](https://developers.cloudflare.com/workers/configuration/routing/)
+you control. Set `VITE_OPENREEL_CLOUD_URL` to its origin when building
+your editor. Review the [browser origins](src/collab/origin.ts) and any
+[R2 CORS rules](../../infra/cloudflare/openreel-r2-cors.json) separately.
+
+### 3. Deploy the Worker
 
 ```bash
 npm run deploy
 ```
-
-Check the deployment output for the worker's actual URL. The configured
-routes depend on your Cloudflare account and domain.
 
 ## API Endpoints
 

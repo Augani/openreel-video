@@ -93,6 +93,15 @@ describe("built-in templates", () => {
     }
   });
 
+  it("adds a site-free thank you card and preserves the creator's own closing line", () => {
+    const template = getBuiltInGraphicTemplate("builtin-end-thanks");
+    if (!template) throw new Error("missing thank you card");
+    const closingLine = (values: Record<string, string>) =>
+      inserted(template, values).project.textClips?.find((clip) => clip.id.endsWith("__line2"))?.text;
+    expect(closingLine({})).toBe("OpenReel Video");
+    expect(closingLine({ line2: "Film by the Lighthouse Club" })).toBe("Film by the Lighthouse Club");
+  });
+
   it("every built-in expands to ordinary clips at several frame sizes", () => {
     for (const template of BUILT_IN_GRAPHIC_TEMPLATES) {
       for (const [w, h] of [[1920, 1080], [1280, 720], [1080, 1920], [1080, 1080]]) {

@@ -54,9 +54,11 @@ available from the upstream FFmpeg repository at the matching release tag:
   <https://www.osxexperts.net>.
 
 You may also obtain the corresponding source from OpenReel for three years from
-the date of distribution by contacting **support@openreel.video** *(replace with
-the real contact before shipping)*; we will provide it by download link or on a
-physical medium for no more than our reasonable cost of distribution.
+the date of distribution by requesting it through
+[OpenReel’s issue tracker](https://github.com/Augani/openreel-video/issues).
+Include your OpenReel version and platform. Keep personal details out of public
+requests. We will provide the source by download link or on a physical medium
+for no more than our reasonable cost of distribution.
 
 ## Separation from OpenReel
 

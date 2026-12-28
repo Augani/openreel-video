@@ -11,7 +11,8 @@ GOLDEN_CUBE = FIXTURES / "sample.cube"
 def test_sample_generates_expected_cube(tmp_path: Path):
     cube_dir = tmp_path / "cube"
     cube_dir.mkdir()
-    cube_path, _ = generate_one(FIXTURES / "sample.yaml", cube_dir)
+    cube_path, entry = generate_one(FIXTURES / "sample.yaml", cube_dir)
+    assert entry["cubeUrl"] == f"http://127.0.0.1:8000/cube/{cube_path.name}"
     actual = cube_path.read_text()
     if not GOLDEN_CUBE.exists():
         GOLDEN_CUBE.write_text(actual)

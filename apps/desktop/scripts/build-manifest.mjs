@@ -11,8 +11,6 @@ import { readdirSync, statSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE_URL = "https://dl.openreel.video";
-
 const [, , artifactsDir, outFile] = process.argv;
 if (!artifactsDir || !outFile) {
   console.error("usage: build-manifest.mjs <artifactsDir> <outFile>");
@@ -24,6 +22,8 @@ const pkg = JSON.parse(
   readFileSync(path.join(scriptDir, "..", "package.json"), "utf8"),
 );
 const version = pkg.version;
+// Keep a published manifest tied to its own files after the next release ships.
+const BASE_URL = `https://github.com/Augani/openreel-video/releases/download/v${version}`;
 
 function walk(dir) {
   const out = [];
