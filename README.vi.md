@@ -1,6 +1,6 @@
 # OpenReel Video
 
-**[English](README.md) | [简体中文](README.zh-CN.md) | [Tiếng Việt](README.vi.md)**
+**[English](README.md) | [简体中文](README.zh-CN.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)**
 
 > **Biên tập video mã nguồn mở cho máy tính và trình duyệt trên máy tính.**
 
