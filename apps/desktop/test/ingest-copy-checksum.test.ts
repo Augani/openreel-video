@@ -28,6 +28,13 @@ const make = async (name: string, bytes = 300_000): Promise<{ file: string; data
   return { file, data };
 };
 
+// Vitest walks every Buffer index on deep equality. Check the same bytes
+// with Node's native comparison so assertions don't dominate the copy tests.
+async function expectFileBytes(file: string, expected: Buffer): Promise<void> {
+  const actual = await fs.readFile(file);
+  expect(actual.equals(expected), `Unexpected bytes in ${path.basename(file)}`).toBe(true);
+}
+
 describe("copy with checksum verification", () => {
   for (const algorithm of ["sha256", "md5", "xxh64"] as const) {
     it(`${algorithm}: reports the digest of the verified copy and leaves the original alone`, async () => {
@@ -37,8 +44,8 @@ describe("copy with checksum verification", () => {
       const expected = algorithm === "xxh64" ? xxh64(data) : createHash(algorithm).update(data).digest("hex");
       expect(result.checksum).toEqual({ algorithm, value: expected });
       expect(result.sha256).toBe(algorithm === "sha256" ? expected : "");
-      expect(await fs.readFile(result.destPath)).toEqual(data);
-      expect(await fs.readFile(file)).toEqual(data);
+      await expectFileBytes(result.destPath, data);
+      await expectFileBytes(file, data);
       expect(await hashFile(result.destPath, undefined, undefined, algorithm)).toBe(expected);
     });
   }
@@ -73,7 +80,7 @@ describe("copy with checksum verification", () => {
         }),
       ).rejects.toThrow(new RegExp(`failed ${algorithm} verification`, "i"));
       expect(await fs.readdir(dest)).toEqual([]);
-      expect(await fs.readFile(file)).toEqual(data);
+      await expectFileBytes(file, data);
     });
   }
 });
@@ -86,7 +93,7 @@ describe("resuming a copy after a restart", () => {
     await fs.writeFile(path.join(dest, "src-resume.mov.part"), "half a file");
     const result = await copyIntoFolder({ srcPath: file, destDir: dest, algorithm: "md5", reuseIdentical: true });
     expect(path.basename(result.destPath)).toBe("src-resume.mov");
-    expect(await fs.readFile(result.destPath)).toEqual(data);
+    await expectFileBytes(result.destPath, data);
     expect((await fs.readdir(dest)).sort()).toEqual(["src-resume.mov"]);
   });
   it("keeps an identical copy a finished-but-unrecorded run left, instead of making a (2)", async () => {
