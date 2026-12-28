@@ -195,8 +195,13 @@ describe("recovery failures", () => {
         onDismiss={vi.fn()}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "55 older saves available" }),
+    const toggle = screen.getByRole("button", { name: "55 older saves available" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Recover Older 0" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toContainElement(
+      screen.getByRole("button", { name: "Recover Older 0" }),
     );
     expect(
       screen.getAllByRole("button", { name: /^Recover Older / }),
@@ -205,6 +210,10 @@ describe("recovery failures", () => {
     expect(
       screen.getAllByRole("button", { name: /^Recover Older / }),
     ).toHaveLength(5);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Recover Older 54" })).toBeNull();
+    fireEvent.click(toggle);
     fireEvent.click(screen.getByRole("button", { name: "Recover Older 54" }));
     expect(recover).toHaveBeenCalledWith("older-54");
   });

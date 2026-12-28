@@ -13,7 +13,7 @@ const animatedControl = /^(?:collapsible|context-menu|select)$/;
 /**
  * Rollup can merge a small lazy dialog with the entry. Keep the desktop
  * window controls and their translations independent of editor controls.
- * In particular, RecoveryDialog uses Collapsible, which depends on Motion.
+ * RecoveryDialog needs the editor's dialog and scroll area primitives.
  */
 export function desktopUiChunk(id: string): string | undefined {
   const radix = id.match(/node_modules\/@radix-ui\/react-([^/]+)\//);

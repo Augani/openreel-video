@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { translateNow } from "@openreel/i18n/translate";
 import {
   RotateCcw,
@@ -11,9 +11,6 @@ import {
 } from "@/icons/lucide-compat";
 import {
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -31,14 +28,15 @@ interface Props {
   onDismiss: () => void;
   onClearAll?: () => void | Promise<void>;
 }
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+let dateFormatter: Intl.DateTimeFormat | undefined;
 function formatDate(timestamp: number): string {
   try {
+    dateFormatter ??= new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
     return dateFormatter.format(timestamp);
   } catch {
     return translateNow("Unknown date");
@@ -69,6 +67,7 @@ export function RecoveryDialog({
   onClearAll,
 }: Props) {
   const t = useT();
+  const olderSavesId = useId();
   const [older, setOlder] = useState(false),
     [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null),
@@ -207,34 +206,31 @@ export function RecoveryDialog({
             </span>
           </Button>
           {!!previous.length && (
-            <Collapsible
-              open={older}
-              onOpenChange={setOlder}
-              className="border-t border-border pt-4"
-            >
+            <div className="border-t border-border pt-4">
               <div className="flex items-center justify-between gap-2">
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    disabled={busy}
-                    className="h-8 min-w-0 gap-1.5 px-0 text-sm text-fg-3"
-                  >
-                    <ChevronDown
-                      size={16}
-                      aria-hidden
-                      className={older ? "rotate-180" : ""}
-                    />
-                    <span className="truncate">
-                      {t(
-                        previous.length === 1
-                          ? "{count} older save available"
-                          : "{count} older saves available",
-                        { count: previous.length },
-                      )}
-                    </span>
-                  </Button>
-                </CollapsibleTrigger>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={older}
+                  aria-controls={older ? olderSavesId : undefined}
+                  onClick={() => setOlder(!older)}
+                  className="h-8 min-w-0 gap-1.5 px-0 text-sm text-fg-3"
+                >
+                  <ChevronDown
+                    size={16}
+                    aria-hidden
+                    className={older ? "rotate-180" : ""}
+                  />
+                  <span className="truncate">
+                    {t(
+                      previous.length === 1
+                        ? "{count} older save available"
+                        : "{count} older saves available",
+                      { count: previous.length },
+                    )}
+                  </span>
+                </Button>
                 {onClearAll && (
                   <Button
                     variant="ghost"
@@ -254,69 +250,71 @@ export function RecoveryDialog({
                   </Button>
                 )}
               </div>
-              <CollapsibleContent className="mt-3 space-y-2">
-                <ScrollArea
-                  className={
-                    visible.length > 2
-                      ? "h-48"
-                      : visible.length > 1
-                        ? "h-32"
-                        : "h-16"
-                  }
-                >
-                  <div className="space-y-2 pr-3">
-                    {visible.map((save) => (
+              {older && (
+                <div id={olderSavesId} className="mt-3 space-y-2">
+                  <ScrollArea
+                    className={
+                      visible.length > 2
+                        ? "h-48"
+                        : visible.length > 1
+                          ? "h-32"
+                          : "h-16"
+                    }
+                  >
+                    <div className="space-y-2 pr-3">
+                      {visible.map((save) => (
+                        <Button
+                          variant="ghost"
+                          key={save.id}
+                          type="button"
+                          aria-label={t("Recover {name}", { name: save.projectName })}
+                          disabled={busy}
+                          onClick={() => void recover(save.id)}
+                          className="group block h-auto w-full min-w-0 whitespace-normal rounded-lg border border-border bg-bg-2 p-3 text-left hover:bg-bg-3 disabled:opacity-70"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-fg">
+                                {save.projectName}
+                              </span>
+                              <span className="mt-1 block text-xs text-fg-3">
+                                {formatDate(save.timestamp)}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-xs text-fg-3">
+                              {formatTimeAgo(save.timestamp, now)}
+                            </span>
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                  {pages > 1 && (
+                    <div className="flex items-center justify-between gap-2 text-xs text-fg-3">
                       <Button
                         variant="ghost"
-                        key={save.id}
                         type="button"
-                        aria-label={t("Recover {name}", { name: save.projectName })}
-                        disabled={busy}
-                        onClick={() => void recover(save.id)}
-                        className="group block h-auto w-full min-w-0 whitespace-normal rounded-lg border border-border bg-bg-2 p-3 text-left hover:bg-bg-3 disabled:opacity-70"
+                        disabled={busy || activePage === 0}
+                        onClick={() => setPage(activePage - 1)}
                       >
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-fg">
-                              {save.projectName}
-                            </span>
-                            <span className="mt-1 block text-xs text-fg-3">
-                              {formatDate(save.timestamp)}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-xs text-fg-3">
-                            {formatTimeAgo(save.timestamp, now)}
-                          </span>
-                        </span>
+                        {t("Previous saves")}
                       </Button>
-                    ))}
-                  </div>
-                </ScrollArea>
-                {pages > 1 && (
-                  <div className="flex items-center justify-between gap-2 text-xs text-fg-3">
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      disabled={busy || activePage === 0}
-                      onClick={() => setPage(activePage - 1)}
-                    >
-                      {t("Previous saves")}
-                    </Button>
-                    <span>
-                      {activePage + 1} / {pages}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      disabled={busy || activePage + 1 >= pages}
-                      onClick={() => setPage(activePage + 1)}
-                    >
-                      {t("Next saves")}
-                    </Button>
-                  </div>
-                )}
-              </CollapsibleContent>
-            </Collapsible>
+                      <span>
+                        {activePage + 1} / {pages}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        disabled={busy || activePage + 1 >= pages}
+                        onClick={() => setPage(activePage + 1)}
+                      >
+                        {t("Next saves")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
         <DialogFooter className="shrink-0 flex-row gap-2 border-t border-border px-5 py-4 sm:space-x-0">

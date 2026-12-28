@@ -9,6 +9,7 @@ import {
 import { ToastContainer } from "./components/Toast";
 import { BackgroundGenerations } from "./components/BackgroundGenerations";
 import { WelcomeScreen } from "./components/welcome";
+import { RecoveryDialog as WebRecoveryDialog } from "./components/welcome/RecoveryDialog";
 import { useUIStore } from "./stores/ui-store";
 import { useProjectStore } from "./stores/project-store";
 import { useOnboardingStore } from "./stores/onboarding-store";
@@ -25,12 +26,13 @@ import { toast } from "./stores/notification-store";
 import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-store";
 import { translateNow } from "@openreel/i18n/translate";
 
-// Only shown when crash-recovery saves exist; pulls Collapsible (framer-motion), so keep it off the startup entry.
-const RecoveryDialog = lazy(() =>
-  import("./components/welcome/RecoveryDialog").then((m) => ({
-    default: m.RecoveryDialog,
-  })),
-);
+// An offline restart can be the first time the browser needs this dialog.
+// Desktop always has the files locally, so keep editor controls out of its startup path.
+const RecoveryDialog = import.meta.env.OPENREEL_DESKTOP_BUILD
+  ? lazy(() => import("./components/welcome/RecoveryDialog").then((m) => ({
+      default: m.RecoveryDialog,
+    })))
+  : WebRecoveryDialog;
 const ScriptViewDialog = lazy(() =>
   import("./components/editor/ScriptViewDialog").then((m) => ({
     default: m.ScriptViewDialog,

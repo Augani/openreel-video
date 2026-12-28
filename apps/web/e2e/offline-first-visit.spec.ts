@@ -117,6 +117,51 @@ test("one online visit can open an editable timeline offline", async ({ page, co
   await expect(marker).toHaveAttribute("data-marker-id", id!);
 });
 
+test("an autosaved edit can be recovered on the first offline launch", async ({ page, context }) => {
+  test.skip(!process.env.OPENREEL_E2E_DIST, "Only the production web build installs the service worker.");
+  await page.addInitScript(() => {
+    localStorage.setItem("openreel-onboarding-complete", "true");
+    localStorage.setItem("openreel-mograph-tour-complete", "true");
+  });
+  // Keep Chromium's HTTP cache from hiding a missing module in the worker.
+  await page.route("**/*", route => route.continue());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create Horizontal project" }).click();
+  const ruler = page.locator("[data-timeline-ruler]").first();
+  await expect(ruler).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await press(page, "m");
+  const marker = page.getByTestId("ruler-marker").first();
+  await expect(marker).toBeAttached();
+  const id = await marker.getAttribute("data-marker-id");
+  expect(id).toBeTruthy();
+  // Wait for the real autosave, not just the initially blank project.
+  const isSaved = () => page.evaluate(async markerId => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("openreel-autosave");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<boolean>((resolve, reject) => {
+        const request = db.transaction("autosaves").objectStore("autosaves").getAll();
+        request.onsuccess = () => resolve(request.result.some(save => save.data.includes(markerId)));
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, id!);
+  await expect.poll(isSaved, { timeout: 45_000 }).toBe(true);
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  const response = await page.goto("/");
+  expect(response?.fromServiceWorker()).toBe(true);
+  await page.getByRole("button", { name: "Recover Project", exact: true }).click({ timeout: 15_000 });
+  await expect(ruler).toBeVisible();
+  await expect(marker).toHaveAttribute("data-marker-id", id!);
+});
+
 test("the first visit from a legacy worker uses the confirmed timeline offline", async ({ page, context }) => {
   test.skip(!process.env.OPENREEL_E2E_DIST, "A production build installs the worker.");
   await page.goto("/manifest.json");
