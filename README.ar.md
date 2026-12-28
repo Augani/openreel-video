@@ -2,11 +2,11 @@
 
 # OpenReel Video
 
-**[English](README.md) | [简体中文](README.zh-CN.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)**
+‏**[English](README.md) | [简体中文](README.zh-CN.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)**
 
 > **تحرير فيديو مفتوح المصدر لأجهزة سطح المكتب ومتصفحاتها.**
 
-OpenReel Video محرر فيديو متكامل يعمل في المتصفح ويُنفَّذ بالكامل على جهاز المستخدم. بُني باستخدام React و TypeScript و WebCodecs و WebGPU ليوفّر تحرير فيديو بمستوى احترافي دون الحاجة إلى برامج باهظة الثمن أو معالجة سحابية.
+‏OpenReel Video محرر فيديو متكامل يعمل في المتصفح ويُنفَّذ بالكامل على جهاز المستخدم. بُني باستخدام React و TypeScript و WebCodecs و WebGPU ليوفّر تحرير فيديو بمستوى احترافي دون الحاجة إلى برامج باهظة الثمن أو معالجة سحابية.
 
 **[افتح المحرر](https://openreel-3pq.pages.dev/)** | **[تنزيلات سطح المكتب](https://github.com/Augani/openreel-video/releases/latest)** | **[Android APK](https://github.com/Augani/openreel-video/releases/tag/android-v1.0.19)** | **[الوثائق](CONTRIBUTING.md)** | **[النقاشات](https://github.com/Augani/openreel-video/discussions)** | **[Twitter](https://x.com/python_xi)**
 
@@ -86,9 +86,9 @@ OpenReel Video محرر فيديو متكامل يعمل في المتصفح و�
 - **إعدادات مسبقة مدمجة** - تصحيح الألوان بنقرة واحدة
 
 ### التصدير
-- **MP4 (H.264/H.265)** - توافق شامل
-- **WebM (VP8/VP9/AV1)** - تنسيق محسّن للويب
-- **ProRes** - تنسيق وسيط احترافي (Proxy و LT و Standard و HQ و 4444)
+- ‏**MP4 (H.264/H.265)** - توافق شامل
+- ‏**WebM (VP8/VP9/AV1)** - تنسيق محسّن للويب
+- ‏**ProRes** - تنسيق وسيط احترافي (Proxy و LT و Standard و HQ و 4444)
 - **إعدادات جودة مسبقة** - 4K @ 60fps و 1080p و 720p و 480p
 - **إعدادات مخصصة** - معدل البت، ومعدل الإطارات، وخيارات الترميز، وعمق اللون
 - **ترميز بالعتاد** - WebCodecs لتصدير سريع
@@ -111,7 +111,7 @@ OpenReel Video محرر فيديو متكامل يعمل في المتصفح و�
 - **العرض عبر WebGPU** - تركيب مسرّع بوحدة معالجة الرسومات
 - **واجهة WebCodecs API** - فك ترميز الفيديو وترميزه بالعتاد
 - **تخزين الإطارات مؤقتًا** - ذاكرة مؤقتة LRU لتشغيل سلس
-- **Web Workers** - معالجة في الخلفية
+- ‏**Web Workers** - معالجة في الخلفية
 - **دعم 4K** - تحرير وتصدير بدقة 4K
 
 ---
@@ -206,14 +206,14 @@ openreel/
 
 ### التقنيات الأساسية
 
-- **React 18** + **TypeScript** - واجهة مستخدم آمنة الأنواع
-- **Zustand** - إدارة حالة خفيفة
-- **MediaBunny** - معالجة الفيديو والصوت
-- **WebCodecs** - ترميز وفك ترميز بالعتاد
-- **WebGPU** - عرض مسرّع بوحدة معالجة الرسومات
-- **Web Audio API** - معالجة صوتية احترافية
-- **THREE.js** - التحويلات والمؤثرات ثلاثية الأبعاد
-- **IndexedDB** - تخزين المشاريع محليًا
+- ‏**React 18** + **TypeScript** - واجهة مستخدم آمنة الأنواع
+- ‏**Zustand** - إدارة حالة خفيفة
+- ‏**MediaBunny** - معالجة الفيديو والصوت
+- ‏**WebCodecs** - ترميز وفك ترميز بالعتاد
+- ‏**WebGPU** - عرض مسرّع بوحدة معالجة الرسومات
+- ‏**Web Audio API** - معالجة صوتية احترافية
+- ‏**THREE.js** - التحويلات والمؤثرات ثلاثية الأبعاد
+- ‏**IndexedDB** - تخزين المشاريع محليًا
 
 ### مبادئ التصميم
 
@@ -313,23 +313,23 @@ git push origin feat/your-feature
 ## شكر وتقدير
 
 **بُني باستخدام:**
-- [MediaBunny](https://mediabunny.dev) - معالجة الوسائط
-- [React](https://react.dev) - إطار عمل واجهة المستخدم
-- [Zustand](https://zustand-demo.pmnd.rs/) - إدارة الحالة
-- [THREE.js](https://threejs.org) - العرض ثلاثي الأبعاد
-- [TailwindCSS](https://tailwindcss.com) - التنسيق
+- ‏[MediaBunny](https://mediabunny.dev) - معالجة الوسائط
+- ‏[React](https://react.dev) - إطار عمل واجهة المستخدم
+- ‏[Zustand](https://zustand-demo.pmnd.rs/) - إدارة الحالة
+- ‏[THREE.js](https://threejs.org) - العرض ثلاثي الأبعاد
+- ‏[TailwindCSS](https://tailwindcss.com) - التنسيق
 
 **مستوحى من:**
-- DaVinci Resolve - أدوات احترافية مصمَّمة بإتقان
-- CapCut - تحرير متاح للجميع
-- Figma - برنامج احترافي يعمل في المتصفح
+- ‏DaVinci Resolve - أدوات احترافية مصمَّمة بإتقان
+- ‏CapCut - تحرير متاح للجميع
+- ‏Figma - برنامج احترافي يعمل في المتصفح
 
 ---
 
 ## الدعم
 
-- **[GitHub Issues](https://github.com/Augani/openreel-video/issues)** - بلاغات علنية عن الأخطاء وطلبات الميزات وطلبات الكود المصدري. لا تُرفق ملفات المشاريع الخاصة أو مفاتيح API أو معلومات شخصية.
-- **GitHub Discussions** - الأسئلة والمحادثات المجتمعية
+- ‏**[GitHub Issues](https://github.com/Augani/openreel-video/issues)** - بلاغات علنية عن الأخطاء وطلبات الميزات وطلبات الكود المصدري. لا تُرفق ملفات المشاريع الخاصة أو مفاتيح API أو معلومات شخصية.
+- ‏**GitHub Discussions** - الأسئلة والمحادثات المجتمعية
 - **Twitter/X** - [@python_xi](https://x.com/python_xi)
 
 ---
