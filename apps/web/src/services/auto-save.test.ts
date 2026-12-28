@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import type { Project } from "@openreel/core";
 import {
   AutoSaveManager,
@@ -10,6 +11,167 @@ import { cacheProjectPreview } from "./project-preview-cache";
 const project = (name: string): Project => ({
   ...createEmptyProject(name),
   id: "project-1",
+});
+
+describe("persistent autosave history", () => {
+  const tabs: AutoSaveManager[] = [];
+  function openTab() {
+    const tab = new AutoSaveManager();
+    tabs.push(tab);
+    return tab;
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => ++now);
+  });
+
+  afterEach(() => {
+    for (const tab of tabs.splice(0)) tab.destroy();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("reads only the newest snapshot until an older page is requested", async () => {
+    const tab = openTab();
+    expect(await tab.getRecoverySummary()).toBeNull();
+    for (let n = 0; n < 56; n++) {
+      await tab.forceSave({ ...project("Cut " + n), id: "project-" + n });
+    }
+
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexValues = vi.spyOn(IDBIndex.prototype, "getAll");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const summary = (await tab.getRecoverySummary())!;
+    expect(summary.total).toBe(56);
+    expect(summary.latest.projectName).toBe("Cut 55");
+    expect(summary.latest).not.toHaveProperty("data");
+    expect(read).toHaveBeenCalledTimes(1);
+
+    const last = await summary.loadOlder(50, 50);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(last.map(row => row.projectName)).toEqual(["Cut 4", "Cut 3", "Cut 2", "Cut 1", "Cut 0"]);
+    expect((await summary.loadOlder(0, 50))[0].projectName).toBe("Cut 54");
+    expect(read).toHaveBeenCalledTimes(56);
+    expect(all).not.toHaveBeenCalled();
+    expect(indexValues).not.toHaveBeenCalled();
+    expect((await tab.recover(last[4].id))?.name).toBe("Cut 0");
+  });
+
+  it("keeps undated legacy records and skips slots removed while the dialog was open", async () => {
+    const tab = openTab();
+    await tab.initialize();
+    const db = (tab as unknown as { db: IDBDatabase }).db;
+    const legacy = { id: "old", projectId: "old", projectName: "Archive", slot: 0, data: "{}" };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("autosaves", "readwrite");
+      tx.objectStore("autosaves").put(legacy);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    expect((await tab.getRecoverySummary())?.latest.projectName).toBe("Archive");
+    await tab.forceSave(project("Current"));
+    const summary = (await tab.getRecoverySummary())!;
+    expect(summary.latest.projectName).toBe("Current");
+    expect(summary.total).toBe(2);
+    expect((await summary.loadOlder(0, 50))[0].projectName).toBe("Archive");
+    await tab.clearProjectSaves("old");
+    expect(await summary.loadOlder(0, 50)).toEqual([]);
+  });
+
+  it("uses the project index to check a single project's history", async () => {
+    const tab = openTab();
+    await tab.forceSave(project("Current"));
+    await tab.forceSave({ ...project("Another"), id: "different" });
+    const read = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const byProject = vi.spyOn(IDBIndex.prototype, "getAll");
+    expect((await tab.checkForRecovery("project-1")).map(s => s.projectName)).toEqual(["Current"]);
+    expect(byProject).toHaveBeenCalledWith("project-1");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the two most recent versions when a restarted editor saves again", async () => {
+    const first = openTab();
+    await first.forceSave(project("First"));
+    first.destroy();
+
+    const next = openTab();
+    const [prior] = await next.checkForRecovery();
+    const restored = await next.recover(prior.id);
+    expect(restored?.name).toBe("First");
+    await next.forceSave({ ...restored!, name: "Second" });
+    expect((await next.recover(prior.id))?.name).toBe("First");
+    await next.forceSave(project("Third"));
+    next.destroy();
+
+    const reopened = openTab();
+    await reopened.forceSave(project("Fourth"));
+    const versions = await reopened.checkForRecovery();
+    expect(versions.map(save => save.projectName)).toEqual(["Fourth", "Third", "Second"]);
+    for (const save of versions) expect((await reopened.recover(save.id))?.name).toBe(save.projectName);
+  });
+
+  it("rotates each project's slots independently without copying other snapshots", async () => {
+    const tab = openTab();
+    const reads = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    for (const revision of ["A", "B", "C", "D"]) {
+      for (const id of ["first", "second", "third"]) {
+        await tab.forceSave({ ...project(id + revision), id });
+      }
+    }
+    expect(reads).not.toHaveBeenCalled();
+    for (const id of ["first", "second", "third"]) {
+      const saves = await tab.checkForRecovery(id);
+      expect(saves.map(save => save.projectName)).toEqual([id + "D", id + "C", id + "B"]);
+    }
+  });
+
+  it("selects distinct slots for overlapping writes from separate tabs", async () => {
+    const a = openTab(), b = openTab();
+    await Promise.all([a.initialize(), b.initialize()]);
+    await a.forceSave(project("Original"));
+    await Promise.all([a.forceSave(project("Tab A")), b.forceSave(project("Tab B"))]);
+    const versions = await a.checkForRecovery();
+    expect(versions.map(save => save.projectName).sort()).toEqual(["Original", "Tab A", "Tab B"]);
+    expect(new Set(versions.map(save => save.slot)).size).toBe(3);
+  });
+
+  it("keeps rapid saves ordered when the system clock has not advanced", async () => {
+    vi.mocked(Date.now).mockReturnValue(12345);
+    const tab = openTab();
+    for (const name of ["A", "B", "C", "D", "E"]) await tab.forceSave(project(name));
+    expect((await tab.checkForRecovery()).map(save => save.projectName)).toEqual(["E", "D", "C"]);
+  });
+
+  it("saves a working project without fetching the entire timestamp index", async () => {
+    const tab = openTab();
+    const allKeys = vi.spyOn(IDBIndex.prototype, "getAllKeys");
+    for (const name of ["A", "B", "C", "D", "E"]) await tab.forceSave(project(name));
+    expect(allKeys).not.toHaveBeenCalledWith();
+    expect((await tab.checkForRecovery()).map(save => save.projectName)).toEqual(["E", "D", "C"]);
+  });
+
+  it("finds the oldest slot even after many unrelated projects save", async () => {
+    const tab = openTab();
+    for (const name of ["A", "B", "C", "D"]) await tab.forceSave(project(name));
+    for (let i = 0; i < 20; i++) await tab.forceSave({ ...project("Other"), id: "other-" + i });
+    await tab.forceSave(project("E"));
+    const saves = await tab.checkForRecovery("project-1");
+    expect(saves.map(save => save.projectName)).toEqual(["E", "D", "C"]);
+    expect(await tab.checkForRecovery()).toHaveLength(23);
+  });
+
+  it("preserves the newest previous save when shrinking the history limit", async () => {
+    const tab = openTab();
+    for (const name of ["First", "Second", "Third"]) await tab.forceSave(project(name));
+    tab.updateConfig({ maxSlots: 2 });
+    await tab.forceSave(project("Fourth"));
+    expect((await tab.checkForRecovery()).map(save => save.projectName)).toEqual(["Fourth", "Third"]);
+    tab.updateConfig({ maxSlots: 1 });
+    await tab.forceSave(project("Fifth"));
+    expect((await tab.checkForRecovery()).map(save => save.projectName)).toEqual(["Fifth"]);
+  });
 });
 
 describe("AutoSaveManager", () => {
@@ -225,14 +387,15 @@ describe("AutoSaveManager", () => {
   it("does not report a successful save until its transaction commits", async () => {
     const manager = new AutoSaveManager();
     const request = { result: "project-1-slot-0", error: null, onerror: null };
-    const keys = { result: [], error: null, onsuccess: null, onerror: null };
+    const put = vi.fn(() => request);
+    const keys = { result: [], error: null, onsuccess: null as (() => void) | null, onerror: null };
     const tx = {
       error: null as DOMException | null,
       oncomplete: null as (() => void) | null,
       onabort: null as (() => void) | null,
       onerror: null as (() => void) | null,
       objectStore: () => ({
-        put: () => request,
+        put,
         index: () => ({ getAllKeys: () => keys }),
       }),
     };
@@ -242,6 +405,8 @@ describe("AutoSaveManager", () => {
     const latest = project("Pending commit");
     const saving = manager.forceSave(latest);
     await vi.waitFor(() => expect(tx.oncomplete).toBeTypeOf("function"));
+    keys.onsuccess!();
+    expect(put).toHaveBeenCalledWith(expect.objectContaining({ id: "project-1-slot-0", slot: 0 }));
     expect(saved).not.toHaveBeenCalled();
     expect(manager.hasUnsavedChanges(latest)).toBe(true);
 
@@ -253,14 +418,16 @@ describe("AutoSaveManager", () => {
 
   it("treats a transaction abort as a failed save even after a successful request", async () => {
     const manager = new AutoSaveManager();
+    const keys = { result: [], error: null, onsuccess: null as (() => void) | null };
+    const put = vi.fn(() => ({ result: "project-1-slot-0", error: null }));
     const tx = {
       error: new DOMException("Storage full", "QuotaExceededError"),
       oncomplete: null as (() => void) | null,
       onabort: null as (() => void) | null,
       onerror: null as (() => void) | null,
       objectStore: () => ({
-        put: () => ({ result: "project-1-slot-0", error: null }),
-        index: () => ({ getAllKeys: () => ({ result: [], error: null }) }),
+        put,
+        index: () => ({ getAllKeys: () => keys }),
       }),
     };
     (manager as unknown as { db: unknown }).db = { transaction: () => tx };
@@ -270,6 +437,8 @@ describe("AutoSaveManager", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const saving = manager.forceSave(latest);
     await vi.waitFor(() => expect(tx.onabort).toBeTypeOf("function"));
+    keys.onsuccess!();
+    expect(put).toHaveBeenCalledOnce();
     tx.onabort!();
 
     await expect(saving).rejects.toThrow("Storage full");

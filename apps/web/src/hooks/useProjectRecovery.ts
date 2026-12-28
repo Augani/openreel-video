@@ -1,78 +1,45 @@
 import { useState, useEffect, useCallback } from "react";
-import { autoSaveManager, type AutoSaveMetadata } from "../services/auto-save";
+import { autoSaveManager, type RecoverySummary } from "../services/auto-save";
 import { useProjectStore } from "../stores/project-store";
 
-interface RecoveryState {
-  isChecking: boolean;
-  availableSaves: AutoSaveMetadata[];
-  showDialog: boolean;
-}
-
 export function useProjectRecovery() {
-  const [state, setState] = useState<RecoveryState>({
-    isChecking: true,
-    availableSaves: [],
-    showDialog: false,
-  });
-
+  // Undefined while checking. Null means no recovery dialog is needed.
+  const [summary, setSummary] = useState<RecoverySummary | null>();
   const recoverFromAutoSave = useProjectStore((s) => s.recoverFromAutoSave);
 
   useEffect(() => {
-    const checkForRecovery = async () => {
-      try {
-        await autoSaveManager.initialize();
-        const saves = await autoSaveManager.checkForRecovery();
-
-        if (saves.length > 0) {
-          setState({
-            isChecking: false,
-            availableSaves: saves,
-            showDialog: true,
-          });
-        } else {
-          setState({
-            isChecking: false,
-            availableSaves: [],
-            showDialog: false,
-          });
-        }
-      } catch (error) {
+    let active = true;
+    autoSaveManager.getRecoverySummary().then(
+      (result) => {
+        if (active) setSummary(result);
+      },
+      (error) => {
         console.warn("[Recovery] Failed to check for saves:", error);
-        setState({
-          isChecking: false,
-          availableSaves: [],
-          showDialog: false,
-        });
-      }
-    };
-
-    checkForRecovery();
+        if (active) setSummary(null);
+      },
+    );
+    return () => { active = false; };
   }, []);
 
+  const dismiss = useCallback(() => setSummary(null), []);
   const recover = useCallback(
     async (saveId: string) => {
       const success = await recoverFromAutoSave(saveId);
-      if (success) {
-        setState((prev) => ({ ...prev, showDialog: false }));
-      }
+      if (success) dismiss();
       return success;
     },
-    [recoverFromAutoSave],
+    [recoverFromAutoSave, dismiss],
   );
-
-  const dismiss = useCallback(() => {
-    setState((prev) => ({ ...prev, showDialog: false }));
-  }, []);
 
   const clearAll = useCallback(async () => {
     await autoSaveManager.clearAllSaves();
-    setState((prev) => ({ ...prev, availableSaves: [], showDialog: false }));
-  }, []);
+    dismiss();
+  }, [dismiss]);
 
   return {
-    isChecking: state.isChecking,
-    availableSaves: state.availableSaves,
-    showDialog: state.showDialog,
+    isChecking: summary === undefined,
+    showDialog: !!summary,
+    summary,
     recover,
     dismiss,
     clearAll,

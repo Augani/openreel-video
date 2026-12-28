@@ -10,6 +10,16 @@ import {
 import { RecoveryDialog } from "./RecoveryDialog";
 import type { AutoSaveMetadata } from "../../services/auto-save";
 
+function history(saves: AutoSaveMetadata[]) {
+  return {
+    latest: saves[0],
+    total: saves.length,
+    loadOlder: vi.fn(async (offset: number, limit: number) =>
+      saves.slice(offset + 1, offset + 1 + limit),
+    ),
+  };
+}
+
 afterEach(cleanup);
 
 describe("RecoveryDialog", () => {
@@ -37,7 +47,7 @@ describe("RecoveryDialog", () => {
     const saves = [createSave({ id: "save-abc" })];
     render(
       <RecoveryDialog
-        saves={saves}
+        summary={history(saves)}
         onRecover={mockOnRecover}
         onDismiss={mockOnDismiss}
       />,
@@ -55,7 +65,7 @@ describe("RecoveryDialog", () => {
 
 
 
-  it("allows recovering older save", () => {
+  it("allows recovering older save", async () => {
     const saves = [
       createSave({ id: "save-1", projectName: "Most Recent" }),
       createSave({
@@ -66,14 +76,14 @@ describe("RecoveryDialog", () => {
     ];
     render(
       <RecoveryDialog
-        saves={saves}
+        summary={history(saves)}
         onRecover={mockOnRecover}
         onDismiss={mockOnDismiss}
       />,
     );
 
     fireEvent.click(screen.getByText("1 older save available"));
-    fireEvent.click(screen.getByText("Older Save"));
+    fireEvent.click(await screen.findByText("Older Save"));
 
     expect(mockOnRecover).toHaveBeenCalledWith("save-2");
   });
@@ -98,7 +108,7 @@ describe("recovery failures", () => {
       dismiss = vi.fn();
     render(
       <RecoveryDialog
-        saves={[...saves, { ...saves[0], id: "older" }]}
+        summary={history([...saves, { ...saves[0], id: "older" }])}
         onRecover={vi.fn()}
         onDismiss={dismiss}
         onClearAll={clear}
@@ -127,7 +137,7 @@ describe("recovery failures", () => {
       clear = vi.fn();
     render(
       <RecoveryDialog
-        saves={[...saves, { ...saves[0], id: "older" }]}
+        summary={history([...saves, { ...saves[0], id: "older" }])}
         onRecover={recover}
         onDismiss={dismiss}
         onClearAll={clear}
@@ -159,7 +169,7 @@ describe("recovery failures", () => {
       dismiss = vi.fn();
     render(
       <RecoveryDialog
-        saves={[...saves, { ...saves[0], id: "older" }]}
+        summary={history([...saves, { ...saves[0], id: "older" }])}
         onRecover={recover}
         onDismiss={dismiss}
         onClearAll={clear}
@@ -181,33 +191,69 @@ describe("recovery failures", () => {
     await act(async () => finish());
     expect(dismiss).toHaveBeenCalledOnce();
   });
-  it("keeps every older save reachable while rendering at most fifty older rows", () => {
+  it("keeps every older save reachable while rendering at most fifty older rows", async () => {
     const older = Array.from({ length: 55 }, (_, index) => ({
         ...saves[0],
         id: `older-${index}`,
         projectName: `Older ${index}`,
       })),
-      recover = vi.fn();
+      recover = vi.fn(),
+      summary = history([saves[0], ...older]);
     render(
       <RecoveryDialog
-        saves={[saves[0], ...older]}
+        summary={summary}
         onRecover={recover}
         onDismiss={vi.fn()}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "55 older saves available" }),
+    expect(summary.loadOlder).not.toHaveBeenCalled();
+    const toggle = screen.getByRole("button", { name: "55 older saves available" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Recover Older 0" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(summary.loadOlder).toHaveBeenCalledWith(0, 50);
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toContainElement(
+      await screen.findByRole("button", { name: "Recover Older 0" }),
     );
     expect(
       screen.getAllByRole("button", { name: /^Recover Older / }),
     ).toHaveLength(50);
     fireEvent.click(screen.getByRole("button", { name: "Next saves" }));
+    expect(summary.loadOlder).toHaveBeenLastCalledWith(50, 50);
+    await screen.findByRole("button", { name: "Recover Older 50" });
     expect(
       screen.getAllByRole("button", { name: /^Recover Older / }),
     ).toHaveLength(5);
-    fireEvent.click(screen.getByRole("button", { name: "Recover Older 54" }));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Recover Older 54" })).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole("button", { name: "Recover Older 54" }));
     expect(recover).toHaveBeenCalledWith("older-54");
   });
+  it("retries failed reads and ignores results from pages the user has left", async () => {
+    const older = Array.from({ length: 51 }, (_, i) => ({
+      ...saves[0], id: "p" + i, projectName: "Edit " + i,
+    }));
+    let finish!: (rows: AutoSaveMetadata[]) => void;
+    const summary = history([saves[0], ...older]);
+    summary.loadOlder
+      .mockRejectedValueOnce(new Error("Storage unavailable"))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    render(<RecoveryDialog summary={summary} onRecover={vi.fn()} onDismiss={vi.fn()} />);
+    fireEvent.click(screen.getByText("51 older saves available"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Drafts could not be loaded");
+    expect(screen.getByRole("button", { name: "Recover Project" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading drafts");
+    fireEvent.click(screen.getByRole("button", { name: "Next saves" }));
+    expect(await screen.findByText("Edit 50")).toBeVisible();
+    await act(async () => finish(older.slice(0, 50)));
+    expect(screen.queryByText("Edit 0")).toBeNull();
+    expect(screen.getByText("Edit 50")).toBeVisible();
+  });
+
   it("blocks overlapping requests and lets the user retry a failed recovery", async () => {
     let finish!: (result: boolean) => void;
     const recover = vi.fn(
@@ -217,7 +263,7 @@ describe("recovery failures", () => {
         }),
     );
     render(
-      <RecoveryDialog saves={saves} onRecover={recover} onDismiss={vi.fn()} />,
+      <RecoveryDialog summary={history(saves)} onRecover={recover} onDismiss={vi.fn()} />,
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Recover Saved project" }),
@@ -235,7 +281,7 @@ describe("recovery failures", () => {
   it("settles thrown failures and re-enables the recovery action", async () => {
     render(
       <RecoveryDialog
-        saves={saves}
+        summary={history(saves)}
         onRecover={vi.fn().mockRejectedValue(new Error("Unavailable"))}
         onDismiss={vi.fn()}
       />,

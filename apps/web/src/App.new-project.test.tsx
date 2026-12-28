@@ -7,10 +7,10 @@ import { useUIStore } from "./stores/ui-store";
 import { useTimelineStore } from "./stores/timeline-store";
 import { StrictMode } from "react";
 import { createEmptyProject } from "./stores/project/project-helpers";
-import type { AutoSaveMetadata } from "./services/auto-save";
+import type { AutoSaveMetadata, RecoverySummary } from "./services/auto-save";
 
 const recovery = vi.hoisted(() => ({
-  isChecking: false, showDialog: false, availableSaves: [] as AutoSaveMetadata[],
+  isChecking: false, showDialog: false, summary: null as RecoverySummary | null,
   recover: vi.fn(async (_saveId: string) => false), dismiss: vi.fn(), clearAll: vi.fn(),
 }));
 
@@ -23,21 +23,23 @@ vi.mock("./components/Toast", () => ({ ToastContainer: () => null }));
 vi.mock("./components/editor/EditorInterface", () => ({ EditorInterface: () => <p>Editor</p> }));
 vi.mock("./components/welcome", () => ({ WelcomeScreen: () => <p>Welcome</p> }));
 vi.mock("./pages/SharePage", () => ({ SharePage: () => <p>Shared video</p> }));
-vi.mock("./components/welcome/RecoveryDialog", () => ({ RecoveryDialog: ({ saves, onRecover, onDismiss }: {
-  saves: AutoSaveMetadata[]; onRecover: (id: string) => void; onDismiss: () => void;
-}) => <div role="dialog"><button onClick={() => onRecover(saves[0].id)}>Recover Project</button><button onClick={onDismiss}>Start Fresh</button></div> }));
+vi.mock("./components/welcome/RecoveryDialog", () => ({ RecoveryDialog: ({ summary, onRecover, onDismiss }: {
+  summary: RecoverySummary; onRecover: (id: string) => void; onDismiss: () => void;
+}) => <div role="dialog"><button onClick={() => onRecover(summary.latest.id)}>Recover Project</button><button onClick={onDismiss}>Start Fresh</button></div> }));
 
 const savedProject: AutoSaveMetadata = {
   id: "saved-1", projectId: "restored-project", projectName: "Vacation edit",
   timestamp: 1, slot: 0, isRecovery: true,
 };
 
+const savedSummary = { latest: savedProject, total: 1, loadOlder: vi.fn() };
+
 describe("new-project links", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    recovery.isChecking = false; recovery.showDialog = false; recovery.availableSaves = [];
+    recovery.isChecking = false; recovery.showDialog = false; recovery.summary = null;
     recovery.recover.mockResolvedValue(false);
-    recovery.dismiss.mockImplementation(() => { recovery.showDialog = false; });
+    recovery.dismiss.mockImplementation(() => { recovery.showDialog = false; recovery.summary = null; });
     useProjectStore.setState({ hasOpenProject: false, project: createEmptyProject("Unopened placeholder") });
     vi.spyOn(useProjectStore.getState(), "forceSave").mockResolvedValue();
     useUIStore.setState({ skipWelcomeScreen: false, activeModal: null });
@@ -145,7 +147,7 @@ describe("new-project links", () => {
 
   it("waits for the recovery choice and starts fresh without deleting snapshots", async () => {
     window.location.hash = "#/editor"; recovery.showDialog = true;
-    recovery.availableSaves = [savedProject];
+    recovery.summary = savedSummary;
     const create = vi.spyOn(useProjectStore.getState(), "createNewProject");
     const view = render(<App />);
     expect(create).not.toHaveBeenCalled(); expect(view.queryByText("Editor")).toBeNull();
@@ -153,7 +155,8 @@ describe("new-project links", () => {
     await waitFor(() => expect(useProjectStore.getState().hasOpenProject).toBe(true));
     expect(create).toHaveBeenCalledOnce();
     expect(recovery.clearAll).not.toHaveBeenCalled();
-    expect(recovery.availableSaves).toEqual([savedProject]);
+    expect(recovery.dismiss).toHaveBeenCalledOnce();
+    expect(view.queryByRole("dialog")).toBeNull();
     expect(await view.findByText("Editor")).toBeInTheDocument();
   });
 
@@ -163,7 +166,7 @@ describe("new-project links", () => {
     const create = vi.spyOn(useProjectStore.getState(), "createNewProject");
     const view = render(<App />);
     expect(create).not.toHaveBeenCalled();
-    recovery.isChecking = false; recovery.showDialog = true; recovery.availableSaves = [savedProject];
+    recovery.isChecking = false; recovery.showDialog = true; recovery.summary = savedSummary;
     view.rerender(<App />);
     expect(create).not.toHaveBeenCalled();
     fireEvent.click(await view.findByRole("button", { name: "Start Fresh" })); view.rerender(<App />);
@@ -174,11 +177,11 @@ describe("new-project links", () => {
 
   it("keeps the recovered project instead of replacing it with a pending new-project link", async () => {
     window.location.hash = "#/new?dimensions=1920x1080&fps=24";
-    recovery.showDialog = true; recovery.availableSaves = [savedProject];
+    recovery.showDialog = true; recovery.summary = savedSummary;
     const restored = { ...createEmptyProject("Vacation edit", { width: 720, height: 1280, frameRate: 60 }), id: savedProject.projectId };
     recovery.recover.mockImplementation(async () => {
       useProjectStore.setState({ hasOpenProject: true, project: restored });
-      recovery.showDialog = false;
+      recovery.showDialog = false; recovery.summary = null;
       return true;
     });
     const create = vi.spyOn(useProjectStore.getState(), "createNewProject");
@@ -213,7 +216,7 @@ describe("new-project links", () => {
 
   it("allows the original new-project choice after recovery fails", async () => {
     window.location.hash = "#/new?dimensions=1080x1080&fps=60";
-    recovery.showDialog = true; recovery.availableSaves = [savedProject];
+    recovery.showDialog = true; recovery.summary = savedSummary;
     const create = vi.spyOn(useProjectStore.getState(), "createNewProject");
     const view = render(<App />);
     await act(async () => { fireEvent.click(await view.findByRole("button", { name: "Recover Project" })); });

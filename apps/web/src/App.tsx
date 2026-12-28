@@ -9,6 +9,7 @@ import {
 import { ToastContainer } from "./components/Toast";
 import { BackgroundGenerations } from "./components/BackgroundGenerations";
 import { WelcomeScreen } from "./components/welcome";
+import { RecoveryDialog as WebRecoveryDialog } from "./components/welcome/RecoveryDialog";
 import { useUIStore } from "./stores/ui-store";
 import { useProjectStore } from "./stores/project-store";
 import { useOnboardingStore } from "./stores/onboarding-store";
@@ -25,12 +26,13 @@ import { toast } from "./stores/notification-store";
 import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-store";
 import { translateNow } from "@openreel/i18n/translate";
 
-// Only shown when crash-recovery saves exist; pulls Collapsible (framer-motion), so keep it off the startup entry.
-const RecoveryDialog = lazy(() =>
-  import("./components/welcome/RecoveryDialog").then((m) => ({
-    default: m.RecoveryDialog,
-  })),
-);
+// An offline restart can be the first time the browser needs this dialog.
+// Desktop always has the files locally, so keep editor controls out of its startup path.
+const RecoveryDialog = import.meta.env.OPENREEL_DESKTOP_BUILD
+  ? lazy(() => import("./components/welcome/RecoveryDialog").then((m) => ({
+      default: m.RecoveryDialog,
+    })))
+  : WebRecoveryDialog;
 const ScriptViewDialog = lazy(() =>
   import("./components/editor/ScriptViewDialog").then((m) => ({
     default: m.ScriptViewDialog,
@@ -74,7 +76,7 @@ function App() {
   const [isRecovering, setIsRecovering] = useState(false);
   const createNewProject = useProjectStore((state) => state.createNewProject);
   const hasOpenProject = useProjectStore((state) => state.hasOpenProject);
-  const { isChecking, showDialog, availableSaves, recover, dismiss, clearAll } =
+  const { isChecking, showDialog, summary, recover, dismiss, clearAll } =
     useProjectRecovery();
 
   const { route, params, navigate, parsedDimensions, fps } = useRouter();
@@ -303,10 +305,10 @@ function App() {
           <SearchModal isOpen onClose={closeModal} />
         )}
       </Suspense>
-      {showDialog && availableSaves.length > 0 && (
+      {summary && (
         <Suspense fallback={null}>
           <RecoveryDialog
-            saves={availableSaves}
+            summary={summary}
             onRecover={async (saveId) => {
               // Loading a snapshot updates the store before the hash navigation
               // settles. Claim this /new visit so it cannot replace the snapshot.
