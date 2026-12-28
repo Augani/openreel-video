@@ -1,3 +1,4 @@
+/* global IDBValidKey */
 import type { Project } from "@openreel/core";
 import { getProjectPreview, type ProjectPreview } from "./project-preview-cache";
 
@@ -60,6 +61,34 @@ export function serializeProjectForAutoSave(project: Project): string {
   });
 }
 
+// The active project's keys are usually at the start of a newest-first
+// scan. For an older project, cap cursor round trips and read the remaining
+// key order in one batch. Neither path deserializes project snapshots.
+function keepNewest(
+  index: IDBIndex,
+  existing: Set<IDBValidKey>,
+  count: number,
+  write: (keep: Set<IDBValidKey>) => void,
+) {
+  const keep = new Set<IDBValidKey>();
+  const newest = index.openKeyCursor(null, "prev");
+  let scanned = 0;
+  newest.onsuccess = () => {
+    const cursor = newest.result;
+    if (cursor && existing.has(cursor.primaryKey)) keep.add(cursor.primaryKey);
+    if (keep.size === count) return write(keep);
+    if (cursor && ++scanned < 8) return cursor.continue();
+
+    // Older records without a timestamp sort before the dated ones.
+    const history = index.getAllKeys();
+    history.onsuccess = () => {
+      const dated = history.result.filter(key => existing.delete(key));
+      const ordered = [...existing, ...dated];
+      write(new Set(ordered.slice(-count)));
+    };
+  };
+}
+
 type AutoSaveEventType = "saved" | "restored" | "error" | "recoveryAvailable";
 type AutoSaveEventCallback = (data?: unknown) => void;
 
@@ -71,7 +100,7 @@ export class AutoSaveManager {
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private debounceTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private lastSavedData: string = "";
-  private currentSlot: number = 0;
+  private lastSaveTime = 0;
   private listeners: Map<AutoSaveEventType, Set<AutoSaveEventCallback>> =
     new Map();
 
@@ -294,61 +323,55 @@ export class AutoSaveManager {
       throw new Error("Auto-save database not initialized");
     }
 
-    const record: AutoSaveRecord = {
-      id: `${project.id}-slot-${this.currentSlot}`,
+    // Consecutive explicit saves can share a millisecond. Preserve their
+    // order so the slot number never breaks a tie in place of recency.
+    const timestamp = Math.max(Date.now(), this.lastSaveTime + 1);
+    const slot = await this.saveRecord({
       projectId: project.id,
       projectName: project.name,
-      timestamp: Date.now(),
-      slot: this.currentSlot,
+      timestamp,
       data,
       preview: getProjectPreview(project.id, project.modifiedAt) ?? {
         duration: project.timeline.duration,
         modifiedAt: project.modifiedAt,
       },
-    };
-
-    await this.saveRecord(record);
-
-    this.currentSlot = (this.currentSlot + 1) % this.config.maxSlots;
-
-    this.emit("saved", {
-      projectId: project.id,
-      timestamp: record.timestamp,
-      slot: record.slot,
     });
+
+    this.lastSaveTime = timestamp;
+    this.emit("saved", { projectId: project.id, timestamp, slot });
   }
 
-  private async saveRecord(record: AutoSaveRecord): Promise<void> {
+  private async saveRecord(record: Omit<AutoSaveRecord, "id" | "slot">): Promise<number> {
+    const limit = this.config.maxSlots;
     const tx = await this.createTransaction("readwrite");
     return new Promise((resolve, reject) => {
-      if (!this.db) {
-        reject(new Error("Database not initialized"));
-        return;
-      }
-
+      // Pick a slot inside the write transaction. A process-local counter
+      // restarts at zero and cannot see edits from another tab or project.
       const store = tx.objectStore(AUTO_SAVE_STORE);
-      const request = store.put(record);
-
-      // A successful request is still provisional until its transaction commits.
-      // Keep retention in this transaction and read keys only, avoiding copies
-      // of every large project snapshot on every auto-save.
-      const retainedIds = new Set(
-        Array.from({ length: this.config.maxSlots }, (_, slot) =>
-          `${record.projectId}-slot-${slot}`,
-        ),
-      );
       const keys = store.index("projectId").getAllKeys(record.projectId);
-      keys.onsuccess = () => {
-        for (const id of keys.result) {
-          if (!retainedIds.has(String(id))) store.delete(id);
+      const prefix = `${record.projectId}-slot-`;
+      let slot = 0;
+      const write = (keep: Set<IDBValidKey>) => {
+        while (keep.has(prefix + slot)) slot++;
+        const id = prefix + slot;
+        const request = store.put({ ...record, id, slot });
+        request.onerror = () => reject(request.error ?? new Error("Auto-save write failed"));
+        for (const key of keys.result) {
+          if (key !== id && !keep.has(key)) store.delete(key);
         }
       };
-      tx.oncomplete = () => resolve();
+
+      keys.onsuccess = () => {
+        if (limit === 1) return write(new Set());
+        const existing = new Set(keys.result);
+        if (existing.size < limit) return write(existing);
+
+        keepNewest(store.index("timestamp"), existing, limit - 1, write);
+      };
+      // A successful put is provisional until retention also commits.
+      tx.oncomplete = () => resolve(slot);
       tx.onabort = () => reject(tx.error ?? new Error("Auto-save transaction aborted"));
       tx.onerror = () => reject(tx.error ?? new Error("Auto-save transaction failed"));
-      request.onerror = () =>
-        reject(new Error(`Failed to save: ${request.error?.message}`));
-      keys.onerror = () => reject(keys.error ?? new Error("Failed to prune auto-saves"));
     });
   }
 
@@ -488,7 +511,6 @@ export class AutoSaveManager {
   updateConfig(config: Partial<AutoSaveConfig>): void {
     this.config = { ...this.config, ...config };
     this.config.maxSlots = Math.max(1, Math.floor(this.config.maxSlots) || 1);
-    this.currentSlot %= this.config.maxSlots;
     if (this.getProject) this.start(this.getProject);
   }
 
