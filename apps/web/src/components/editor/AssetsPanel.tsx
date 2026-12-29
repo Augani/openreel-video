@@ -386,7 +386,7 @@ const MediaThumbnail: React.FC<{
         {/* Small thumbnail */}
         <div className="w-12 h-8 rounded-md bg-bg-2 relative overflow-hidden flex-shrink-0">
           {item.thumbnailUrl ? (
-            <img src={item.thumbnailUrl} alt={item.name} className="w-full h-full object-cover" />
+            <img src={item.thumbnailUrl} alt={item.name} draggable={false} className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
               <Icon size={14} className={iconColor} />
@@ -529,6 +529,7 @@ const MediaThumbnail: React.FC<{
                 src={item.thumbnailUrl || thumbnailState.imageUrl || undefined}
                 alt=""
                 aria-hidden="true"
+                draggable={false}
                 className="h-full w-full object-cover"
               />
             )}
@@ -545,6 +546,7 @@ const MediaThumbnail: React.FC<{
           <img
             src={item.thumbnailUrl || thumbnailState.imageUrl || undefined}
             alt={item.name}
+            draggable={false}
             className="w-full h-full object-cover"
           />
         ) : thumbnailState.waiting ? (
