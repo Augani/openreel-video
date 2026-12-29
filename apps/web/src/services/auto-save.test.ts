@@ -107,6 +107,45 @@ describe("persistent autosave history", () => {
     expect((await tab.recover(recent[9].id))?.name).toBe("Final 10");
   });
 
+  it("pages other projects without reading the current project, duplicates or the lookahead", async () => {
+    const tab = openTab();
+    for (let n = 0; n < 22; n++) {
+      for (const version of ["Draft", "Cut", "Final"]) {
+        await tab.forceSave({ ...project(`${version} ${n}`), id: "p" + n });
+      }
+    }
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexed = vi.spyOn(IDBIndex.prototype, "getAll");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const steps = vi.spyOn(IDBCursor.prototype, "continue");
+    const excluded = ["p21"];
+    const first = await tab.getOtherRecentProjects(10, excluded);
+    expect(first.hasMore).toBe(true);
+    expect(first.saves.map(s => s.projectName)).toEqual(
+      Array.from({ length: 10 }, (_, i) => "Final " + (20 - i)),
+    );
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(steps.mock.calls.length).toBeLessThanOrEqual(34);
+    expect(first.saves[0]).not.toHaveProperty("data");
+
+    // Another window removes an unseen project and rotates an existing slot.
+    const other = openTab();
+    await other.initialize();
+    await other.clearProjectSaves("p8");
+    await other.forceSave({ ...project("Revised 19"), id: "p19" });
+    read.mockClear();
+    steps.mockClear();
+    const second = await tab.getOtherRecentProjects(10, [...excluded, ...first.saves.map(s => s.projectId)]);
+    expect(second.hasMore).toBe(false);
+    expect(steps.mock.calls.length).toBeLessThanOrEqual(30);
+    expect(second.saves.map(s => s.projectId)).toEqual(["p10", "p9", "p7", "p6", "p5", "p4", "p3", "p2", "p1", "p0"]);
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(all).not.toHaveBeenCalled();
+    expect(indexed).not.toHaveBeenCalled();
+    expect((await tab.recover(second.saves[9].id))?.name).toBe("Final 0");
+    expect((await tab.getOtherRecentProjects(1, excluded)).saves[0].projectName).toBe("Revised 19");
+  });
+
   it("keeps primary-key order across ties and fills spare places with undated saves", async () => {
     const tab = openTab();
     await tab.initialize();
@@ -126,6 +165,17 @@ describe("persistent autosave history", () => {
 
     expect((await tab.getRecentProjectSaves(2)).map(s => s.id)).toEqual(["c", "a"]);
     expect((await tab.getRecentProjectSaves(10)).map(s => s.id)).toEqual(["c", "a", "z", "old"]);
+    const first = await tab.getOtherRecentProjects(1, ["new"]);
+    expect(first.saves.map(s => s.id)).toEqual(["a"]);
+    expect(first.hasMore).toBe(true);
+    const second = await tab.getOtherRecentProjects(1, ["new", "tie"]);
+    expect(second.saves.map(s => s.id)).toEqual(["z"]);
+    expect(second.hasMore).toBe(true);
+    const last = await tab.getOtherRecentProjects(1, ["new", "tie", "last"]);
+    expect(last.saves.map(s => s.id)).toEqual(["old"]);
+    expect(last.hasMore).toBe(false);
+    expect(await tab.getOtherRecentProjects(1, ["new", "tie", "last", "old"]))
+      .toEqual({ saves: [], hasMore: false });
     await tab.clearProjectSaves("new");
     expect((await tab.getRecentProjectSaves(1)).map(s => s.id)).toEqual(["a"]);
     expect(await tab.getRecentProjectSaves(0)).toEqual([]);

@@ -1,8 +1,10 @@
 /**
  * From the repository root, supply two production web builds, baseline first.
- * node apps/web/scripts/bench-recent-projects.mjs /tmp/before /tmp/after [projects]
+ * node apps/web/scripts/bench-recent-projects.mjs /tmp/before /tmp/after [projects] [--menu]
+ * Add --menu to time the first open and a refresh of the editor's Project menu.
  * Uses separate temporary Chrome contexts. Two warm-ups, twelve alternating pairs.
  */
+/* global process, console, localStorage, indexedDB, performance, MutationObserver, document, requestAnimationFrame, window */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,8 +12,10 @@ import { chromium } from "@playwright/test";
 import { preview } from "vite";
 
 const dirs = process.argv.slice(2, 4);
-const projects = Number(process.argv[4] ?? 200);
+const menu = process.argv.includes("--menu");
+const projects = Number(process.argv.slice(4).find(arg => arg !== "--menu") ?? 200);
 assert(dirs.length === 2 && Number.isSafeInteger(projects) && projects >= 0);
+if (menu) assert(projects > 0, "The menu benchmark needs a saved project");
 const count = projects * 3;
 const warmups = 2, iterations = 12;
 const entries = dirs.map(dir => {
@@ -46,10 +50,11 @@ try {
       await page.goto(origin, { waitUntil: "networkidle" });
       assert.equal(await page.locator("script[data-openreel-entry]").getAttribute("src"), target.entry);
       if (count) await page.getByRole("button", { name: "Close dialog" }).click();
+      if (menu) await enterEditor(page);
       for (const visit of ["first", "revisit"]) {
-        const ms = await openRecent(page, count);
+        const ms = menu ? await openMenu(page, count, `${i}-${visit}`) : await openRecent(page, count);
         if (i >= 0) target[visit].push(ms);
-        await page.getByRole("button", { name: "Back", exact: true }).click();
+        if (!menu) await page.getByRole("button", { name: "Back", exact: true }).click();
       }
     }
   }
@@ -57,10 +62,15 @@ try {
   const results = targets.map(({ dir, entry, first, revisit }) => ({
     dir, entry, first: stats(first), revisit: stats(revisit),
   }));
-  console.log(JSON.stringify({ chrome: browser.version(), projects, warmups, iterations, results }, null, 2));
+  console.log(JSON.stringify({ chrome: browser.version(), menu, projects, warmups, iterations, results }, null, 2));
 } finally {
-  await browser.close();
-  for (const server of servers) await server.close();
+  // Close temporary contexts explicitly to flush their IndexedDB handles.
+  // Release both preview ports independently of Chrome's shutdown.
+  try {
+    await Promise.all(browser.contexts().map(context => context.close()));
+  } finally {
+    await Promise.all([browser.close(), ...servers.map(server => server.close())]);
+  }
 }
 
 function stats(samples) {
@@ -113,14 +123,47 @@ async function seed(page, count) {
   }, count);
 }
 
-async function openRecent(page, count) {
-  const recent = page.getByRole("button", { name: "Recent projects", exact: true });
-  await recent.evaluate((button, count) => {
+async function enterEditor(page) {
+  await page.getByRole("button", { name: "Create Horizontal project" }).click();
+  await page.locator("[data-timeline-ruler]").first().waitFor();
+  await page.waitForLoadState("networkidle");
+}
+
+async function openMenu(page, count, iteration) {
+  // Every activation must show fresh data. Otherwise the old menu can
+  // briefly show stale buttons from the previous activation and finish early.
+  const name = `Edit ${count - 1} (${iteration})`;
+  await page.evaluate(({ name, count }) => new Promise((resolve, reject) => {
+    const request = indexedDB.open("openreel-autosave");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("autosaves", "readwrite");
+      const store = tx.objectStore("autosaves");
+      const read = store.get("project-" + (count / 3 - 1) + "-slot-2");
+      read.onsuccess = () => store.put({ ...read.result, projectName: name });
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  }), { name, count });
+  const ms = await openRecent(page, count, name);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Project menu" }).waitFor({ state: "detached" });
+  return ms;
+}
+
+async function openRecent(page, count, updatedName) {
+  const recent = page.getByRole("button", { name: updatedName ? "Project menu" : "Recent projects", exact: true });
+  const expected = Array.from({ length: Math.min(count / 3, 10) }, (_, i) => "Open Edit " + (count - 1 - 3 * i));
+  if (updatedName) expected[0] = "Open " + updatedName;
+  await recent.evaluate((button, labels) => {
     button.addEventListener("click", () => {
       const start = performance.now();
       const observer = new MutationObserver(() => {
-        const ready = count
-          ? document.querySelectorAll('button[aria-label^="Open Edit "]').length === Math.min(count / 3, 10)
+        const buttons = document.querySelectorAll('button[aria-label^="Open Edit "]');
+        const ready = labels.length
+          ? labels.every((label, i) => buttons[i]?.getAttribute("aria-label") === label)
           : document.body.textContent.includes("No Recent Projects");
         if (!ready) return;
         observer.disconnect();
@@ -129,15 +172,15 @@ async function openRecent(page, count) {
           window.recentMs = performance.now() - start;
         }));
       });
-      observer.observe(document.body, { childList: true, subtree: true });
+      observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["aria-label"] });
     }, { capture: true, once: true });
     window.recentMs = null;
-  }, count);
+  }, expected);
   await recent.press("Enter");
   await page.waitForFunction(() => window.recentMs != null, undefined, { timeout: 15000 });
   const names = await page.locator('button[aria-label^="Open Edit "]').evaluateAll(
     (buttons) => buttons.map(b => b.getAttribute("aria-label")),
   );
-  assert.deepEqual(names, Array.from({ length: Math.min(count / 3, 10) }, (_, i) => "Open Edit " + (count - 1 - 3 * i)));
+  assert.deepEqual(updatedName ? names.slice(0, expected.length) : names, expected);
   return page.evaluate(() => window.recentMs);
 }

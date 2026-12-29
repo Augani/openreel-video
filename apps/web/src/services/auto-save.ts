@@ -19,6 +19,11 @@ export interface AutoSaveMetadata {
   preview?: ProjectPreview;
 }
 
+interface RecentProjectPage {
+  saves: AutoSaveMetadata[];
+  hasMore: boolean;
+}
+
 export interface RecoverySummary {
   latest: AutoSaveMetadata;
   total: number;
@@ -396,26 +401,51 @@ export class AutoSaveManager {
   // A card needs just the newest save of one project. Keep the scan and all
   // lookups in one transaction so another tab can't rotate a slot between them.
   async getRecentProjectSaves(limit: number): Promise<AutoSaveMetadata[]> {
-    if (!Number.isInteger(limit) || limit <= 0) return [];
+    return (await this.readRecentProjects(limit)).saves;
+  }
+
+  // Pass the active and already displayed projects on each scroll. Each page
+  // can then skip their current slots, even if another tab has rotated them.
+  getOtherRecentProjects(limit: number, excludeProjectIds: readonly string[]): Promise<RecentProjectPage> {
+    return this.readRecentProjects(limit, excludeProjectIds);
+  }
+
+  private async readRecentProjects(
+    limit: number,
+    excludeProjectIds?: readonly string[],
+  ): Promise<RecentProjectPage> {
+    if (!Number.isInteger(limit) || limit <= 0) return { saves: [], hasMore: false };
     const tx = await this.createTransaction("readonly");
     return new Promise((resolve, reject) => {
       const store = tx.objectStore(AUTO_SAVE_STORE);
       const recent: AutoSaveMetadata[] = [];
       const seen = new Set<IDBValidKey>();
+      let hasMore = false;
+
+      function skipProject(projectId: string, advance?: () => void) {
+        const slots = store.index("projectId").getAllKeys(projectId);
+        slots.onsuccess = () => {
+          for (const key of slots.result) seen.add(key);
+          advance?.();
+        };
+      }
+      // IndexedDB executes these requests before the first timestamp key.
+      excludeProjectIds?.forEach(id => skipProject(id));
 
       // Each value includes the full timeline. Read one per card and use
       // the project index to skip its other slots without parsing save IDs.
       function readProject(id: IDBValidKey, advance: () => void) {
+        // One more distinct key is sufficient to offer another page.
+        if (recent.length === limit) {
+          hasMore = true;
+          return;
+        }
         const read = store.get(id);
         read.onsuccess = () => {
           const save = metadataFor(read.result);
           recent.push(save);
-          if (recent.length === limit) return;
-          const slots = store.index("projectId").getAllKeys(save.projectId);
-          slots.onsuccess = () => {
-            for (const key of slots.result) seen.add(key);
-            advance();
-          };
+          if (recent.length === limit && !excludeProjectIds) return;
+          skipProject(save.projectId, advance);
         };
       }
 
@@ -435,7 +465,11 @@ export class AutoSaveManager {
         };
       }
 
-      const newest = store.index("timestamp").openKeyCursor(null, "prev");
+      const byTime = store.index("timestamp");
+      // Later pages can have hundreds of already displayed slots ahead of
+      // them. Skip that prefix in one cursor step, in this same transaction.
+      const order = excludeProjectIds && excludeProjectIds.length > limit ? byTime.getAllKeys() : null;
+      const newest = byTime.openKeyCursor(null, "prev");
       const tied: IDBValidKey[] = [];
       let timestamp: IDBValidKey | undefined;
       function advance() {
@@ -453,8 +487,17 @@ export class AutoSaveManager {
         tied.push(cursor.primaryKey);
         cursor.continue();
       }
-      newest.onsuccess = advance;
-      tx.oncomplete = () => resolve(recent);
+      newest.onsuccess = () => {
+        newest.onsuccess = advance;
+        if (order && newest.result) {
+          const keys = order.result;
+          let end = keys.length;
+          while (end && seen.has(keys[end - 1])) end--;
+          if (end < keys.length) return newest.result.advance(keys.length - end);
+        }
+        advance();
+      };
+      tx.oncomplete = () => resolve({ saves: recent, hasMore });
       tx.onabort = () => reject(tx.error ?? new Error("Recent project scan aborted"));
     });
   }

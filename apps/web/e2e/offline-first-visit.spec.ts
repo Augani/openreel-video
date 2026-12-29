@@ -171,6 +171,46 @@ test("an autosaved edit can be recovered on the first offline launch", async ({ 
   await expect(marker).toHaveAttribute("data-marker-id", id!);
 });
 
+test("the offline project menu can reach and reopen an edit beyond its first page", async ({ page, context }) => {
+  test.skip(!process.env.OPENREEL_E2E_DIST, "Only the production web build installs the service worker.");
+  await page.addInitScript(() => {
+    localStorage.setItem("openreel-onboarding-complete", "true");
+    localStorage.setItem("openreel-mograph-tour-complete", "true");
+  });
+  await page.route("**/*", route => route.continue());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create Horizontal project" }).click();
+  await expect(page.locator("[data-timeline-ruler]").first()).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await press(page, "m");
+  const marker = page.getByTestId("ruler-marker").first();
+  await expect(marker).toBeAttached();
+  const id = await marker.getAttribute("data-marker-id");
+  expect(id).toBeTruthy();
+
+  // Each switch saves the current project. Leave the marked edit in position 11.
+  const trigger = page.getByRole("button", { name: "Project menu", exact: true });
+  const menu = page.getByRole("dialog", { name: "Project menu" });
+  for (let i = 0; i < 11; ++i) {
+    await trigger.press("Enter");
+    await menu.getByRole("button", { name: "New Project", exact: true }).press("Enter");
+    await expect(menu).not.toBeAttached();
+  }
+  await expect(marker).not.toBeAttached();
+  await trigger.press("Enter");
+  const recent = menu.getByRole("group", { name: "Recent Projects" });
+  const marked = recent.getByRole("button", { name: "Open New Horizontal Video", exact: true });
+  await expect(menu.getByRole("button", { name: /^Open / })).toHaveCount(10);
+  await expect(marked).not.toBeAttached();
+  await recent.getByRole("button", { name: "More", exact: true }).press("Enter");
+  await expect(marked).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).not.toBeAttached();
+  await expect(marker).toHaveAttribute("data-marker-id", id!);
+});
+
 test("the first visit from a legacy worker uses the confirmed timeline offline", async ({ page, context }) => {
   test.skip(!process.env.OPENREEL_E2E_DIST, "A production build installs the worker.");
   await page.goto("/manifest.json");
