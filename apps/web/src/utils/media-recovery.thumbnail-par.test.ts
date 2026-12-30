@@ -22,9 +22,12 @@ describe("thumbnail marker cannot outlive its frames", () => {
 
   it("restoreMediaItem drops the marker when it regenerates a (square) thumbnail, so it is refreshed", async () => {
     vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
     Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: () => "blob:x" });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: () => undefined });
-    const pending = restoreMediaItem(anamorphic({ thumbnailUrl: "blob:old" }), new Blob(["v"]));
+    const defer = vi.fn();
+    const pending = restoreMediaItem(anamorphic({ thumbnailUrl: "blob:old" }), new Blob(["v"]), defer);
+    expect(defer).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(6000);
     const restored = await pending;
     expect("thumbnailPixelAspect" in restored).toBe(false);

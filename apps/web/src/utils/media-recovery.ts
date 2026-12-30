@@ -1,10 +1,12 @@
 import type { MediaItem } from "@openreel/core";
+import { thumbnailsNeedRefresh } from "@openreel/core/media/interpretation";
 
 export async function generateThumbnailFromBlob(
   blob: Blob,
   type: "video" | "audio" | "image",
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  if (!(blob instanceof Blob)) {
+  if (signal?.aborted || !(blob instanceof Blob)) {
     return null;
   }
 
@@ -23,7 +25,6 @@ export async function generateThumbnailFromBlob(
     video.preload = "metadata";
 
     const src = URL.createObjectURL(blob);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
     let cleaned = false;
     // Detach the element before revoking so an in-flight range request is not
     // left fetching a dead blob: URL (ERR_FILE_NOT_FOUND). Runs at most once.
@@ -31,6 +32,8 @@ export async function generateThumbnailFromBlob(
       if (cleaned) return;
       cleaned = true;
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
+      video.onsuspend = video.onloadedmetadata = null;
       video.onloadeddata = video.onseeked = video.onerror = null;
       video.removeAttribute("src");
       video.load();
@@ -38,7 +41,20 @@ export async function generateThumbnailFromBlob(
       URL.revokeObjectURL(src);
     };
 
+    const cancel = () => {
+      cleanup();
+      resolve(null);
+    };
+
+    // WebKit can stop after metadata and never fire loadeddata. Request
+    // the first frame in that case. Seeking before it arrives can draw black.
+    video.onsuspend = video.onloadedmetadata = () => {
+      if (video.networkState === video.NETWORK_IDLE && video.readyState === video.HAVE_METADATA) {
+        video.preload = "auto";
+      }
+    };
     video.onloadeddata = () => {
+      video.onsuspend = video.onloadedmetadata = null;
       video.currentTime = 0.1;
     };
 
@@ -56,6 +72,8 @@ export async function generateThumbnailFromBlob(
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
           canvas.toBlob(
             (thumbBlob) => {
+              // JPEG encoding may finish after cancellation or timeout.
+              if (cleaned) return;
               cleanup();
               if (thumbBlob) {
                 resolve(URL.createObjectURL(thumbBlob));
@@ -76,15 +94,9 @@ export async function generateThumbnailFromBlob(
       }
     };
 
-    video.onerror = () => {
-      cleanup();
-      resolve(null);
-    };
-
-    timeout = setTimeout(() => {
-      cleanup();
-      resolve(null);
-    }, 5000);
+    video.onerror = cancel;
+    const timeout = setTimeout(cancel, 5000);
+    signal?.addEventListener("abort", cancel, { once: true });
 
     video.src = src;
   });
@@ -109,6 +121,7 @@ export function createMissingMediaItem(item: MediaItem): MediaItem {
 export async function restoreMediaItem(
   item: MediaItem,
   storedBlob: Blob | undefined,
+  deferPoster?: (blob: Blob) => void,
 ): Promise<MediaItem> {
   const blob =
     storedBlob instanceof Blob
@@ -123,7 +136,14 @@ export async function restoreMediaItem(
 
   let thumbnailUrl = item.thumbnailUrl;
 
-  if (!thumbnailUrl || thumbnailUrl.startsWith("blob:")) {
+  // Autosave recovery can show the timeline as soon as the media is
+  // attached. Keep the existing aspect-correction path for interpreted video.
+  const missing = !thumbnailUrl || thumbnailUrl.startsWith("blob:");
+  const deferred = missing && deferPoster && item.type === "video" && !thumbnailsNeedRefresh(item);
+  if (deferred) {
+    deferPoster(blob);
+    thumbnailUrl = null;
+  } else if (missing) {
     try {
       thumbnailUrl = await generateThumbnailFromBlob(blob, item.type);
     } catch (error) {
@@ -137,7 +157,7 @@ export async function restoreMediaItem(
 
   // A regenerated thumbnail is square: the old marker no longer describes it.
   const { thumbnailPixelAspect: _marker, ...rest } = item;
-  const regenerated = thumbnailUrl !== item.thumbnailUrl;
+  const regenerated = deferred || thumbnailUrl !== item.thumbnailUrl;
   return {
     ...(regenerated ? rest : item),
     fileHandle: null,

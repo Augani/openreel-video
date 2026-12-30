@@ -53,6 +53,7 @@ describe("media recovery", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     Reflect.deleteProperty(URL, "createObjectURL");
+    Reflect.deleteProperty(URL, "revokeObjectURL");
   });
 
   it("marks a JSON blob placeholder as missing without creating an object URL", async () => {
@@ -105,6 +106,82 @@ describe("media recovery", () => {
     expect(restored.blob).toBe(storedBlob);
     expect(restored.thumbnailUrl).toBeNull();
     expect(restored.isPlaceholder).toBe(false);
+  });
+
+  it("defers only replaceable video posters and keeps the original media usable", async () => {
+    const create = mockCreateObjectURL();
+    const video = mediaItem({ type: "video", thumbnailPixelAspect: 2 });
+    const blob = new Blob(["source"], { type: "video/mp4" });
+    const defer = vi.fn();
+    const restored = await restoreMediaItem(video, blob, defer);
+    expect(restored.blob).toBe(blob);
+    expect(restored.isPlaceholder).toBe(false);
+    expect(restored.thumbnailUrl).toBeNull();
+    expect(restored.thumbnailPixelAspect).toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+
+    const saved = { ...video, thumbnailUrl: "data:image/jpeg;base64,abc" };
+    expect((await restoreMediaItem(saved, blob, defer)).thumbnailUrl).toBe(saved.thumbnailUrl);
+    expect((await restoreMediaItem(video, undefined, defer)).isPlaceholder).toBe(true);
+    expect((await restoreMediaItem(mediaItem(), blob, defer)).thumbnailUrl).toBe("blob:thumbnail");
+    expect((await restoreMediaItem(mediaItem({ type: "audio" }), blob, defer)).thumbnailUrl).toBeNull();
+    expect(defer).toHaveBeenCalledOnce();
+    expect(defer).toHaveBeenCalledWith(blob);
+  });
+
+  it.each(["suspend", "loadedmetadata"])("requests a frame when %s leaves preload idle at metadata", async event => {
+    mockCreateObjectURL();
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const elements = vi.spyOn(document, "createElement");
+    const controller = new AbortController();
+    const result = generateThumbnailFromBlob(new Blob(["video"]), "video", controller.signal);
+    const video = elements.mock.results[0].value as HTMLVideoElement;
+    // WebKit can suspend before or after it discovers the video dimensions.
+    const earlySuspend = event === "loadedmetadata";
+    Object.defineProperty(video, "networkState", {
+      value: earlySuspend ? video.NETWORK_IDLE : video.NETWORK_LOADING, configurable: true,
+    });
+    if (!earlySuspend) Object.defineProperty(video, "readyState", { value: video.HAVE_METADATA });
+    video.dispatchEvent(new Event(earlySuspend ? "suspend" : "loadedmetadata"));
+    expect(video.preload).toBe("metadata");
+    if (earlySuspend) Object.defineProperty(video, "readyState", { value: video.HAVE_METADATA });
+    else Object.defineProperty(video, "networkState", { value: video.NETWORK_IDLE });
+    video.dispatchEvent(new Event(event));
+    expect(video.preload).toBe("auto");
+    expect(video.currentTime).toBe(0);
+    video.dispatchEvent(new Event("loadeddata"));
+    expect(video.currentTime).toBe(0.1);
+    controller.abort();
+    await expect(result).resolves.toBeNull();
+    expect(video.onsuspend).toBeNull();
+    expect(video.onloadedmetadata).toBeNull();
+  });
+
+  it("detaches an aborted decoder and ignores a late JPEG callback", async () => {
+    const create = mockCreateObjectURL(() => "blob:decoder");
+    const revoke = vi.fn();
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const elements = vi.spyOn(document, "createElement");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {});
+    const controller = new AbortController();
+    const file = new Blob(["test"], { type: "video/mp4" });
+    const result = generateThumbnailFromBlob(file, "video", controller.signal);
+    const video = elements.mock.results[0].value as HTMLVideoElement;
+    video.dispatchEvent(new Event("seeked"));
+    expect(encode).toHaveBeenCalledOnce();
+
+    controller.abort();
+    await expect(result).resolves.toBeNull();
+    expect(video.hasAttribute("src")).toBe(false);
+    expect(video.onseeked).toBeNull();
+    expect(revoke).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith("blob:decoder");
+    encode.mock.calls[0][0](new Blob(["late JPEG"]));
+    await expect(generateThumbnailFromBlob(file, "video", controller.signal)).resolves.toBeNull();
+    expect(create).toHaveBeenCalledOnce();
   });
 
   it("rejects non-Blob input at the thumbnail boundary", async () => {

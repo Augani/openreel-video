@@ -81,6 +81,7 @@ import type {
 } from "../bridges/effects-bridge";
 import { getMediaBridge } from "../bridges/media-bridge";
 import { refreshStaleThumbnails } from "../services/thumbnail-interpretation";
+import { fillRecoveredPosters, type PosterSource } from "../services/recovery-thumbnails";
 import { getEffectsBridge } from "../bridges/effects-bridge";
 import { getTransitionBridge } from "../bridges/transition-bridge";
 import {
@@ -794,6 +795,7 @@ export const useProjectStore = create<ProjectState>()(
   subscribeWithSelector((set, get) => {
     const actionHistory = new ActionHistory();
     const actionExecutor = new LazyActionExecutor(actionHistory);
+    let posterUpdate: Project | undefined;
 
     const getProjectClipIds = (project: Project): string[] => [
       ...project.timeline.tracks.flatMap((track) =>
@@ -3119,8 +3121,10 @@ export const useProjectStore = create<ProjectState>()(
           // Trigger auto-save when any project field changes (timeline, media, settings, etc.)
           useProjectStore.subscribe(
             (state) => state.project,
-            () => {
-              autoSaveManager.markDirty(get().getFullProject());
+            (project) => {
+              // Local poster URLs are stripped from saves. Publishing them
+              // must not postpone the autosave of a user's edit.
+              if (project !== posterUpdate) autoSaveManager.markDirty(get().getFullProject());
             },
           );
           autoSaveInitialized = true;
@@ -3152,6 +3156,7 @@ export const useProjectStore = create<ProjectState>()(
 
             const items = recoveredProject.mediaLibrary.items;
             const restoredItems: MediaItem[] = [];
+            const posters: PosterSource[] = [];
             let nextItem = 0;
             const restoreNext = async () => {
               while (nextItem < items.length) {
@@ -3159,7 +3164,9 @@ export const useProjectStore = create<ProjectState>()(
                 if (get().project.id !== previousProjectId) return;
                 const index = nextItem++, item = items[index];
                 try {
-                  const restored = await restoreMediaItem(item, blobMap.get(item.id));
+                  const restored = await restoreMediaItem(item, blobMap.get(item.id), blob => {
+                    posters.push({ index, id: item.id, blob });
+                  });
                   if (restored.thumbnailUrl?.startsWith("blob:") && restored.thumbnailUrl !== item.thumbnailUrl) stagedThumbnails.add(restored.thumbnailUrl);
                   restoredItems[index] = restored;
                 } catch (error) {
@@ -3196,6 +3203,29 @@ export const useProjectStore = create<ProjectState>()(
             timeline.stop(); timeline.seekToStart(); timeline.clearLoopRange();
             timeline.setScrollX(0); timeline.setScrollY(0);
             useUIStore.getState().clearSelection();
+            if (posters.length) {
+              const controller = new AbortController();
+              // Reopening the same project also creates a new executor.
+              const { actionExecutor: owner, project: { id } } = get();
+              const unsubscribe = useProjectStore.subscribe(
+                state => state.actionExecutor === owner && state.project.id === id,
+                () => controller.abort(),
+              );
+              void fillRecoveredPosters(posters, {
+                signal: controller.signal,
+                getProject: () => get().project,
+                busy: () => {
+                  const state = useTimelineStore.getState();
+                  return state.playbackState === "playing" || state.isScrubbing ||
+                    !!state.playbackLockedReason || useUIStore.getState().exportState.isExporting;
+                },
+                publish: (project) => {
+                  posterUpdate = project;
+                  try { set({ project }); } finally { posterUpdate = undefined; }
+                },
+              }).catch(error => console.warn("[ProjectStore] Poster recovery failed:", error))
+                .finally(unsubscribe);
+            }
             // A recent-list write failure must not report an already-open project as failed.
             try { await projectManager.addToRecent(get().project); }
             catch (error) { console.warn("[ProjectStore] Could not update recent projects:", error); }

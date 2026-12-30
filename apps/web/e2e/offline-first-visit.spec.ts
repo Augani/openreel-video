@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { press, redo, undo } from "./helpers";
+import { FIXTURE_PATH } from "./global-setup";
+import { importInput, press, programMean, redo, undo } from "./helpers";
 
 test("a returning editor replaces the unversioned worker within the existing scope", async ({ page }) => {
   const dist = process.env.OPENREEL_E2E_DIST;
@@ -184,6 +185,13 @@ test("the offline project menu can reach and reopen an edit beyond its first pag
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.waitForLoadState("networkidle");
   await context.setOffline(true);
+  await importInput(page).setInputFiles(FIXTURE_PATH);
+  await page.getByRole("button", { name: "Media actions for three-scenes.mp4" }).click();
+  await page.getByRole("menuitem", { name: "Add to timeline", exact: true }).click();
+  await page.getByRole("button", { name: "Match Video" }).click();
+  const clip = page.locator("[data-timeline-item-id]").first();
+  const clipId = await clip.getAttribute("data-timeline-item-id");
+  expect(clipId).toBeTruthy();
   await press(page, "m");
   const marker = page.getByTestId("ruler-marker").first();
   await expect(marker).toBeAttached();
@@ -209,6 +217,13 @@ test("the offline project menu can reach and reopen an edit beyond its first pag
   await page.keyboard.press("Enter");
   await expect(menu).not.toBeAttached();
   await expect(marker).toHaveAttribute("data-marker-id", id!);
+  await expect(clip).toHaveAttribute("data-timeline-item-id", clipId!);
+  // The saved video stays playable and the bin gets a fresh JPEG even
+  // without a network connection or a persisted blob URL.
+  await expect.poll(async () => Math.min(...await programMean(page))).toBeGreaterThan(60);
+  const poster = page.getByLabel("Select media three-scenes.mp4").locator("img");
+  await expect(poster).toHaveJSProperty("naturalWidth", 320);
+  await expect(poster).toHaveJSProperty("naturalHeight", 180);
 });
 
 test("the first visit from a legacy worker uses the confirmed timeline offline", async ({ page, context }) => {
