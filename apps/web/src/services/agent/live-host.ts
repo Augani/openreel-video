@@ -63,7 +63,7 @@ import { analyzeAudioOffsets } from "../multicam-controller";
 import { useEditorWorkspaceStore } from "../../stores/editor-workspace-store";
 import { getLinkedTimelineSelection } from "../../utils/linked-timeline-selection";
 import { insertTimelineOverlay } from "../../stores/project/insert-timeline-overlay";
-import { checkForRecovery } from "../auto-save";
+import { autoSaveManager } from "../auto-save";
 import {
   exportMotionCompositionScene,
   MOTION_EXPORT_FORMATS,
@@ -411,16 +411,18 @@ export class LiveEditorHost implements EditingHost {
   }
 
   async listProjects(): Promise<readonly ProjectRef[]> {
-    const saves = await checkForRecovery();
+    const [saves, recents] = await Promise.all([
+      autoSaveManager.getLatestProjectSaves().catch((error) => {
+        console.error("[AutoSave] Failed to list projects:", error);
+        return [];
+      }),
+      projectManager.getRecentProjects().catch(() => []),
+    ]);
     const latest = new Map<string, ProjectRef>();
     for (const s of saves) {
-      const existing = latest.get(s.projectId);
-      if (!existing || (existing.modifiedAt ?? 0) < s.timestamp) {
-        latest.set(s.projectId, { id: s.id, name: s.projectName, modifiedAt: s.timestamp });
-      }
+      latest.set(s.projectId, { id: s.id, name: s.projectName, modifiedAt: s.timestamp });
     }
     // Recent project files on disk (desktop): reopen them with open_project_file.
-    const recents = await projectManager.getRecentProjects().catch(() => []);
     for (const recent of recents) {
       const handle = recent.fileHandle as { kind?: string; path?: string } | undefined;
       if (handle?.kind === "native" && typeof handle.path === "string") {

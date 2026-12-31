@@ -4,12 +4,13 @@
  * Add --menu to time the first open and a refresh of the editor's Project menu.
  * Uses separate temporary Chrome contexts. Two warm-ups, twelve alternating pairs.
  */
-/* global process, console, localStorage, indexedDB, performance, MutationObserver, document, requestAnimationFrame, window */
+/* global process, console, indexedDB, performance, MutationObserver, document, requestAnimationFrame, window */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
+import { seedProjects } from "./recent-project-fixture.mjs";
 
 const dirs = process.argv.slice(2, 4);
 const menu = process.argv.includes("--menu");
@@ -40,7 +41,7 @@ try {
     });
     page.on("pageerror", e => errors.push(e.message));
     await page.goto(origin + "manifest.json");
-    await seed(page, count);
+    await seedProjects(page, count);
     targets.push({ dir, entry: entries[index], origin, page, first: [], revisit: [] });
   }
   for (let i = -warmups; i < iterations; i++) {
@@ -82,45 +83,6 @@ function stats(samples) {
     p90Ms: round(ms[Math.ceil(ms.length * 0.9) - 1]),
     samplesMs: samples.map(round),
   };
-}
-
-async function seed(page, count) {
-  await page.evaluate(async (count) => {
-    localStorage.setItem("openreel-onboarding-complete", "true");
-    localStorage.setItem("openreel-mograph-tour-complete", "true");
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("openreel-autosave", 1);
-      request.onupgradeneeded = () => {
-        const store = request.result.createObjectStore("autosaves", { keyPath: "id" });
-        for (const key of ["projectId", "timestamp", "slot"]) store.createIndex(key, key);
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    // Synthetic snapshots only. Recent projects reads the envelope and never
-    // needs to decode media or restore this timeline to show the project name.
-    const clips = Array.from({ length: 1200 }, (_, i) => ({
-      id: "clip-" + i, source: "media-" + (i % 17), startTime: i * 5, duration: 5,
-      transform: { x: i % 100, y: 10, rotation: 0, scale: 1 }, effects: [],
-    }));
-    const data = JSON.stringify({ timeline: { tracks: [{ clips }] } }).padEnd(256 * 1024, " ");
-    if (data.length !== 256 * 1024) throw new Error("Unexpected snapshot size");
-    for (let start = 0; start < count; start += 20) {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction("autosaves", "readwrite");
-        tx.oncomplete = resolve;
-        tx.onabort = () => reject(tx.error);
-        for (let i = start; i < Math.min(start + 20, count); ++i) {
-          const projectId = "project-" + Math.floor(i / 3), slot = i % 3;
-          tx.objectStore("autosaves").put({
-            id: projectId + "-slot-" + slot, projectId, projectName: "Edit " + i,
-            slot, timestamp: 1796418000000 + i, data,
-          });
-        }
-      });
-    }
-    db.close();
-  }, count);
 }
 
 async function enterEditor(page) {

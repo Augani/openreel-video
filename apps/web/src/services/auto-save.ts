@@ -19,6 +19,8 @@ export interface AutoSaveMetadata {
   preview?: ProjectPreview;
 }
 
+type ProjectSaveRef = Pick<AutoSaveMetadata, "id" | "projectId" | "projectName" | "timestamp">;
+
 interface RecentProjectPage {
   saves: AutoSaveMetadata[];
   hasMore: boolean;
@@ -395,6 +397,75 @@ export class AutoSaveManager {
       tx.oncomplete = () => resolve(slot);
       tx.onabort = () => reject(tx.error ?? new Error("Auto-save transaction aborted"));
       tx.onerror = () => reject(tx.error ?? new Error("Auto-save transaction failed"));
+    });
+  }
+
+  // list_projects needs the entire catalog, including the save IDs used by
+  // open_project. Select keys and read names in one transaction so another
+  // tab can't rotate a slot between selection and retrieval.
+  async getLatestProjectSaves(): Promise<ProjectSaveRef[]> {
+    const tx = await this.createTransaction("readonly");
+    return new Promise((resolve, reject) => {
+      const store = tx.objectStore(AUTO_SAVE_STORE);
+      const saves: ProjectSaveRef[] = [];
+      type Candidate = { id: IDBValidKey; timestamp: number };
+      const projects = new Map<IDBValidKey, Candidate>();
+      const slots = new Map<IDBValidKey, Candidate>();
+
+      // Every slot of a project points to the same candidate. Start with
+      // its first primary key in case none of its saves have a timestamp.
+      const byProject = store.index("projectId").openKeyCursor();
+      byProject.onsuccess = () => {
+        const cursor = byProject.result;
+        if (!cursor) return selectLatest();
+        let project = projects.get(cursor.key);
+        if (!project) {
+          project = { id: cursor.primaryKey, timestamp: -Infinity };
+          projects.set(cursor.key, project);
+        }
+        slots.set(cursor.primaryKey, project);
+        cursor.continue();
+      };
+
+      function selectLatest() {
+        if (slots.size === projects.size) return readNames();
+        // Finish each scan before the next so the browser can prefetch keys.
+        // A forward cursor visits ties in primary-key order, as getAll did.
+        const byTime = store.index("timestamp").openKeyCursor();
+        byTime.onsuccess = () => {
+          const cursor = byTime.result;
+          if (!cursor) return readNames();
+          const project = slots.get(cursor.primaryKey);
+          const timestamp = Number(cursor.key);
+          if (project && timestamp > project.timestamp) {
+            project.id = cursor.primaryKey;
+            project.timestamp = timestamp;
+          }
+          cursor.continue();
+        };
+      }
+
+      function readNames() {
+        const selected = projects.values();
+        function next() {
+          const item = selected.next();
+          if (item.done) return;
+          const read = store.get(item.value.id);
+          read.onsuccess = () => {
+            const { id, projectId, projectName, timestamp } = read.result;
+            saves.push({ id, projectId, projectName, timestamp });
+            next();
+          };
+        }
+        // Each value contains the entire timeline. Keep only a small
+        // number of reads in flight and drop the data and preview promptly.
+        for (let i = 0; i < Math.min(8, projects.size); ++i) next();
+      }
+
+      tx.oncomplete = () => resolve(saves.sort((a, b) =>
+        (b.timestamp ?? 0) - (a.timestamp ?? 0) || indexedDB.cmp(a.id, b.id),
+      ));
+      tx.onabort = () => reject(tx.error ?? new Error("Project list scan aborted"));
     });
   }
 
