@@ -4,28 +4,20 @@
  * node apps/web/scripts/bench-list-projects.mjs before after [projects] [KiB] [slots]
  * Each launch gets a private profile, endpoint and hidden window.
  */
-/* global process, console, performance, window, document, location, IDBObjectStore, fetch, AbortSignal */
+/* global process, console, performance, window, IDBObjectStore, fetch, AbortSignal */
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { URL } from "node:url";
-import { _electron as electron } from "@playwright/test";
+import { desktopTarget, withDisposableDesktop } from "./disposable-desktop.mjs";
 import { seedProjects } from "./recent-project-fixture.mjs";
 
 const [before, after, count = "200", size = "256", versions = "3"] = process.argv.slice(2);
 const [projects, sizeKiB, slots] = [count, size, versions].map(Number);
 assert(before && after && [projects, sizeKiB, slots].every(Number.isSafeInteger));
 assert(projects >= 0 && sizeKiB > 0 && slots > 0);
-const executablePath = createRequire(new URL("../../desktop/package.json", import.meta.url))("electron");
-const targets = [before, after].map(dir => {
-  const html = readFileSync(resolve(dir, "index.html"), "utf8");
-  const entry = html.match(/<script [^>]*src="([^"]*\/assets\/index-[^"]+\.js)"/)?.[1];
-  assert(entry, "Expected a production desktop renderer in " + dir);
-  return { dir, entry, first: [], repeat: [], probes: [] };
-});
+const targets = [before, after].map(dir => ({
+  ...desktopTarget(dir), first: [], repeat: [], probes: [],
+}));
 const expected = Array.from({ length: projects }, (_, i) => {
   const project = projects - i - 1, index = (project + 1) * slots - 1;
   return { id: `project-${project}-slot-${slots - 1}`, name: "Edit " + index, modifiedAt: 1796418000000 + index };
@@ -45,45 +37,7 @@ function stats(samples) {
 }
 
 async function measure(target) {
-  const work = realpathSync(mkdtempSync(join(tmpdir(), "openreel-list-")));
-  const profile = join(work, "profile"), endpoint = join(profile, "mcp.json");
-  let app;
-  try {
-    mkdirSync(profile);
-    mkdirSync(join(work, "web"));
-    cpSync(new URL("../../desktop/dist", import.meta.url), join(work, "desktop/dist"), { recursive: true });
-    symlinkSync(resolve(target.dir), join(work, "web/dist"), "junction");
-    // Only this disposable main process sees the window and directory overrides.
-    writeFileSync(join(work, "start.cjs"), `
-      const { app } = require("electron");
-      if (process.platform === "darwin") app.setActivationPolicy("prohibited");
-      for (const key of ["home", "appData", "userData", "sessionData", "documents", "downloads",
-                         "music", "videos", "pictures", "logs", "crashDumps", "temp"]) app.setPath(key, process.env.HOME);
-      app.on("browser-window-created", (_, win) => {
-        win.show = win.showInactive = win.focus = () => {};
-        win.webContents.setBackgroundThrottling(false);
-      });
-      require("./desktop/dist/main/index.js");
-    `);
-    app = await electron.launch({
-      executablePath, cwd: work,
-      args: [join(work, "start.cjs"), "--user-data-dir=" + profile, "--disable-background-networking", "--enable-precise-memory-info"],
-      env: {
-        HOME: profile, CFFIXED_USER_HOME: profile, TMPDIR: profile, PATH: process.env.PATH,
-        DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
-        SystemRoot: process.env.SystemRoot, USERPROFILE: profile, APPDATA: profile, LOCALAPPDATA: profile,
-        LANG: "en_US.UTF-8", OPENREEL_PERF: "1", OPENREEL_MCP_ENDPOINT_FILE: endpoint,
-      },
-    });
-    const page = await app.firstWindow();
-    await page.waitForFunction(() => location.protocol === "app:" && document.querySelector("#root")?.children.length);
-    assert.equal(await page.evaluate(() => window.openreel?.platform), "desktop");
-    assert(await page.evaluate(src => [...document.scripts].some(s => s.getAttribute("src") === src), target.entry));
-    target.electron = await app.evaluate(() => process.versions.electron);
-    await page.context().setOffline(true);
-    assert(await app.evaluate(({ app, BrowserWindow }, dir) =>
-      app.getPath("userData") === dir && app.getPath("sessionData") === dir &&
-      BrowserWindow.getAllWindows().every(win => !win.isVisible() && !win.isFocused()), profile));
+  await withDisposableDesktop(target, async (page, endpoint) => {
     await seedProjects(page, projects * slots, slots, sizeKiB);
     for (let i = 0; i < 200 && !existsSync(endpoint); ++i) await delay(25);
     const { url, port, token } = JSON.parse(readFileSync(endpoint, "utf8"));
@@ -136,12 +90,5 @@ async function measure(target) {
     });
     await list(11);
     target.probes.push({ cpuMsPerCall, ...(await page.evaluate(() => window.probe)) });
-  } finally {
-    if (app) {
-      const closed = app.waitForEvent("close");
-      await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-      await closed;
-    }
-    rmSync(work, { recursive: true, maxRetries: 3 });
-  }
+  });
 }
