@@ -10,11 +10,16 @@ import { useProjectStore } from "../stores/project-store";
 import { loadEngineModules } from "../services/lazy-engines";
 import { toast } from "../stores/notification-store";
 import { thumbnailSizeFor } from "@openreel/core/media/interpretation";
+import { createThumbnailVideo } from "../utils/thumbnail-video";
 import { translateNow } from "@openreel/i18n/translate";
 // Matches core's CODEC_UNSUPPORTED_WARNING (a value import would pull the core bundle into the initial chunk).
 const CODEC_UNSUPPORTED_PREFIX = "This browser cannot decode this video's codec";
 // Matches core's PRO_MEDIA_PROXY_PREFIX (pro media converted to a browser proxy).
 const PRO_MEDIA_PROXY_PREFIX = "Pro media proxy:";
+
+// Allow eager buffering for short local files. With two filmstrip workers
+// this limits the combined size of sources opted in up front to 16 MiB.
+const FILMSTRIP_PRELOAD_BYTES = 8 * 1024 * 1024;
 
 class ImportTaskFailure extends Error {
   constructor(readonly result: MediaBridgeImportResult) {
@@ -66,28 +71,24 @@ export class MediaBridge {
     }
 
     const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
+    const video = createThumbnailVideo();
+    if (file.size <= FILMSTRIP_PRELOAD_BYTES) video.preload = "auto";
     video.src = url;
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "metadata";
 
     const cleanup = () => {
+      video.onsuspend = video.onloadedmetadata = null;
       video.removeAttribute("src");
       video.load();
       URL.revokeObjectURL(url);
     };
 
     const waitForEvent = (
-      eventName: "loadedmetadata" | "seeked",
+      eventName: "loadeddata" | "seeked",
       timeoutMs = 2500,
     ) =>
       new Promise<void>((resolve, reject) => {
-        let timeoutId: number | undefined;
         const finish = (error?: Error) => {
-          if (timeoutId !== undefined) {
-            window.clearTimeout(timeoutId);
-          }
+          window.clearTimeout(timeoutId);
           video.removeEventListener(eventName, onEvent);
           video.removeEventListener("error", onError);
           if (error) reject(error);
@@ -96,7 +97,7 @@ export class MediaBridge {
         const onEvent = () => finish();
         const onError = () => finish(new Error("Video thumbnail decode failed"));
 
-        timeoutId = window.setTimeout(
+        const timeoutId = window.setTimeout(
           () => finish(new Error("Video thumbnail decode timed out")),
           timeoutMs,
         );
@@ -105,7 +106,8 @@ export class MediaBridge {
       });
 
     try {
-      await waitForEvent("loadedmetadata");
+      await waitForEvent("loadeddata");
+      video.onsuspend = video.onloadedmetadata = null;
 
       const sourceWidth = video.videoWidth || width;
       const sourceHeight = video.videoHeight || Math.round(width * 9 / 16);

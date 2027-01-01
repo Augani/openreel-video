@@ -4,6 +4,7 @@ import type { MediaItem } from "@openreel/core";
 import { autoSaveManager, serializeProjectForAutoSave } from "../services/auto-save";
 import { loadProjectMedia } from "../services/media-storage";
 import { projectManager } from "../services/project-manager";
+import { getMediaBridge } from "../bridges/media-bridge";
 import { generateThumbnailFromBlob } from "../utils/media-recovery";
 import { createEmptyProject } from "./project/project-helpers";
 import { useProjectStore } from "./project-store";
@@ -22,10 +23,11 @@ const current = () => useProjectStore.getState().project;
 const revoke = vi.fn();
 const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
 
-function recover(count: number) {
+function recover(count: number, aspect?: number | number[]) {
   const project = createEmptyProject("Saved edit");
   const items = Array.from({ length: count }, (_, i) => ({
     id: String(i), name: i + ".mp4", type: "video", blob: null, thumbnailUrl: null,
+    interpretation: aspect ? { pixelAspectRatio: Array.isArray(aspect) ? aspect[i] : aspect } : undefined,
     metadata: { width: 640, height: 360, duration: 2, frameRate: 30 },
   } as MediaItem));
   const files = items.map(({ id, metadata }) => ({
@@ -87,6 +89,117 @@ describe("video posters after autosave recovery", () => {
     expect(dirty).toHaveBeenCalledOnce();
     expect(useProjectStore.getState().actionHistory.canUndo()).toBe(false);
     expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it("opens interpreted video before the filmstrip and uses the corrected frame as its poster", async () => {
+    const finish: (() => void)[] = [];
+    const frames = Array.from({ length: 10 }, (_, i) => ({ timestamp: i / 5, dataUrl: "data:correct-" + i }));
+    const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia")
+      .mockImplementation(() => new Promise(resolve => finish.push(() => resolve(frames))));
+    await expect(recover(4, 4 / 3)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finish).toHaveLength(2);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBeNull();
+    expect(strips).toHaveBeenCalledWith(current().mediaLibrary.items[0].blob, "video", { pixelAspect: 4 / 3 });
+
+    useTimelineStore.setState({ isScrubbing: true });
+    finish[0]();
+    finish[1]();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(finish).toHaveLength(2);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBeNull();
+    useTimelineStore.setState({ isScrubbing: false });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(finish).toHaveLength(4);
+    finish[2]();
+    finish[3]();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(strips).toHaveBeenCalledTimes(4);
+    expect(decode).not.toHaveBeenCalled();
+    for (const item of current().mediaLibrary.items) {
+      expect(item.thumbnailUrl).toBe("data:correct-0");
+      expect(item.thumbnailPixelAspect).toBe(4 / 3);
+      expect(item.filmstripThumbnails).toEqual(frames.map(t => ({ timestamp: t.timestamp, url: t.dataUrl })));
+    }
+  });
+
+  it("tries one poster if the interpreted filmstrip fails, without marking it as a saved filmstrip", async () => {
+    const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia").mockResolvedValue([]);
+    decode.mockResolvedValueOnce("blob:fallback");
+    await expect(recover(1, 4 / 3)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(strips).toHaveBeenCalledOnce();
+    expect(decode).toHaveBeenCalledOnce();
+    expect(decode).toHaveBeenCalledWith(current().mediaLibrary.items[0].blob, "video", expect.any(AbortSignal), 4 / 3);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("blob:fallback");
+    expect(current().mediaLibrary.items[0].thumbnailPixelAspect).toBeUndefined();
+
+    strips.mockResolvedValueOnce([{ timestamp: 0, dataUrl: "data:square" }]);
+    const project = current();
+    const items = project.mediaLibrary.items.map(item => ({ ...item, interpretation: undefined }));
+    useProjectStore.setState({ project: { ...project, mediaLibrary: { ...project.mediaLibrary, items } } });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(strips).toHaveBeenLastCalledWith(items[0].blob, "video", { pixelAspect: 1 });
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("data:square");
+  });
+
+  it("shares two slots between ordinary posters and filmstrips in a mixed bin", async () => {
+    let active = 0, peak = 0;
+    const encode = async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 15));
+      active--;
+    };
+    const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia").mockImplementation(async () => {
+      await encode();
+      return [{ timestamp: 0, dataUrl: "data:correct" }];
+    });
+    decode.mockImplementation(async () => { await encode(); return "blob:ordinary"; });
+    await expect(recover(8, [4 / 3, 4 / 3, 1, 1, 4 / 3, 1, 1, 4 / 3])).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(peak).toBe(2);
+    expect(strips).toHaveBeenCalledTimes(4);
+    expect(decode).toHaveBeenCalledTimes(4);
+    expect(current().mediaLibrary.items.map(item => item.thumbnailUrl)).toEqual([
+      "data:correct", "data:correct", "blob:ordinary", "blob:ordinary",
+      "data:correct", "blob:ordinary", "blob:ordinary", "data:correct",
+    ]);
+  });
+
+  it("uses the latest aspect when the editor resets a pending interpretation", async () => {
+    let finish!: () => void;
+    const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia").mockImplementation(() =>
+      new Promise(resolve => { finish = () => resolve([{ timestamp: 0, dataUrl: "data:outdated" }]); }));
+    decode.mockResolvedValueOnce("blob:square");
+    await expect(recover(1, 4 / 3)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const project = current();
+    const [item] = project.mediaLibrary.items;
+    const items = [{ ...item, interpretation: undefined }];
+    useProjectStore.setState({ project: { ...project, mediaLibrary: { ...project.mediaLibrary, items } } });
+    finish();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(strips).toHaveBeenCalledOnce();
+    expect(decode).toHaveBeenCalledWith(item.blob, "video", expect.any(AbortSignal), 1);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("blob:square");
+    expect(current().mediaLibrary.items[0].filmstripThumbnails).toBeUndefined();
+  });
+
+  it("drops a previous filmstrip even if the same files and project are reopened", async () => {
+    const finish: Array<(url: string) => void> = [];
+    const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia").mockImplementation(() =>
+      new Promise(resolve => finish.push(dataUrl => resolve([{ timestamp: 0, dataUrl }]))));
+    await expect(recover(1, 4 / 3)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    useProjectStore.getState().loadProject({ ...current() });
+    finish[0]("data:old");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBeNull();
+    expect(strips).toHaveBeenCalledTimes(2);
+    finish[1]("data:current");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("data:current");
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it("bounds decoders, pauses for the editor and skips removed or relinked files", async () => {

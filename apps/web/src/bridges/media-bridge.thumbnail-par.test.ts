@@ -20,7 +20,7 @@ function stubDom(videoWidth: number, videoHeight: number) {
         load: () => undefined,
         addEventListener: (name: string, fn: () => void) => {
           listeners.set(name, fn);
-          if (name === "loadedmetadata" || name === "seeked") setTimeout(() => listeners.get(name)?.(), 0);
+          if (name === "loadeddata" || name === "seeked") setTimeout(() => listeners.get(name)?.(), 0);
         },
         removeEventListener: () => undefined,
       } as unknown as HTMLVideoElement;
@@ -54,6 +54,39 @@ describe("anamorphic thumbnail drawing", () => {
     Reflect.deleteProperty(URL, "createObjectURL");
     Reflect.deleteProperty(URL, "revokeObjectURL");
   });
+
+  it.each([
+    { size: 8 * 1024 * 1024, preload: "auto" },
+    { size: 8 * 1024 * 1024 + 1, preload: "metadata" },
+  ])(
+    "starts with $preload buffering for $size bytes and waits for a decoded frame before seeking",
+    async ({ size, preload }) => {
+      const video = document.createElement("video");
+      Object.defineProperties(video, {
+        readyState: { value: video.HAVE_METADATA },
+        networkState: { value: video.NETWORK_IDLE },
+        duration: { value: 2 },
+      });
+      stubDom(640, 480);
+      vi.mocked(document.createElement).mockReturnValueOnce(video);
+      vi.spyOn(video, "load").mockImplementation(() => {});
+      const source = new Blob(["v"]);
+      Object.defineProperty(source, "size", { value: size });
+      const pending = new MediaBridge().generateThumbnailsForMedia(source, "video", { pixelAspect: 4 / 3 });
+      expect(video.preload).toBe(preload);
+      video.dispatchEvent(new Event("loadedmetadata"));
+      await Promise.resolve();
+      expect(video.preload).toBe("auto");
+      expect(video.currentTime).toBe(0);
+      video.dispatchEvent(new Event("loadeddata"));
+      await Promise.resolve();
+      expect(video.currentTime).toBeCloseTo(0.1);
+      expect(video.onsuspend).toBeNull();
+      video.dispatchEvent(new Event("error"));
+      await expect(pending).resolves.toEqual([]);
+      expect(video.hasAttribute("src")).toBe(false);
+    },
+  );
 
   it("stretches a 1440x1080 PAR 4/3 clip to a 160x90 (16:9) canvas and draws the frame into it", async () => {
     const canvases = stubDom(1440, 1080);

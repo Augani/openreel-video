@@ -158,6 +158,22 @@ describe("media recovery", () => {
     expect(video.onloadedmetadata).toBeNull();
   });
 
+  it.each([[1, 240], [4 / 3, 180]])("draws recovery posters with pixel aspect %s", async (aspect, height) => {
+    mockCreateObjectURL();
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const elements = vi.spyOn(document, "createElement");
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(new Blob(["jpeg"])));
+    const result = generateThumbnailFromBlob(new Blob(["test"]), "video", undefined, aspect);
+    const video = elements.mock.results[0].value as HTMLVideoElement;
+    Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 480 } });
+    video.dispatchEvent(new Event("seeked"));
+    await expect(result).resolves.toBe("blob:thumbnail");
+    expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 320, height);
+  });
+
   it("detaches an aborted decoder and ignores a late JPEG callback", async () => {
     const create = mockCreateObjectURL(() => "blob:decoder");
     const revoke = vi.fn();

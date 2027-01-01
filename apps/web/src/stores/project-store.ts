@@ -80,7 +80,8 @@ import type {
   ColorGradingSettings,
 } from "../bridges/effects-bridge";
 import { getMediaBridge } from "../bridges/media-bridge";
-import { refreshStaleThumbnails } from "../services/thumbnail-interpretation";
+import { thumbnailsNeedRefresh } from "@openreel/core/media/interpretation";
+import { pendingThumbnailRefresh, refreshStaleThumbnails } from "../services/thumbnail-interpretation";
 import { fillRecoveredPosters, type PosterSource } from "../services/recovery-thumbnails";
 import { getEffectsBridge } from "../bridges/effects-bridge";
 import { getTransitionBridge } from "../bridges/transition-bridge";
@@ -3165,7 +3166,7 @@ export const useProjectStore = create<ProjectState>()(
                 const index = nextItem++, item = items[index];
                 try {
                   const restored = await restoreMediaItem(item, blobMap.get(item.id), blob => {
-                    posters.push({ index, id: item.id, blob });
+                    posters.push({ index, id: item.id, blob, interpreted: thumbnailsNeedRefresh(item) });
                   });
                   if (restored.thumbnailUrl?.startsWith("blob:") && restored.thumbnailUrl !== item.thumbnailUrl) stagedThumbnails.add(restored.thumbnailUrl);
                   restoredItems[index] = restored;
@@ -3214,11 +3215,8 @@ export const useProjectStore = create<ProjectState>()(
               void fillRecoveredPosters(posters, {
                 signal: controller.signal,
                 getProject: () => get().project,
-                busy: () => {
-                  const state = useTimelineStore.getState();
-                  return state.playbackState === "playing" || state.isScrubbing ||
-                    !!state.playbackLockedReason || useUIStore.getState().exportState.isExporting;
-                },
+                busy: thumbnailWorkBlocked,
+                filmstrips: pendingThumbnailRefresh(thumbnailProject),
                 publish: (project) => {
                   posterUpdate = project;
                   try { set({ project }); } finally { posterUpdate = undefined; }
@@ -4775,18 +4773,23 @@ export const useProjectStore = create<ProjectState>()(
   }),
 );
 
-// Keep thumbnails/filmstrips at the display aspect: regenerate when a video's effective pixel aspect
-// (Interpret footage, undo/redo, import detection) stops matching the one its frames were stretched for.
-useProjectStore.subscribe(
-  (state) => state.project.mediaLibrary.items,
-  () => {
-    const bridge = getMediaBridge();
-    void refreshStaleThumbnails(
-      {
-        getProject: () => useProjectStore.getState().project,
-        setProject: (project) => useProjectStore.setState({ project }),
-      },
-      bridge,
-    );
-  },
-);
+// Keep thumbnails/filmstrips at the display aspect after import, interpretation changes or undo.
+// Use one handle across notifications, including those from thumbnail updates themselves.
+function thumbnailWorkBlocked() {
+  const state = useTimelineStore.getState();
+  return state.playbackState === "playing" || state.isScrubbing ||
+    !!state.playbackLockedReason || useUIStore.getState().exportState.isExporting;
+}
+
+const thumbnailProject = {
+  session: () => useProjectStore.getState().actionExecutor,
+  busy: thumbnailWorkBlocked,
+  getProject: () => useProjectStore.getState().project,
+  setProject: (project: Project) => useProjectStore.setState({ project }),
+};
+useProjectStore.subscribe((state, previous) => {
+  if (state.actionExecutor !== previous.actionExecutor ||
+      state.project.mediaLibrary.items !== previous.project.mediaLibrary.items) {
+    void refreshStaleThumbnails(thumbnailProject, getMediaBridge());
+  }
+});

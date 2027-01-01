@@ -1,10 +1,12 @@
 import type { MediaItem } from "@openreel/core";
-import { thumbnailsNeedRefresh } from "@openreel/core/media/interpretation";
+import { thumbnailSizeFor } from "@openreel/core/media/interpretation";
+import { createThumbnailVideo } from "./thumbnail-video";
 
 export async function generateThumbnailFromBlob(
   blob: Blob,
   type: "video" | "audio" | "image",
   signal?: AbortSignal,
+  pixelAspect = 1,
 ): Promise<string | null> {
   if (signal?.aborted || !(blob instanceof Blob)) {
     return null;
@@ -19,10 +21,7 @@ export async function generateThumbnailFromBlob(
   }
 
   return new Promise((resolve) => {
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "metadata";
+    const video = createThumbnailVideo();
 
     const src = URL.createObjectURL(blob);
     let cleaned = false;
@@ -46,13 +45,6 @@ export async function generateThumbnailFromBlob(
       resolve(null);
     };
 
-    // WebKit can stop after metadata and never fire loadeddata. Request
-    // the first frame in that case. Seeking before it arrives can draw black.
-    video.onsuspend = video.onloadedmetadata = () => {
-      if (video.networkState === video.NETWORK_IDLE && video.readyState === video.HAVE_METADATA) {
-        video.preload = "auto";
-      }
-    };
     video.onloadeddata = () => {
       video.onsuspend = video.onloadedmetadata = null;
       video.currentTime = 0.1;
@@ -62,10 +54,9 @@ export async function generateThumbnailFromBlob(
       try {
         const canvas = document.createElement("canvas");
         canvas.width = Math.min(video.videoWidth, 320);
-        canvas.height = Math.min(
-          video.videoHeight,
-          (320 / video.videoWidth) * video.videoHeight,
-        );
+        canvas.height = Math.abs(pixelAspect - 1) > 1e-6
+          ? thumbnailSizeFor(video.videoWidth, video.videoHeight, pixelAspect, canvas.width).height
+          : Math.min(video.videoHeight, (320 / video.videoWidth) * video.videoHeight);
 
         const ctx = canvas.getContext("2d");
         if (ctx) {
@@ -136,10 +127,10 @@ export async function restoreMediaItem(
 
   let thumbnailUrl = item.thumbnailUrl;
 
-  // Autosave recovery can show the timeline as soon as the media is
-  // attached. Keep the existing aspect-correction path for interpreted video.
+  // Recover the edit before decoding posters. Interpreted footage gets
+  // its poster from the same pass that builds the display-aspect filmstrip.
   const missing = !thumbnailUrl || thumbnailUrl.startsWith("blob:");
-  const deferred = missing && deferPoster && item.type === "video" && !thumbnailsNeedRefresh(item);
+  const deferred = missing && deferPoster && item.type === "video";
   if (deferred) {
     deferPoster(blob);
     thumbnailUrl = null;
@@ -155,7 +146,7 @@ export async function restoreMediaItem(
     }
   }
 
-  // A regenerated thumbnail is square: the old marker no longer describes it.
+  // The old pixel aspect only describes the original, persisted thumbnail.
   const { thumbnailPixelAspect: _marker, ...rest } = item;
   const regenerated = deferred || thumbnailUrl !== item.thumbnailUrl;
   return {

@@ -25,12 +25,23 @@ describe("thumbnail marker cannot outlive its frames", () => {
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
     Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: () => "blob:x" });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: () => undefined });
-    const defer = vi.fn();
-    const pending = restoreMediaItem(anamorphic({ thumbnailUrl: "blob:old" }), new Blob(["v"]), defer);
-    expect(defer).not.toHaveBeenCalled();
+    const pending = restoreMediaItem(anamorphic({ thumbnailUrl: "blob:old" }), new Blob(["v"]));
     await vi.advanceTimersByTimeAsync(6000);
     const restored = await pending;
     expect("thumbnailPixelAspect" in restored).toBe(false);
+    expect(thumbnailsNeedRefresh(restored)).toBe(true);
+  });
+
+  it("hands transient anamorphic posters to recovery without starting a decoder", async () => {
+    const blob = new Blob(["v"]);
+    const defer = vi.fn();
+    const create = vi.spyOn(document, "createElement");
+    const restored = await restoreMediaItem(anamorphic({ thumbnailUrl: "blob:old" }), blob, defer);
+    expect(defer).toHaveBeenCalledWith(blob);
+    expect(create).not.toHaveBeenCalledWith("video");
+    expect(restored.blob).toBe(blob);
+    expect(restored.thumbnailUrl).toBeNull();
+    expect(restored.thumbnailPixelAspect).toBeUndefined();
     expect(thumbnailsNeedRefresh(restored)).toBe(true);
   });
 
