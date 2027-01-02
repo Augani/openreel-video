@@ -5,6 +5,7 @@ import { useProjectStore } from "../../stores/project-store";
 import { useOnboardingStore } from "../../stores/onboarding-store";
 import { LiveEditorHost } from "./live-host";
 import { routeFromHash } from "./app-state";
+import { autoSaveManager } from "../auto-save";
 import { projectManager } from "../project-manager";
 
 type OpenReel = NonNullable<Window["openreel"]>;
@@ -52,6 +53,37 @@ function installFakeDesktop(files: Record<string, string | Uint8Array>) {
 afterEach(() => {
   delete (window as unknown as { openreel?: unknown }).openreel;
   vi.restoreAllMocks();
+});
+
+describe("LiveEditorHost list_projects", () => {
+  const host = new LiveEditorHost();
+  const path = `${ROOT}/cut.oreel`;
+  const file = { id: "cut", name: "On disk", path, modifiedAt: 20 };
+  const save = { id: "save-id", name: "Latest cut", modifiedAt: 30 };
+
+  beforeEach(() => {
+    vi.spyOn(autoSaveManager, "getLatestProjectSaves").mockResolvedValue([
+      { id: "save-id", projectId: "cut", projectName: "Latest cut", timestamp: 30 },
+      { id: "older", projectId: "archive", projectName: "Archive", timestamp: 10 },
+    ]);
+    vi.spyOn(projectManager, "getRecentProjects").mockResolvedValue([
+      { id: "cut", name: "On disk", lastOpened: 20, fileHandle: { kind: "native", path } },
+      { id: "other", name: "Browser only", lastOpened: 40 },
+    ]);
+  });
+
+  it("keeps both the autosave ID and native path for the same edit, in recency order", async () => {
+    const result = await executeTool("list_projects", {}, host);
+    expect(result.data).toEqual({ projects: [save, file, { id: "older", name: "Archive", modifiedAt: 10 }] });
+  });
+
+  it("still lists the available source if either database fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(autoSaveManager.getLatestProjectSaves).mockRejectedValueOnce(new Error("Autosaves unavailable"));
+    expect(await host.listProjects()).toEqual([file]);
+    vi.mocked(projectManager.getRecentProjects).mockRejectedValueOnce(new Error("Recents unavailable"));
+    expect(await host.listProjects()).toEqual([save, { id: "older", name: "Archive", modifiedAt: 10 }]);
+  });
 });
 
 describe("LiveEditorHost save_project_as / open_project_file", () => {

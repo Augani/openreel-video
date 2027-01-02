@@ -4,7 +4,7 @@ import { Clock, Trash2, Film } from "@/icons/lucide-compat";
 import { Button } from "@openreel/ui";
 
 import {
-  checkForRecovery,
+  autoSaveManager,
   type AutoSaveMetadata,
 } from "../../services/auto-save";
 import { useProjectStore } from "../../stores/project-store";
@@ -14,13 +14,6 @@ import { useT } from "@openreel/i18n/react";
 const isDesktop =
   typeof window !== "undefined" && window.openreel?.platform === "desktop";
 
-interface RecentProject {
-  id: string;
-  saveId: string;
-  name: string;
-  lastModified: number;
-}
-
 interface RecentProjectsProps {
   onProjectSelected?: () => void;
 }
@@ -29,8 +22,9 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
   onProjectSelected,
 }) => {
   const t = useT();
-  const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [recentProjects, setRecentProjects] = useState<AutoSaveMetadata[] | null>(
+    null,
+  );
   const [loadingProjectId, setLoadingProjectId] = useState<string | null>(null);
   const recoverFromAutoSave = useProjectStore(
     (state) => state.recoverFromAutoSave,
@@ -38,43 +32,26 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
   const { track } = useAnalytics();
 
   useEffect(() => {
-    async function loadProjects() {
-      try {
-        const saves = await checkForRecovery();
-        const projectMap = new Map<string, AutoSaveMetadata>();
-
-        for (const save of saves) {
-          if (!projectMap.has(save.projectId)) {
-            projectMap.set(save.projectId, save);
-          }
-        }
-
-        const projects: RecentProject[] = Array.from(projectMap.values())
-          .sort((a, b) => b.timestamp - a.timestamp)
-          .slice(0, 10)
-          .map((save) => ({
-            id: save.projectId,
-            saveId: save.id,
-            name: save.projectName,
-            lastModified: save.timestamp,
-          }));
-
-        setRecentProjects(projects);
-      } catch (error) {
+    let active = true;
+    void autoSaveManager.getRecentProjectSaves(10).then(
+      (saves) => {
+        if (active) setRecentProjects(saves);
+      },
+      (error) => {
         console.error("Failed to load recent projects:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadProjects();
+        if (active) setRecentProjects([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSelectProject = useCallback(
-    async (project: RecentProject) => {
-      setLoadingProjectId(project.id);
+    async (save: AutoSaveMetadata) => {
+      setLoadingProjectId(save.projectId);
       try {
-        const success = await recoverFromAutoSave(project.saveId);
+        const success = await recoverFromAutoSave(save.id);
         if (success) {
           track(AnalyticsEvents.PROJECT_OPENED, {
             source: "recent_projects",
@@ -93,7 +70,9 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
   const handleRemoveProject = useCallback(
     (projectId: string, event: React.MouseEvent) => {
       event.stopPropagation();
-      setRecentProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setRecentProjects((prev) =>
+        prev?.filter((save) => save.projectId !== projectId) ?? null,
+      );
     },
     [],
   );
@@ -113,9 +92,9 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
     return date.toLocaleDateString();
   };
 
-  if (isLoading) {
+  if (recentProjects === null) {
     return (
-      <div className="flex flex-col items-center justify-center py-20">
+      <div role="status" className="flex flex-col items-center justify-center py-20">
         <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin mb-4" />
         <span className="font-normal text-sm text-text-secondary">
           {t("Loading recent projects...")}
@@ -149,14 +128,14 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {recentProjects.map((project) => {
-          const isLoadingThis = loadingProjectId === project.id;
+        {recentProjects.map((save) => {
+          const isLoadingThis = loadingProjectId === save.projectId;
           return (
             <div
-              key={project.id}
+              key={save.projectId}
               className="group relative flex flex-col bg-background-tertiary rounded-xl border border-border hover:border-primary/40 hover:bg-background-elevated transition-all overflow-hidden"
             >
-              <Button variant="ghost" onClick={() => handleSelectProject(project)} type="button" aria-label={t("Open {name}", { name: project.name })} disabled={(isLoadingThis)} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed border-transparent bg-bg-2 hover:bg-bg-3 p-0 flex flex-col flex-1 text-left disabled:opacity-70">
+              <Button variant="ghost" onClick={() => handleSelectProject(save)} type="button" aria-label={t("Open {name}", { name: save.projectName })} disabled={(isLoadingThis)} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed border-transparent bg-bg-2 hover:bg-bg-3 p-0 flex flex-col flex-1 text-left disabled:opacity-70">
                 <div className="aspect-video w-full bg-background flex items-center justify-center border-b border-border">
                   {isLoadingThis ? (
                     <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
@@ -167,16 +146,16 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
 
                 <div className="p-3 flex-1">
                   <span className="font-medium text-sm text-text-primary truncate group-hover:text-primary transition-colors">
-                    {project.name}
+                    {save.projectName}
                   </span>
                   <div className="flex items-center gap-1.5 mt-1.5 text-xs text-text-muted">
                     <Clock size={11} />
-                    <span>{formatDate(project.lastModified)}</span>
+                    <span>{formatDate(save.timestamp)}</span>
                   </div>
                 </div>
               </Button>
 
-              <Button variant="ghost" size="icon-sm" onClick={(e) => handleRemoveProject(project.id, e)} type="button" aria-label={t("Remove from recent")} title={t("Remove from recent")} className="inline-flex shrink-0 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 absolute top-2 right-2 p-1.5 text-text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all rounded-lg bg-background/80 hover:bg-red-500/10 backdrop-blur-sm">
+              <Button variant="ghost" size="icon-sm" onClick={(e) => handleRemoveProject(save.projectId, e)} type="button" aria-label={t("Remove from recent")} title={t("Remove from recent")} className="inline-flex shrink-0 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 absolute top-2 right-2 p-1.5 text-text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all rounded-lg bg-background/80 hover:bg-red-500/10 backdrop-blur-sm">
                 {<Trash2 size={14} aria-hidden />}
               </Button>
             </div>

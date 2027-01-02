@@ -1,10 +1,15 @@
 import type { MediaItem } from "@openreel/core";
+import { thumbnailSizeFor } from "@openreel/core/media/interpretation";
+import { createThumbnailVideo, type ThumbnailBuffering } from "./thumbnail-video";
 
 export async function generateThumbnailFromBlob(
   blob: Blob,
   type: "video" | "audio" | "image",
+  signal?: AbortSignal,
+  pixelAspect = 1,
+  batch?: { releaseDecoder: () => void; buffering: ThumbnailBuffering },
 ): Promise<string | null> {
-  if (!(blob instanceof Blob)) {
+  if (signal?.aborted || !(blob instanceof Blob)) {
     return null;
   }
 
@@ -17,28 +22,41 @@ export async function generateThumbnailFromBlob(
   }
 
   return new Promise((resolve) => {
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "metadata";
+    const video = createThumbnailVideo(blob, batch?.buffering);
 
     const src = URL.createObjectURL(blob);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let cleaned = false;
+    let detached = false;
     // Detach the element before revoking so an in-flight range request is not
     // left fetching a dead blob: URL (ERR_FILE_NOT_FOUND). Runs at most once.
-    const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
-      clearTimeout(timeout);
+    const detach = () => {
+      if (detached) return;
+      detached = true;
+      video.onsuspend = video.onloadedmetadata = null;
       video.onloadeddata = video.onseeked = video.onerror = null;
       video.removeAttribute("src");
       video.load();
       video.remove();
       URL.revokeObjectURL(src);
+      batch?.releaseDecoder();
     };
 
+    let settled = false;
+    const finish = (poster: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
+      detach();
+      try {
+        resolve(poster ? URL.createObjectURL(poster) : null);
+      } catch {
+        resolve(null);
+      }
+    };
+    const cancel = () => finish(null);
+
     video.onloadeddata = () => {
+      video.onsuspend = video.onloadedmetadata = null;
       video.currentTime = 0.1;
     };
 
@@ -46,45 +64,25 @@ export async function generateThumbnailFromBlob(
       try {
         const canvas = document.createElement("canvas");
         canvas.width = Math.min(video.videoWidth, 320);
-        canvas.height = Math.min(
-          video.videoHeight,
-          (320 / video.videoWidth) * video.videoHeight,
-        );
+        canvas.height = Math.abs(pixelAspect - 1) > 1e-6
+          ? thumbnailSizeFor(video.videoWidth, video.videoHeight, pixelAspect, canvas.width).height
+          : Math.min(video.videoHeight, (320 / video.videoWidth) * video.videoHeight);
 
         const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(
-            (thumbBlob) => {
-              cleanup();
-              if (thumbBlob) {
-                resolve(URL.createObjectURL(thumbBlob));
-              } else {
-                resolve(null);
-              }
-            },
-            "image/jpeg",
-            0.7,
-          );
-        } else {
-          cleanup();
-          resolve(null);
-        }
+        if (!ctx) return cancel();
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // The canvas owns the pixels now. Keep the timeout and abort
+        // listener until encoding finishes, but let another video seek.
+        detach();
+        canvas.toBlob(finish, "image/jpeg", 0.7);
       } catch {
-        cleanup();
-        resolve(null);
+        cancel();
       }
     };
 
-    video.onerror = () => {
-      cleanup();
-      resolve(null);
-    };
-
-    timeout = setTimeout(() => {
-      cleanup();
-      resolve(null);
-    }, 5000);
+    video.onerror = cancel;
+    const timeout = setTimeout(cancel, 5000);
+    signal?.addEventListener("abort", cancel, { once: true });
 
     video.src = src;
   });
@@ -109,6 +107,7 @@ export function createMissingMediaItem(item: MediaItem): MediaItem {
 export async function restoreMediaItem(
   item: MediaItem,
   storedBlob: Blob | undefined,
+  deferPoster?: (blob: Blob) => void,
 ): Promise<MediaItem> {
   const blob =
     storedBlob instanceof Blob
@@ -123,7 +122,14 @@ export async function restoreMediaItem(
 
   let thumbnailUrl = item.thumbnailUrl;
 
-  if (!thumbnailUrl || thumbnailUrl.startsWith("blob:")) {
+  // Recover the edit before decoding posters. Interpreted footage gets
+  // its poster from the same pass that builds the display-aspect filmstrip.
+  const missing = !thumbnailUrl || thumbnailUrl.startsWith("blob:");
+  const deferred = missing && deferPoster && item.type === "video";
+  if (deferred) {
+    deferPoster(blob);
+    thumbnailUrl = null;
+  } else if (missing) {
     try {
       thumbnailUrl = await generateThumbnailFromBlob(blob, item.type);
     } catch (error) {
@@ -135,9 +141,9 @@ export async function restoreMediaItem(
     }
   }
 
-  // A regenerated thumbnail is square: the old marker no longer describes it.
+  // The old pixel aspect only describes the original, persisted thumbnail.
   const { thumbnailPixelAspect: _marker, ...rest } = item;
-  const regenerated = thumbnailUrl !== item.thumbnailUrl;
+  const regenerated = deferred || thumbnailUrl !== item.thumbnailUrl;
   return {
     ...(regenerated ? rest : item),
     fileHandle: null,

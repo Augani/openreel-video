@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
+import { IDBCursor, IDBDatabase, IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
 import type { Project } from "@openreel/core";
 import {
   AutoSaveManager,
@@ -78,6 +78,170 @@ describe("persistent autosave history", () => {
     expect((await summary.loadOlder(0, 50))[0].projectName).toBe("Archive");
     await tab.clearProjectSaves("old");
     expect(await summary.loadOlder(0, 50)).toEqual([]);
+  });
+
+  it("stops reading history once the requested distinct projects are known", async () => {
+    const tab = openTab();
+    expect(await tab.getRecentProjectSaves(10)).toEqual([]);
+    for (let n = 0; n < 20; n++) {
+      for (const version of ["Draft", "Final"]) {
+        await tab.forceSave({ ...project(`${version} ${n}`), id: "project-" + n });
+      }
+    }
+
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexed = vi.spyOn(IDBIndex.prototype, "getAll");
+    const values = vi.spyOn(IDBIndex.prototype, "openCursor");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const steps = vi.spyOn(IDBCursor.prototype, "continue");
+    const recent = await tab.getRecentProjectSaves(10);
+    expect(recent.map(s => s.projectName)).toEqual(
+      Array.from({ length: 10 }, (_, i) => "Final " + (19 - i)),
+    );
+    expect(recent[0]).not.toHaveProperty("data");
+    expect(all).not.toHaveBeenCalled();
+    expect(indexed).not.toHaveBeenCalled();
+    expect(values).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(steps.mock.calls.length).toBeLessThanOrEqual(20);
+    expect((await tab.recover(recent[9].id))?.name).toBe("Final 10");
+  });
+
+  it("skips the timestamp scan when each project has only one save", async () => {
+    const tab = openTab();
+    await tab.forceSave(project("Older"));
+    await tab.forceSave({ ...project("Newer"), id: "a-different-project" });
+    const index = vi.spyOn(IDBObjectStore.prototype, "index");
+    const saves = await tab.getLatestProjectSaves();
+    expect(saves.map(s => s.projectName)).toEqual(["Newer", "Older"]);
+    expect(index).not.toHaveBeenCalledWith("timestamp");
+  });
+
+  it("lists all projects with one snapshot read each and returns usable save IDs after rotation", async () => {
+    const tab = openTab();
+    expect(await tab.getLatestProjectSaves()).toEqual([]);
+    for (let n = 0; n < 13; ++n) {
+      for (const cut of ["Assembly", "Rough", "Final"]) {
+        await tab.forceSave({ ...project(`${cut} ${n}`), id: "p" + n });
+      }
+    }
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexed = vi.spyOn(IDBIndex.prototype, "getAll");
+    const values = vi.spyOn(IDBIndex.prototype, "openCursor");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const transactions = vi.spyOn(IDBDatabase.prototype, "transaction");
+    const saves = await tab.getLatestProjectSaves();
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(transactions).toHaveBeenCalledWith("autosaves", "readonly");
+    expect(saves.map(s => s.projectName)).toEqual(
+      Array.from({ length: 13 }, (_, i) => "Final " + (12 - i)),
+    );
+    expect(saves[0]).toEqual({
+      id: "p12-slot-2", projectId: "p12", projectName: "Final 12", timestamp: expect.any(Number),
+    });
+    expect(read).toHaveBeenCalledTimes(13);
+    expect(all).not.toHaveBeenCalled();
+    expect(indexed).not.toHaveBeenCalled();
+    expect(values).not.toHaveBeenCalled();
+    expect((await tab.recover(saves[12].id))?.name).toBe("Final 0");
+
+    const other = openTab();
+    await other.forceSave({ ...project("Revised"), id: "p0" });
+    await other.clearProjectSaves("p12");
+    const revised = await tab.getLatestProjectSaves();
+    expect(revised).toHaveLength(12);
+    expect(revised[0].id).toBe("p0-slot-0");
+    expect((await tab.recover(revised[0].id))?.name).toBe("Revised");
+  });
+
+  it("rejects an interrupted catalog read and retries with a fresh transaction", async () => {
+    const tab = openTab();
+    await tab.forceSave(project("First"));
+    await tab.forceSave({ ...project("Second"), id: "second" });
+    const get = IDBObjectStore.prototype.get;
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementationOnce(function (this: IDBObjectStore, key) {
+      const request = get.call(this, key);
+      queueMicrotask(() => this.transaction.abort());
+      return request;
+    });
+    await expect(tab.getLatestProjectSaves()).rejects.toThrow();
+    expect((await tab.getLatestProjectSaves()).map(s => s.projectName)).toEqual(["Second", "First"]);
+  });
+
+  it("pages other projects without reading the current project, duplicates or the lookahead", async () => {
+    const tab = openTab();
+    for (let n = 0; n < 22; n++) {
+      for (const version of ["Draft", "Cut", "Final"]) {
+        await tab.forceSave({ ...project(`${version} ${n}`), id: "p" + n });
+      }
+    }
+    const all = vi.spyOn(IDBObjectStore.prototype, "getAll");
+    const indexed = vi.spyOn(IDBIndex.prototype, "getAll");
+    const read = vi.spyOn(IDBObjectStore.prototype, "get");
+    const steps = vi.spyOn(IDBCursor.prototype, "continue");
+    const excluded = ["p21"];
+    const first = await tab.getOtherRecentProjects(10, excluded);
+    expect(first.hasMore).toBe(true);
+    expect(first.saves.map(s => s.projectName)).toEqual(
+      Array.from({ length: 10 }, (_, i) => "Final " + (20 - i)),
+    );
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(steps.mock.calls.length).toBeLessThanOrEqual(34);
+    expect(first.saves[0]).not.toHaveProperty("data");
+
+    // Another window removes an unseen project and rotates an existing slot.
+    const other = openTab();
+    await other.initialize();
+    await other.clearProjectSaves("p8");
+    await other.forceSave({ ...project("Revised 19"), id: "p19" });
+    read.mockClear();
+    steps.mockClear();
+    const second = await tab.getOtherRecentProjects(10, [...excluded, ...first.saves.map(s => s.projectId)]);
+    expect(second.hasMore).toBe(false);
+    expect(steps.mock.calls.length).toBeLessThanOrEqual(30);
+    expect(second.saves.map(s => s.projectId)).toEqual(["p10", "p9", "p7", "p6", "p5", "p4", "p3", "p2", "p1", "p0"]);
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(all).not.toHaveBeenCalled();
+    expect(indexed).not.toHaveBeenCalled();
+    expect((await tab.recover(second.saves[9].id))?.name).toBe("Final 0");
+    expect((await tab.getOtherRecentProjects(1, excluded)).saves[0].projectName).toBe("Revised 19");
+  });
+
+  it("keeps primary-key order across ties and fills spare places with undated saves", async () => {
+    const tab = openTab();
+    await tab.initialize();
+    const db = (tab as unknown as { db: IDBDatabase }).db;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("autosaves", "readwrite");
+      const store = tx.objectStore("autosaves");
+      const slot = { slot: 0, data: "{}", timestamp: 42 };
+      store.put({ ...slot, id: "z", projectId: "last", projectName: "Last" });
+      store.put({ ...slot, id: "a", projectId: "tie", projectName: "First" });
+      store.put({ ...slot, id: "b", projectId: "tie", projectName: "Other version" });
+      store.put({ ...slot, id: "c", projectId: "new", projectName: "Newest", timestamp: 43 });
+      store.put({ id: "aa", projectId: "new", projectName: "Undated", slot: 1, data: "{}" });
+      store.put({ id: "old", projectId: "old", projectName: "Archive", slot: 0, data: "{}" });
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+
+    expect((await tab.getLatestProjectSaves()).map(s => s.id)).toEqual(["c", "a", "z", "old"]);
+    expect((await tab.getRecentProjectSaves(2)).map(s => s.id)).toEqual(["c", "a"]);
+    expect((await tab.getRecentProjectSaves(10)).map(s => s.id)).toEqual(["c", "a", "z", "old"]);
+    const first = await tab.getOtherRecentProjects(1, ["new"]);
+    expect(first.saves.map(s => s.id)).toEqual(["a"]);
+    expect(first.hasMore).toBe(true);
+    const second = await tab.getOtherRecentProjects(1, ["new", "tie"]);
+    expect(second.saves.map(s => s.id)).toEqual(["z"]);
+    expect(second.hasMore).toBe(true);
+    const last = await tab.getOtherRecentProjects(1, ["new", "tie", "last"]);
+    expect(last.saves.map(s => s.id)).toEqual(["old"]);
+    expect(last.hasMore).toBe(false);
+    expect(await tab.getOtherRecentProjects(1, ["new", "tie", "last", "old"]))
+      .toEqual({ saves: [], hasMore: false });
+    await tab.clearProjectSaves("new");
+    expect((await tab.getRecentProjectSaves(1)).map(s => s.id)).toEqual(["a"]);
+    expect(await tab.getRecentProjectSaves(0)).toEqual([]);
   });
 
   it("uses the project index to check a single project's history", async () => {

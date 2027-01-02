@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem, Project } from "@openreel/core";
 import { createEmptyProject } from "../stores/project/project-helpers";
 import {
@@ -40,6 +40,8 @@ describe("thumbnail refresh resilience", () => {
     vi.useRealTimers();
   });
 
+  afterEach(() => { vi.useRealTimers(); });
+
   it("retries a failed regeneration after the backoff", async () => {
     vi.useFakeTimers();
     const h = harness([video()]);
@@ -64,6 +66,59 @@ describe("thumbnail refresh resilience", () => {
     await refreshStaleThumbnails(h.handle, b);
     expect(b.generateThumbnailsForMedia).toHaveBeenCalledTimes(2);
     expect(h.item().thumbnailUrl).toBe(`new-${4 / 3}`);
+  });
+
+  it("shares the decoder limit when publishing a strip triggers the media subscription again", async () => {
+    vi.useFakeTimers();
+    const items = Array.from({ length: 12 }, (_, i) => video({ id: String(i) }));
+    const h = harness(items);
+    let active = 0, peak = 0;
+    const generateThumbnailsForMedia = vi.fn(async (_source: Blob) => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      active--;
+      return [{ timestamp: 0, dataUrl: "ready" }];
+    });
+    const b = { generateThumbnailsForMedia };
+    const set = h.handle.setProject;
+    h.handle.setProject = vi.fn(project => {
+      set(project);
+      void refreshStaleThumbnails(h.handle, b);
+    });
+    const done = refreshStaleThumbnails(h.handle, b);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(peak).toBe(THUMBNAIL_CONCURRENCY);
+    expect(generateThumbnailsForMedia).toHaveBeenCalledTimes(items.length);
+    expect(new Set(generateThumbnailsForMedia.mock.calls.map(args => args[0]))).toEqual(new Set(items.map(m => m.blob)));
+    expect(h.handle.getProject().mediaLibrary.items.every(item => item.thumbnailUrl === "ready")).toBe(true);
+    expect(vi.mocked(h.handle.setProject).mock.calls.length).toBeLessThan(items.length);
+  });
+
+  it("drops removed work and processes a relink that arrives while both decoders are busy", async () => {
+    vi.useFakeTimers();
+    const [first, second, removed] = ["a", "b", "c"].map(id => video({ id }));
+    const replacement = video({ id: first.id, name: "Relinked" });
+    const h = harness([first, second, removed]);
+    const seen: Blob[] = [];
+    const b = {
+      generateThumbnailsForMedia: async (source: Blob) => {
+        seen.push(source);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        return [{ timestamp: 0, dataUrl: source === replacement.blob ? "current" : "old" }];
+      },
+    };
+    const pending = refreshStaleThumbnails(h.handle, b);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual([first.blob, second.blob]);
+    const edit = { ...h.handle.getProject(), name: "Edited", mediaLibrary: { items: [replacement, second] } };
+    h.handle.setProject(edit);
+    const relink = refreshStaleThumbnails(h.handle, b);
+    await vi.runAllTimersAsync();
+    await Promise.all([pending, relink]);
+    expect(seen).toEqual([first.blob, second.blob, replacement.blob]);
+    expect(h.handle.getProject().name).toBe("Edited");
+    expect(h.item()).toMatchObject({ name: "Relinked", thumbnailUrl: "current", thumbnailPixelAspect: 4 / 3 });
   });
 
   it("never runs more than the concurrency limit at once", async () => {

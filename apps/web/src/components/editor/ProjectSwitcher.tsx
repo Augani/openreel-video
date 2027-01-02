@@ -27,12 +27,6 @@ import {
   FileVideo,
 } from "@/icons/lucide-compat";
 
-
-
-
-
-
-
 import { useProjectStore } from "../../stores/project-store";
 import {
   autoSaveManager,
@@ -60,40 +54,144 @@ function formatTimeAgo(timestamp: number): string {
   return translateNow("{days}d ago", { days });
 }
 
+interface ProjectActionProps {
+  isLoading: boolean;
+  handleSwitchProject: (saveId: string) => void;
+}
+
+const RecentProjectButton = React.memo(function RecentProjectButton({
+  save, isLoading, handleSwitchProject,
+}: ProjectActionProps & { save: AutoSaveMetadata }) {
+  const t = useT();
+  return (
+    <Button
+      variant="ghost"
+      onClick={() => handleSwitchProject(save.id)}
+      type="button"
+      aria-label={t("Open {projectName}", { projectName: save.projectName })}
+      disabled={isLoading}
+      className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent p-3 group flex w-full items-center gap-3 text-left hover:bg-background-secondary"
+    >
+      <div className="p-1.5 bg-background-tertiary rounded-md text-text-muted group-hover:text-text-secondary transition-colors">
+        <FolderOpen className="w-4 h-4" />
+      </div>
+      <div className="flex-1 min-w-0 space-y-0.5">
+        <span className="text-fg block truncate text-sm font-medium group-hover:text-primary">
+          {save.projectName}
+        </span>
+        <span className="text-fg-2 font-normal block text-xs leading-4">
+          {formatTimeAgo(save.timestamp)}
+        </span>
+      </div>
+    </Button>
+  );
+});
+
+function RecentProjectList({
+  projectId, isLoading, handleSwitchProject,
+}: ProjectActionProps & { projectId: string }) {
+  const t = useT();
+  const [otherProjects, setOtherProjects] = useState<AutoSaveMetadata[]>([]);
+  const [status, setStatus] = useState<"initial" | "loading" | "more" | "done" | "error">("initial");
+  const list = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const focusIndex = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (status !== "initial" && status !== "loading") return;
+    let active = true;
+    const exclude = [projectId, ...otherProjects.map(save => save.projectId)];
+    void autoSaveManager.getOtherRecentProjects(10, exclude).then(
+      ({ saves, hasMore }) => {
+        if (!active) return;
+        if (more.current && more.current === document.activeElement) {
+          focusIndex.current = saves.length ? otherProjects.length : otherProjects.length - 1;
+        }
+        setOtherProjects([...otherProjects, ...saves]);
+        setStatus(hasMore ? "more" : "done");
+      },
+      (err) => {
+        if (!active) return;
+        console.warn("[ProjectSwitcher] Failed to load saved projects:", err);
+        setStatus("error");
+      },
+    );
+    return () => { active = false; };
+  }, [status, projectId, otherProjects]);
+
+  // Keyboard users can request another page without scrolling. Resume at
+  // the first new project, even when the More button has disappeared.
+  useEffect(() => {
+    if (focusIndex.current === null) return;
+    const buttons = list.current?.querySelectorAll("button");
+    buttons?.[focusIndex.current]?.focus();
+    focusIndex.current = null;
+  }, [otherProjects]);
+
+  if (status === "initial") {
+    return <span role="status" className="sr-only">{t("Loading recent projects...")}</span>;
+  }
+  if (!otherProjects.length && status === "done") return null;
+  return (
+    <>
+      <div className="px-3 py-2 border-t border-border">
+        <div className="flex items-center gap-2">
+          <Clock className="w-3 h-3" />
+          <span className="text-fg-2 text-xs font-medium uppercase tracking-wider">
+            {t("Recent Projects")}
+          </span>
+        </div>
+      </div>
+      <div
+        ref={list}
+        role="group"
+        aria-label={t("Recent Projects")}
+        aria-busy={status === "loading"}
+        className="max-h-64 overflow-y-auto px-2 pb-2"
+        onScroll={({ currentTarget }) => {
+          const { scrollTop, clientHeight, scrollHeight } = currentTarget;
+          if (!isLoading && status === "more" && scrollTop > 0 && scrollHeight - scrollTop - clientHeight < 100) {
+            setStatus("loading");
+          }
+        }}
+      >
+        {otherProjects.map((save) => (
+          <RecentProjectButton
+            key={save.id}
+            save={save}
+            isLoading={isLoading}
+            handleSwitchProject={handleSwitchProject}
+          />
+        ))}
+        {status !== "done" && (
+          <Button
+            ref={more}
+            variant="ghost"
+            type="button"
+            className="w-full text-xs"
+            disabled={isLoading}
+            aria-disabled={status === "loading"}
+            onClick={() => setStatus("loading")}
+          >
+            {status === "loading" ? <span role="status">{t("Loading recent projects...")}</span>
+              : status === "error" ? t("Retry") : t("More")}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?: React.ReactNode }> = ({ trigger, menuContent }) => {
   const t = useT();
   const { project, createNewProject, recoverFromAutoSave, renameProject } = useProjectStore();
   const [isOpen, setIsOpen] = useState(false);
-  const [savedProjects, setSavedProjects] = useState<AutoSaveMetadata[]>([]);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(project.name);
   const [isLoading, setIsLoading] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const replacing = useRef(false);
-
-  useEffect(() => {
-    const loadSavedProjects = async () => {
-      try {
-        await autoSaveManager.initialize();
-        const saves = await autoSaveManager.checkForRecovery();
-        const uniqueProjects = saves.reduce((acc, save) => {
-          const existing = acc.find((s) => s.projectId === save.projectId);
-          if (!existing || save.timestamp > existing.timestamp) {
-            return [...acc.filter((s) => s.projectId !== save.projectId), save];
-          }
-          return acc;
-        }, [] as AutoSaveMetadata[]);
-        setSavedProjects(uniqueProjects.sort((a, b) => b.timestamp - a.timestamp));
-      } catch (err) {
-        console.warn("[ProjectSwitcher] Failed to load saved projects:", err);
-      }
-    };
-
-    if (isOpen) {
-      loadSavedProjects();
-    }
-  }, [isOpen]);
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -158,8 +256,6 @@ export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?
     },
     [recoverFromAutoSave]
   );
-
-  const otherProjects = savedProjects.filter((s) => s.projectId !== project.id);
 
   return (
     <div className="relative min-w-0 max-w-full">
@@ -309,42 +405,13 @@ export const ProjectSwitcher: React.FC<{ trigger?: React.ReactNode; menuContent?
                 </Button>
               </div>
 
-              {otherProjects.length > 0 && (
-                <>
-                  <div className="px-3 py-2 border-t border-border">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3 h-3" />
-                      <span className="text-fg-2 text-xs font-medium uppercase tracking-wider">
-                        {t("Recent Projects")}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto px-2 pb-2">
-                    {otherProjects.map((save) => (
-                      <Button
-                        variant="ghost"
-                        key={save.id}
-                        onClick={() => handleSwitchProject(save.id)}
-                        type="button"
-                        aria-label={t("Open {projectName}", { projectName: save.projectName })}
-                        disabled={isLoading}
-                        className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent p-3 group flex w-full items-center gap-3 text-left hover:bg-background-secondary"
-                      >
-                        <div className="p-1.5 bg-background-tertiary rounded-md text-text-muted group-hover:text-text-secondary transition-colors">
-                          <FolderOpen className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <span className="text-fg block truncate text-sm font-medium group-hover:text-primary">
-                            {save.projectName}
-                          </span>
-                          <span className="text-fg-2 font-normal block text-xs leading-4">
-                            {formatTimeAgo(save.timestamp)}
-                          </span>
-                        </div>
-                      </Button>
-                    ))}
-                  </div>
-                </>
+              {isOpen && (
+                <RecentProjectList
+                  key={project.id}
+                  projectId={project.id}
+                  isLoading={isLoading}
+                  handleSwitchProject={handleSwitchProject}
+                />
               )}
               {menuContent && (
                 <div className="border-t border-border p-2">{menuContent}</div>
