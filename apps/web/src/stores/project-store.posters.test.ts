@@ -58,6 +58,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.restoreAllMocks();
   if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
@@ -130,7 +131,9 @@ describe("video posters after autosave recovery", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(strips).toHaveBeenCalledOnce();
     expect(decode).toHaveBeenCalledOnce();
-    expect(decode).toHaveBeenCalledWith(current().mediaLibrary.items[0].blob, "video", expect.any(AbortSignal), 4 / 3);
+    expect(decode).toHaveBeenCalledWith(
+      current().mediaLibrary.items[0].blob, "video", expect.any(AbortSignal), 4 / 3, expect.objectContaining({ releaseDecoder: expect.any(Function) }),
+    );
     expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("blob:fallback");
     expect(current().mediaLibrary.items[0].thumbnailPixelAspect).toBeUndefined();
 
@@ -166,6 +169,79 @@ describe("video posters after autosave recovery", () => {
     ]);
   });
 
+  it("does not wait for idle time when one pair of decoders can cover the entire bin", async () => {
+    vi.stubGlobal("requestIdleCallback", vi.fn());
+    decode.mockResolvedValue("blob:ready");
+    await expect(recover(2)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current().mediaLibrary.items.map(item => item.thumbnailUrl)).toEqual(["blob:ready", "blob:ready"]);
+  });
+
+  it("gives the editor idle time but shows the first poster without a second batch delay", async () => {
+    vi.stubGlobal("requestIdleCallback", (callback: () => void, options: { timeout: number }) =>
+      setTimeout(callback, options.timeout));
+    let finish!: (url: string) => void;
+    decode.mockResolvedValueOnce("blob:first")
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(null);
+
+    await expect(recover(3)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(decode).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(current().mediaLibrary.items.map(item => item.thumbnailUrl)).toEqual(["blob:first", null, null]);
+    finish("blob:second");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current().mediaLibrary.items[1].thumbnailUrl).toBe("blob:second");
+  });
+
+  it("limits overlapping seeks and JPEGs and pauses updates during scrubbing", async () => {
+    const jobs: { release: () => void; finish: () => void }[] = [];
+    decode.mockImplementation((_blob, _type, _signal, _aspect, batch) => new Promise(resolve => {
+      const id = jobs.length;
+      jobs.push({ release: batch!.releaseDecoder, finish: () => resolve("blob:" + id) });
+    }));
+    await expect(recover(7)).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jobs).toHaveLength(2);
+
+    // Hold further seeks until the first poster is ready.
+    jobs[0].release();
+    jobs[1].release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jobs).toHaveLength(2);
+    jobs[0].finish();
+    jobs[1].finish();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(jobs).toHaveLength(4);
+
+    // After that, at most four jobs may await JPEG callbacks.
+    jobs[2].release();
+    jobs[2].release(); // Cleanup must not release another decoder.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(jobs).toHaveLength(5);
+    jobs[3].release();
+    jobs[4].release();
+    await vi.advanceTimersByTimeAsync(0);
+    jobs[5].release();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(jobs).toHaveLength(6);
+
+    useTimelineStore.setState({ isScrubbing: true });
+    for (const job of jobs.slice(2).reverse()) job.finish();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(jobs).toHaveLength(6);
+    expect(current().mediaLibrary.items.slice(2).every(item => !item.thumbnailUrl)).toBe(true);
+
+    useTimelineStore.setState({ isScrubbing: false });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(jobs).toHaveLength(7);
+    jobs[6].finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current().mediaLibrary.items.map(item => item.thumbnailUrl))
+      .toEqual(Array.from({ length: 7 }, (_, i) => "blob:" + i));
+  });
+
   it("uses the latest aspect when the editor resets a pending interpretation", async () => {
     let finish!: () => void;
     const strips = vi.spyOn(getMediaBridge(), "generateThumbnailsForMedia").mockImplementation(() =>
@@ -180,7 +256,8 @@ describe("video posters after autosave recovery", () => {
     finish();
     await vi.advanceTimersByTimeAsync(300);
     expect(strips).toHaveBeenCalledOnce();
-    expect(decode).toHaveBeenCalledWith(item.blob, "video", expect.any(AbortSignal), 1);
+    expect(decode).toHaveBeenCalledWith(item.blob, "video", expect.any(AbortSignal), 1,
+      expect.objectContaining({ releaseDecoder: expect.any(Function) }));
     expect(current().mediaLibrary.items[0].thumbnailUrl).toBe("blob:square");
     expect(current().mediaLibrary.items[0].filmstripThumbnails).toBeUndefined();
   });

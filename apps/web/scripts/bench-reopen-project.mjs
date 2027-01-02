@@ -5,7 +5,7 @@
  * --desktop needs two OPENREEL_DESKTOP=1 builds and apps/desktop/dist (pnpm exec tsup there).
  */
 /* global console, indexedDB, document, performance, window, localStorage, requestAnimationFrame, URL, File */
-/* global CanvasRenderingContext2D, HTMLCanvasElement, Image */
+/* global CanvasRenderingContext2D, HTMLCanvasElement, Image, crypto */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -76,6 +76,10 @@ try {
   for (const { samples } of targets) {
     for (const sample of samples) {
       assert.deepEqual(sample.size, size);
+      if (sample.missingPosters) assert(useWebKit && samples === targets[0].samples, "Missing posters");
+      else if (!anamorphic) {
+        assert.equal(sample.posterHash, targets[1].samples[0].posterHash);
+      }
       if (anamorphic) {
         // Older WebKit builds could return a black first JPEG. Compare the
         // other nine independently and require the second build to fix it.
@@ -285,14 +289,29 @@ async function measure(page, fixture, count, recovery) {
       // data URLs directly. The next navigation resets both probes.
       const create = URL.createObjectURL;
       let posters = 0, active = 0;
-      const sources = new Map();
+      const sources = new Map(), jpegs = [];
       URL.createObjectURL = function(blob) {
         const url = create.call(this, blob);
         if (anamorphic && blob.type?.startsWith("video/")) sources.set(url, blob);
-        if (blob.type === "image/jpeg" && ++posters === count && !anamorphic) state.posters = elapsed();
+        if (blob.type === "image/jpeg") {
+          if (!anamorphic) jpegs.push(blob);
+          if (++posters === count && !anamorphic) state.posters = elapsed();
+        }
         return url;
       };
-      if (anamorphic) {
+      if (!anamorphic) {
+        // Each take has identical bytes. Check every JPEG after timing
+        // so a blank or different frame cannot look like a faster poster.
+        window.inspectPosters = async () => {
+          const hashes = new Set();
+          for (const blob of jpegs) {
+            const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+            hashes.add(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(""));
+          }
+          const image = document.querySelector('[aria-label^="Select media "] img');
+          return { hashes: [...hashes], total: jpegs.length, colored: hasPattern(image) };
+        };
+      } else {
         // Count one 10-frame strip per distinct file. Also record repeated
         // strips and how many overlap between their first and last JPEG.
         window.inspectStrip = async () => {
@@ -380,7 +399,7 @@ async function measure(page, fixture, count, recovery) {
       requestAnimationFrame(check);
     }, { capture: true, once: true });
   }, { clip: fixture.clip, marker: fixture.marker, count, useWebKit, anamorphic });
-  const cdp = anamorphic && !useWebKit && !useFirefox ? await page.context().newCDPSession(page) : null;
+  const cdp = !useWebKit && !useFirefox ? await page.context().newCDPSession(page) : null;
   if (cdp) await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   const cpu = async () => (await cdp.send("Performance.getMetrics")).metrics.find(m => m.name === "TaskDuration").value;
   const start = cdp ? await cpu() : 0;
@@ -399,6 +418,12 @@ async function measure(page, fixture, count, recovery) {
     sample.blankPoster = blankPoster;
     sample.posterHash = createHash("sha256").update(strip[0]).digest("hex");
     sample.tailHash = createHash("sha256").update(strip.slice(1).join("")).digest("hex");
+  } else if (!sample.missingPosters) {
+    const { hashes, total, colored } = await page.evaluate(() => window.inspectPosters());
+    assert.equal(total, count);
+    assert.equal(hashes.length, 1, "Different posters from identical files");
+    assert(colored, "Blank poster");
+    sample.posterHash = hashes[0];
   }
   return sample;
 }

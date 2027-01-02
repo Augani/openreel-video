@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem } from "@openreel/core";
+import { createThumbnailVideo } from "./thumbnail-video";
 import {
   createMissingMediaItem,
   generateThumbnailFromBlob,
@@ -51,6 +52,7 @@ function mediaItem(overrides: Partial<MediaItem> = {}): MediaItem {
 
 describe("media recovery", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     Reflect.deleteProperty(URL, "createObjectURL");
     Reflect.deleteProperty(URL, "revokeObjectURL");
@@ -158,6 +160,28 @@ describe("media recovery", () => {
     expect(video.onloadedmetadata).toBeNull();
   });
 
+  it("reuses a buffering hint only for small videos in the same batch", () => {
+    const small = new Blob(["clip"]);
+    const large = new Blob(["clip"]);
+    Object.defineProperty(large, "size", { value: 8 * 1024 * 1024 + 1 });
+    const batch = { preloadSmallFiles: false };
+    const stallAtMetadata = (video: HTMLVideoElement) => {
+      Object.defineProperties(video, {
+        readyState: { value: video.HAVE_METADATA },
+        networkState: { value: video.NETWORK_IDLE },
+      });
+      video.dispatchEvent(new Event("suspend"));
+      expect(video.preload).toBe("auto");
+    };
+    stallAtMetadata(createThumbnailVideo(large, batch));
+    const first = createThumbnailVideo(small, batch);
+    expect(first.preload).toBe("metadata");
+    stallAtMetadata(first);
+    expect(createThumbnailVideo(small, batch).preload).toBe("auto");
+    expect(createThumbnailVideo(large, batch).preload).toBe("metadata");
+    expect(createThumbnailVideo(small, { preloadSmallFiles: false }).preload).toBe("metadata");
+  });
+
   it.each([[1, 240], [4 / 3, 180]])("draws recovery posters with pixel aspect %s", async (aspect, height) => {
     mockCreateObjectURL();
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
@@ -174,7 +198,7 @@ describe("media recovery", () => {
     expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 320, height);
   });
 
-  it("detaches an aborted decoder and ignores a late JPEG callback", async () => {
+  function capturePoster() {
     const create = mockCreateObjectURL(() => "blob:decoder");
     const revoke = vi.fn();
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
@@ -184,20 +208,40 @@ describe("media recovery", () => {
     const encode = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {});
     const controller = new AbortController();
     const file = new Blob(["test"], { type: "video/mp4" });
-    const result = generateThumbnailFromBlob(file, "video", controller.signal);
+    const release = vi.fn();
+    const result = generateThumbnailFromBlob(file, "video", controller.signal, 1, {
+      releaseDecoder: release, buffering: { preloadSmallFiles: false },
+    });
     const video = elements.mock.results[0].value as HTMLVideoElement;
     video.dispatchEvent(new Event("seeked"));
     expect(encode).toHaveBeenCalledOnce();
+    return { create, revoke, release, result, file, video, controller, finish: encode.mock.calls[0][0] };
+  }
 
-    controller.abort();
-    await expect(result).resolves.toBeNull();
+  it.each(["abort", "timeout"])("releases the decoder before encoding and ignores a late JPEG after %s", async end => {
+    vi.useFakeTimers();
+    const { create, revoke, release, result, file, video, controller, finish } = capturePoster();
+    expect(release).toHaveBeenCalledOnce();
     expect(video.hasAttribute("src")).toBe(false);
+    if (end === "abort") controller.abort();
+    else await vi.advanceTimersByTimeAsync(5000);
+    await expect(result).resolves.toBeNull();
+    controller.abort();
+    expect(release).toHaveBeenCalledOnce();
     expect(video.onseeked).toBeNull();
     expect(revoke).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith("blob:decoder");
-    encode.mock.calls[0][0](new Blob(["late JPEG"]));
+    finish(new Blob(["late JPEG"]));
     await expect(generateThumbnailFromBlob(file, "video", controller.signal)).resolves.toBeNull();
     expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("settles a failed JPEG URL even after the video has been released", async () => {
+    const { create, release, result, finish } = capturePoster();
+    create.mockImplementationOnce(() => { throw new Error("Cannot allocate a URL"); });
+    finish(new Blob(["jpeg"]));
+    await expect(result).resolves.toBeNull();
+    expect(release).toHaveBeenCalledOnce();
   });
 
   it("rejects non-Blob input at the thumbnail boundary", async () => {

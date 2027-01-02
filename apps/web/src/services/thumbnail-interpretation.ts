@@ -99,7 +99,6 @@ async function refreshPass(handle: ProjectHandle, bridge: ThumbnailRegenerator, 
   await runThumbnailQueue(queue, {
     cancelled: () => handle.getProject().id !== projectId || sessionOf(handle) !== session,
     busy: () => handle.busy?.() ?? false,
-    showFirstImmediately: true,
     async decode(item) {
       const { blob } = item;
       if (!blob) return false;

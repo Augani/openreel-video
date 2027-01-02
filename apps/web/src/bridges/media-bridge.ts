@@ -17,10 +17,6 @@ const CODEC_UNSUPPORTED_PREFIX = "This browser cannot decode this video's codec"
 // Matches core's PRO_MEDIA_PROXY_PREFIX (pro media converted to a browser proxy).
 const PRO_MEDIA_PROXY_PREFIX = "Pro media proxy:";
 
-// Allow eager buffering for short local files. With two filmstrip workers
-// this limits the combined size of sources opted in up front to 16 MiB.
-const FILMSTRIP_PRELOAD_BYTES = 8 * 1024 * 1024;
-
 class ImportTaskFailure extends Error {
   constructor(readonly result: MediaBridgeImportResult) {
     super(result.error ?? "Import failed");
@@ -71,8 +67,7 @@ export class MediaBridge {
     }
 
     const url = URL.createObjectURL(file);
-    const video = createThumbnailVideo();
-    if (file.size <= FILMSTRIP_PRELOAD_BYTES) video.preload = "auto";
+    const video = createThumbnailVideo(file, { preloadSmallFiles: true });
     video.src = url;
 
     const cleanup = () => {

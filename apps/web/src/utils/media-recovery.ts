@@ -1,12 +1,13 @@
 import type { MediaItem } from "@openreel/core";
 import { thumbnailSizeFor } from "@openreel/core/media/interpretation";
-import { createThumbnailVideo } from "./thumbnail-video";
+import { createThumbnailVideo, type ThumbnailBuffering } from "./thumbnail-video";
 
 export async function generateThumbnailFromBlob(
   blob: Blob,
   type: "video" | "audio" | "image",
   signal?: AbortSignal,
   pixelAspect = 1,
+  batch?: { releaseDecoder: () => void; buffering: ThumbnailBuffering },
 ): Promise<string | null> {
   if (signal?.aborted || !(blob instanceof Blob)) {
     return null;
@@ -21,29 +22,38 @@ export async function generateThumbnailFromBlob(
   }
 
   return new Promise((resolve) => {
-    const video = createThumbnailVideo();
+    const video = createThumbnailVideo(blob, batch?.buffering);
 
     const src = URL.createObjectURL(blob);
-    let cleaned = false;
+    let detached = false;
     // Detach the element before revoking so an in-flight range request is not
     // left fetching a dead blob: URL (ERR_FILE_NOT_FOUND). Runs at most once.
-    const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
-      clearTimeout(timeout);
-      signal?.removeEventListener("abort", cancel);
+    const detach = () => {
+      if (detached) return;
+      detached = true;
       video.onsuspend = video.onloadedmetadata = null;
       video.onloadeddata = video.onseeked = video.onerror = null;
       video.removeAttribute("src");
       video.load();
       video.remove();
       URL.revokeObjectURL(src);
+      batch?.releaseDecoder();
     };
 
-    const cancel = () => {
-      cleanup();
-      resolve(null);
+    let settled = false;
+    const finish = (poster: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
+      detach();
+      try {
+        resolve(poster ? URL.createObjectURL(poster) : null);
+      } catch {
+        resolve(null);
+      }
     };
+    const cancel = () => finish(null);
 
     video.onloadeddata = () => {
       video.onsuspend = video.onloadedmetadata = null;
@@ -59,29 +69,14 @@ export async function generateThumbnailFromBlob(
           : Math.min(video.videoHeight, (320 / video.videoWidth) * video.videoHeight);
 
         const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(
-            (thumbBlob) => {
-              // JPEG encoding may finish after cancellation or timeout.
-              if (cleaned) return;
-              cleanup();
-              if (thumbBlob) {
-                resolve(URL.createObjectURL(thumbBlob));
-              } else {
-                resolve(null);
-              }
-            },
-            "image/jpeg",
-            0.7,
-          );
-        } else {
-          cleanup();
-          resolve(null);
-        }
+        if (!ctx) return cancel();
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // The canvas owns the pixels now. Keep the timeout and abort
+        // listener until encoding finishes, but let another video seek.
+        detach();
+        canvas.toBlob(finish, "image/jpeg", 0.7);
       } catch {
-        cleanup();
-        resolve(null);
+        cancel();
       }
     };
 
